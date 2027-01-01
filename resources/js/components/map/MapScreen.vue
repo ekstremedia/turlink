@@ -47,6 +47,7 @@ import MapController from './MapController.vue';
 import MapCredits from './MapCredits.vue';
 import MapDialogs from './MapDialogs.vue';
 import MapDock from './MapDock.vue';
+import { routeSelection } from '../../routes/selection';
 import MapFinder from './MapFinder.vue';
 import MapHeader from './MapHeader.vue';
 import MapMenu from './MapMenu.vue';
@@ -440,13 +441,24 @@ const placing = computed(() => state.placing !== null);
 const finding = computed(() => state.panel === 'finder' && !ui.fullscreen);
 /** A trip is open in the review (R41), in place of the bar. */
 const reviewing = computed(() => props.ctl.trips.state.review !== null);
-/** Under 744 px the bar is docked under the map, where the finder needs its room; above it is in the navbar (`map.css`). */
-const docked = useMedia('(max-width: 743.98px)');
+/** A low phone moves Find into the header. The forecast and the two halves of a followed route keep phone sheets. */
+const phone = useMedia('(max-width: 743.98px)');
+const docked = useMedia('(max-width: 743.98px) and (min-height: 511px), (max-width: 599.98px)');
+const routes = routeSelection(props.ctl).state;
+const beside = useMedia('(min-width: 1112px) and (min-height: 511px)');
+const lowColumn = useMedia('(min-width: 600px) and (max-height: 510px)');
+const hasList = computed(() => routes.list && (routes.step === 'list' || beside.value));
+const divided = computed(
+    () =>
+        finding.value &&
+        ((hasList.value && (!docked.value || routes.level !== 'small')) ||
+            (routes.step === 'open' && (docked.value || lowColumn.value))),
+);
 const following = computed(() => props.ctl.trips.state.follow !== null);
 /** The bar is the route and the walk (R27). Not in the review, nor while a zone is placed. */
 const paired = computed(() => following.value && !reviewing.value && !placing.value);
 /** On a phone the map has the navbar's place too while a route is followed. */
-const bare = computed(() => docked.value && paired.value);
+const bare = computed(() => phone.value && paired.value);
 // Keep a keyboard user on the map when the focused request expires or is withdrawn.
 watch(
     () => ui.toasts.messages,
@@ -510,7 +522,7 @@ const called = computed(() => ui.fullscreen && paired.value && followNews(props.
 const acting = computed(() => !walking.value && !placing.value && !reviewing.value);
 /** Friends and the forecast share the space below the map on a phone. */
 const selectedFriend = () => state.live?.profile;
-const sheet = computed(() => docked.value && (ui.weatherOpen || !!selectedFriend()));
+const sheet = computed(() => phone.value && (ui.weatherOpen || !!selectedFriend()));
 /** The half of the bar whose sheet is open. It stands over the bar on a phone, under the navbar from 744 px. */
 const half = computed(() => {
     if (!paired.value || ui.fullscreen || (ui.pair === 'walk' && !walking.value)) return null;
@@ -527,7 +539,7 @@ const narrow = useMedia('(max-width: 820px)');
 const besideFinder = useMedia('(max-width: 1212px)');
 /** What is open needs the strip's place, so the strip is away. The radar stays on, and the credits name MET Norway (R54). */
 const covered = computed(() => {
-    if (docked.value) return finding.value || sheet.value || !!half.value || ui.layersOpen;
+    if (phone.value) return finding.value || sheet.value || !!half.value || ui.layersOpen;
     if (ui.layersOpen && (low.value || narrow.value || (finding.value && besideFinder.value))) return true;
     return low.value && !!half.value;
 });
@@ -540,37 +552,40 @@ watch(
 );
 /** On a phone the finder and the forecast take the actions' place. A walk and a followed route keep theirs, under them. */
 const hasBar = computed(
-    () => walking.value || paired.value || (acting.value && !(docked.value && finding.value) && !sheet.value),
+    () => walking.value || paired.value || (acting.value && !(docked.value && divided.value) && !sheet.value),
 );
 useStage(
     root,
     view,
     () => ui.fullscreen,
     () => [
-        finding.value || half.value === 'details',
+        divided.value || half.value === 'details',
+        routes.level,
+        routes.full,
+        routes.step,
         sheet.value,
         hasPane.value,
         hasBar.value,
         bare.value,
         called.value,
-        docked.value && half.value,
+        phone.value && half.value,
     ],
-    () => !!ui.previewRoute || !!selectedFriend() || half.value === 'details',
+    () => routes.step === 'open' || !!ui.previewRoute || !!selectedFriend() || half.value === 'details',
 );
 // The one opened last stays. At once (`sync`), so that the screen changes its layout once.
 watch(
     () => ui.weatherOpen,
-    (open) => open && docked.value && state.panel === 'finder' && props.ctl.openPanel('none'),
+    (open) => open && phone.value && state.panel === 'finder' && props.ctl.openPanel('none'),
     { flush: 'sync' },
 );
 watch(
-    () => docked.value && state.panel === 'finder',
+    () => phone.value && state.panel === 'finder',
     (both) => both && closeWeather(ui, false),
 );
 // So it is with the bar's sheets: the forecast and the finder on a phone, and the forecast's panel, have the same room.
 watch(
     () =>
-        [ui.weatherOpen, (docked.value || ui.pair === 'details') && state.panel === 'finder', !!selectedFriend()].some(
+        [ui.weatherOpen, (phone.value || ui.pair === 'details') && state.panel === 'finder', !!selectedFriend()].some(
             Boolean,
         ),
     (other) => other && (ui.pair = null),
@@ -582,7 +597,7 @@ watch(
         if (!open) return;
         closeWeather(ui, false);
         state.live?.dismiss();
-        if (docked.value && state.panel === 'finder') props.ctl.openPanel('none');
+        if (phone.value && state.panel === 'finder') props.ctl.openPanel('none');
     },
     { flush: 'sync' },
 );
@@ -622,16 +637,17 @@ function stopFollowing() {
         }
     });
 }
-/** "About the trip": the panel the route was chosen in. */
+/** Open the full details of the followed route directly from guidance. */
 function aboutFollowed() {
     const { source, uuid } = props.ctl.trips.state.follow ?? {};
     ui.pair = null;
     if (source === 'trip') return void props.ctl.trips.openReview(uuid!);
     const id = followedRoute();
     if (!id) return;
-    props.ctl.openPanel('finder');
+    // The finder decides synchronously whether to open a list or a single route.
     ui.linkRoute = { id, seq: ++linkRouteSeq };
     ui.previewRoute = id;
+    props.ctl.openPanel('finder');
 }
 // A tap on a trip's line or marker ends full screen, which would hide the review it opens.
 watch(
@@ -647,7 +663,7 @@ watch(now, () => props.ctl.tick());
 // (Save, Discard) and the actions are back, so Record has it; the finder is closed, so Find routes has it (it opened the finder).
 watch(walking, (now, before) => {
     // The actions come back with a walk that ends, and Record has the focus: on a phone the sheet would stand in their place.
-    if (before && !now && docked.value) closeWeather(ui, false);
+    if (before && !now && phone.value) closeWeather(ui, false);
     if (before && !now && !returningToMenu && !ui.friendsOpen) focusTestId('map-record');
     if (now && document.activeElement?.closest('.map-bar, .map-review-controller'))
         focusTestId(paired.value ? 'map-pair-walk' : 'map-pause');
@@ -707,18 +723,6 @@ const asking = () =>
     root.value?.querySelector('dialog[open]') != null;
 
 /**
- * The finder takes Escape for a step of its own, in the panel and so before the screen hears it (`RouteFinder.vue`). The
- * forecast closes first: heard here on the way in, with the focus left where it is for the next press.
- */
-function onFinderKey(event: KeyboardEvent) {
-    const stepping = ui.finderBack && (event.target as Element).closest('.map-finder');
-    if (event.key !== 'Escape' || !stepping || !ui.weatherOpen || ui.layersOpen || asking()) return;
-    event.preventDefault();
-    event.stopPropagation();
-    closeWeather(ui, false);
-}
-
-/**
  * Escape (R38): the layers panel, then the bar's sheet, then the friend or forecast panel, then full screen, then what it hid,
  * the trimmer, the review and the finder; one for each press. In the finder a route that is open, or a list to choose from, is a
  * step of its own, wherever the focus is.
@@ -733,7 +737,9 @@ function onKey(event: KeyboardEvent) {
     } else if (state.live?.state.profile) {
         state.live.dismiss();
     } else if (ui.weatherOpen) {
-        closeWeather(ui);
+        // Leave the focus in the finder for the next press.
+        const stepping = ui.finderBack && (event.target as Element).closest?.('.map-finder');
+        closeWeather(ui, !stepping);
     } else if (ui.fullscreen) {
         ui.fullscreen = false;
         focusTestId('map-layers');
@@ -818,6 +824,13 @@ let cancelHashApply: (() => void) | null = null;
  */
 function onHashChange({ newURL }: HashChangeEvent) {
     const parsed = readView(newURL ? new URL(newURL).hash : location.hash);
+    // A person can paste a finder link over an existing card, even one opened without the list.
+    if (!walking.value && parsed.find && !parsed.view?.route) {
+        ui.fullscreen = false;
+        ui.linkRoute = null;
+        ui.previewRoute = null;
+        routeSelection(props.ctl).find();
+    }
     if (parsed.view) {
         linkedView = parsed.view;
         cancelHashApply?.();
@@ -836,8 +849,8 @@ function onHashChange({ newURL }: HashChangeEvent) {
             ui.linkRoute = { id: parsed.view.route, seq: ++linkRouteSeq };
             ui.previewRoute = parsed.view.route;
         } else if (parsed.view.route === null) {
-            // Even a collapsed selection may still be waiting for its public preview id.
-            ui.linkRoute = { id: null, seq: ++linkRouteSeq };
+            // Clear even a card still waiting for its preview, but never the next press on the map.
+            ui.linkRoute = state.panel === 'finder' ? { id: null, seq: ++linkRouteSeq } : null;
             ui.previewRoute = null;
         }
         const finish = () => {
@@ -900,7 +913,6 @@ onMounted(() => {
     window.addEventListener('beforeunload', beforeUnload);
     // In the capture phase, before any link's own handler; a template listener (`@click.capture`) is not honoured by Vapor.
     root.value?.addEventListener('click', onLinkClick, true);
-    root.value?.addEventListener('keydown', onFinderKey, true);
 });
 onBeforeUnmount(() => {
     saveView();
@@ -914,7 +926,6 @@ onBeforeUnmount(() => {
     document.removeEventListener('keydown', onKey);
     window.removeEventListener('beforeunload', beforeUnload);
     root.value?.removeEventListener('click', onLinkClick, true);
-    root.value?.removeEventListener('keydown', onFinderKey, true);
 });
 </script>
 
@@ -924,7 +935,7 @@ onBeforeUnmount(() => {
         class="map-screen"
         :class="{
             immersive: ui.fullscreen,
-            finding: finding || half === 'details',
+            finding: divided || half === 'details',
             forecasting: sheet,
             'has-pane': hasPane,
             'no-bar': !hasBar,
@@ -933,6 +944,8 @@ onBeforeUnmount(() => {
             called,
             sheeted: half !== null,
         }"
+        :data-routes="finding ? routes.step : undefined"
+        :data-height="routes.step === 'open' ? (routes.full ? 'full' : 'half') : routes.level"
         data-testid="map-screen"
         :data-walk="state.recorder.phase"
     >
@@ -1054,7 +1067,7 @@ onBeforeUnmount(() => {
             @retry-live="openLive"
             @close="closeFriends"
         />
-        <MapMenu :ctl="ctl" :ui="ui" :languages="languages" :friends="bare" :find="following && !walking" />
+        <MapMenu :ctl="ctl" :ui="ui" :languages="languages" :friends="bare" />
         <SettingsPanel :ctl="ctl" :languages="languages" />
         <MapDialogs :ctl="ctl" />
         <FinishDialog :ctl="ctl" :now="now" />

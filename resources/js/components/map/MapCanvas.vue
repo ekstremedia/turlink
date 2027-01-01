@@ -8,21 +8,10 @@
 // A failure to start the map (no WebGL, a chunk or a style that would not load) is a sentence in the host's place and nothing
 // else: the record button, the numbers and the finder still work without a picture. What was lost on the way is asked for again,
 // by itself (`map/retry.ts`) and with "Try again".
-import {
-    computed,
-    nextTick,
-    onBeforeUnmount,
-    onMounted,
-    ref,
-    shallowRef,
-    toRaw,
-    useTemplateRef,
-    watch,
-    type Component,
-} from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, toRaw, useTemplateRef, watch, type Component } from 'vue';
 import { localPreview } from '../../mark/access';
 import { icons } from '../../icons';
-import { useI18n } from '../../i18n';
+import { useI18n, withMessages } from '../../i18n';
 import type { LiveMap } from '../../map/live';
 import { createRetry, inTime } from '../../map/retry';
 import { resetMapView, type MapCamera, type MapView } from '../../map/view';
@@ -31,11 +20,13 @@ import { visibleLayer } from '../../record/satellite';
 import { listDistanceText } from '../../record/format';
 import type { Ghost } from '../../trips/api';
 import { ghostName } from '../../trips/finder-rows';
-import AppDialog from '../ui/AppDialog.vue';
+
 import { heatTrails } from '../../trips/heat-trails';
 import { pointAt } from '../../trips/play';
 import { metresApart } from '../../trips/drawn';
-import { fetchRouteFinderAhead } from './route-finder-source';
+import { routeFinderSource } from './route-finder-source';
+import { routeSelection } from '../../routes/selection';
+import type { TrailHit } from '../../map/route-layer';
 
 const props = defineProps<{
     ctl: Controller;
@@ -64,6 +55,50 @@ let live: Awaited<ReturnType<typeof import('../../map/live').startLiveMap>> | nu
 let gone = false;
 
 const state = props.ctl.state;
+const selection = routeSelection(props.ctl);
+let removeRoutes: (() => void) | undefined;
+let drawn = false;
+let loadingTexts: ReturnType<typeof routeFinderSource.texts> | undefined;
+async function routes() {
+    if (
+        gone ||
+        !drawn ||
+        removeRoutes ||
+        !state.ready ||
+        state.recorder.phase !== 'idle' ||
+        props.ctl.trips.state.follow
+    )
+        return;
+    const request = routeFinderSource.texts(i18n.path);
+    if (request === loadingTexts) return;
+    loadingTexts = request;
+    try {
+        const [{ showRoutes }, texts] = await Promise.all([import('../../routes/on-map'), request]);
+        if (gone || !live || loadingTexts !== request) return;
+        removeRoutes = showRoutes(
+            props.ctl,
+            props.view,
+            withMessages(i18n, () => texts),
+        );
+        selection.state.activity = texts['routes.activity.walking']!;
+    } catch {
+        // A missing optional chunk must not prevent recording. Reconnect or opening the finder tries again.
+    } finally {
+        if (loadingTexts === request) loadingTexts = undefined;
+    }
+}
+window.addEventListener('online', routes);
+watch(
+    () => [state.ready, state.recorder.phase, props.ctl.trips.state.follow, i18n.locale] as const,
+    (now, before) => {
+        if (now[3] !== before[3]) {
+            loadingTexts = undefined;
+            removeRoutes?.();
+            removeRoutes = undefined;
+        }
+        if (drawn && !removeRoutes) void routes();
+    },
+);
 let pendingCamera: MapCamera | null = props.initialCamera ?? null;
 let cameraUpdatedWhileStarting = false;
 props.view.setCamera = (camera: MapCamera) => {
@@ -128,7 +163,7 @@ function shownZones() {
 }
 
 /** Keep the saved layer choices intact while a preview or recording has the map. */
-const canShowTracks = () => !props.previewing && state.recorder.phase === 'idle';
+const canShowTracks = () => state.recorder.phase === 'idle';
 const showsTracks = () => state.settings.tracks && canShowTracks();
 
 /**
@@ -173,7 +208,7 @@ function trackWords(uuid: string) {
     const trip =
         state.trips.find((one) => one.uuid === uuid) ?? props.ctl.trips.state.ghosts.find((one) => one.uuid === uuid);
     if (!name || !trip) return null;
-    return { name, detail: walkDetail(trip) };
+    return { name, detail: walkDetail(trip), startedAtMs: trip.startedAtMs, length_m: trip.distanceM ?? undefined };
 }
 function walkDetail(trip: Pick<Ghost, 'startedAtMs' | 'distanceM'>) {
     const date = i18n.date(trip.startedAtMs, { dateStyle: 'medium' });
@@ -187,7 +222,7 @@ const tracksPointable = () => canShowTracks() && props.ctl.trips.state.review ==
 /** A new answer replaces the drawing, hit test and list together. Never retain a revoked cut in the chooser. */
 const heatAnswer = computed(() => (state.settings.heat ? props.ctl.trips.state.heat.trails : null));
 const trails = computed(() => heatAnswer.value && heatTrails(heatAnswer.value));
-const heatShown = computed(() => (props.previewing ? null : trails.value));
+const heatShown = trails;
 const heatWalks = computed(() => {
     const walks = new Map<string, Ghost>();
     for (const group of heatShown.value?.groups.values() ?? []) {
@@ -196,24 +231,62 @@ const heatWalks = computed(() => {
     return walks;
 });
 function walkWords(walk: Ghost) {
-    return { name: ghostName(walk, props.ctl.trips.state.listed, t), detail: walkDetail(walk) };
+    return {
+        name: ghostName(walk, props.ctl.trips.state.listed, t),
+        shared: walk.shared,
+        detail: walkDetail(walk),
+        startedAtMs: walk.startedAtMs,
+        length_m: walk.distanceM ?? undefined,
+    };
 }
-// A busy path can have thousands of walks. Format only the visible page until someone asks for more.
-const choicePage = 50;
-const choiceLimit = ref(choicePage);
-const choices = shallowRef<Ghost[]>([]);
-function dismissHeat() {
-    if (!choices.value.length) return;
-    choices.value = [];
-    choiceLimit.value = choicePage;
-    live?.pointTrack(null);
+function walkPage(item: TrailHit, walk?: Ghost) {
+    return walk && { ...item, ...walkWords(walk), lines: walk.lines };
 }
-function chooseHeat(uuid: string) {
-    dismissHeat();
-    void props.ctl.trips.openReview(uuid);
+// Fitting an open route starts another viewport read. Replace a friend's cut even if the UUID is
+// unchanged, but leave an open public route alone when a walk disappears.
+function refreshWalkPages() {
+    const heat = !!heatShown.value?.lines.length;
+    const local = !heat && new Set(state.trips.map((walk) => walk.uuid));
+    const walks = heat ? heatWalks.value : new Map(props.ctl.trips.state.ghosts.map((walk) => [walk.uuid, walk]));
+    selection.refreshWalks((item) => {
+        if (!heat && (item.shared || !showsTracks())) return;
+        if (local && local.has(item.id)) return item;
+        return walkPage(item, walks.get(item.id));
+    });
 }
-watch([heatShown, tracksPointable], dismissHeat);
-
+// Also covers heat presses while the optional route layer is loading. Observe private data only
+// while a walk is among the pages, and forget it immediately on a change of owner or visibility.
+watch(
+    () => selection.state.hits.some((item) => item.walk),
+    (hasWalk, _, cleanup) => {
+        if (!hasWalk) return;
+        // A list reopened from review carries only the ids of other people's walks.
+        if (selection.state.hits.some((item) => item.shared && !item.lines))
+            selection.refreshWalks((item) => (item.shared ? walkPage(item, heatWalks.value.get(item.id)) : item));
+        const trips = props.ctl.trips.state;
+        cleanup(
+            watch(
+                [
+                    () => state.account.owner,
+                    () => state.settings.tracks,
+                    () => state.settings.heat,
+                    () => state.settings.heatFriends,
+                    () => state.ready && tracksPointable() && !trips.follow,
+                ],
+                selection.close,
+                { flush: 'sync' },
+            ),
+        );
+        cleanup(
+            watch(
+                () => (heatShown.value?.lines.length ? heatShown.value : [state.trips, trips.ghosts]),
+                refreshWalkPages,
+                { flush: 'sync' },
+            ),
+        );
+    },
+    { flush: 'sync' },
+);
 /** The trip whose cut the trimmer has drawn on the map. */
 function cutOnMap() {
     const review = props.ctl.trips.state.review;
@@ -301,6 +374,11 @@ async function load() {
             camera: pendingCamera ?? undefined,
             locale: i18n.locale,
             onUserMove: () => {
+                if (
+                    selection.state.step === 'list' &&
+                    matchMedia('(max-width:743.98px) and (min-height:511px),(max-width:599.98px)').matches
+                )
+                    selection.state.level = 'small';
                 moved();
                 props.ctl.releaseFollow();
             },
@@ -314,19 +392,26 @@ async function load() {
                 if (!gone) Object.assign(props.view, { credits, scale });
             },
             onSettled: ({ at, ...view }) => {
-                // The map has come to rest for the first time: the finder's code and texts are fetched when there is time
-                // (Safari cannot say when that is: next in line).
-                if (!props.view.box) {
-                    (window.requestIdleCallback ?? setTimeout)(() => fetchRouteFinderAhead(i18n.path));
-                }
                 props.view.at = at;
                 props.view.box = view;
                 props.ctl.trips.viewSettled(view);
                 emit('settled');
             },
             onMarker: (uuid) => void props.ctl.trips.openReview(uuid),
+            onReviewOutside: () => {
+                const trips = props.ctl.trips;
+                if (trips.state.review?.trimming || state.dialog || state.panel !== 'none' || state.placing) return;
+                trips.closeReview();
+            },
             onHeat: (ids) => {
-                if (tracksPointable()) choices.value = ids.map((id) => heatWalks.value.get(id)!);
+                if (!tracksPointable() || props.ctl.trips.state.follow) return;
+                const walks = ids.flatMap((id) => {
+                    const walk = heatWalks.value.get(id);
+                    return walk ? [{ ...walkWords(walk), walk: true as const, id }] : [];
+                });
+                if (!walks.length) return;
+                selection.pick(walks);
+                props.ctl.openPanel('finder');
             },
             onTrack: (uuid) => (props.view.pointed = uuid),
             // Only while the route's sheet asks for one: a goal is not chosen by a finger that moves the map.
@@ -371,12 +456,17 @@ async function load() {
             trimMap: () => map.map ?? null,
             resize: (by: [number, number]) => map.resize(by),
             reload: () => map.reload(),
+            ensureRoutes: routes,
         });
         if (cameraUpdatedWhileStarting && pendingCamera) {
             cameraUpdatedWhileStarting = false;
             map.setCamera(pendingCamera);
         }
         showAll(map, startLayer);
+        map.map?.once?.('idle', () => {
+            drawn = true;
+            void routes();
+        });
         if (import.meta.env.MODE === 'mark-map' && localPreview(location.origin)) {
             void import('../../mark/mount')
                 .then(({ mount }) => {
@@ -394,6 +484,8 @@ async function load() {
     }
 }
 onBeforeUnmount(() => {
+    window.removeEventListener('online', routes);
+    removeRoutes?.();
     removeFriends?.();
     gone = true;
     retry.dispose();
@@ -515,11 +607,16 @@ watch(
     },
 );
 // A fix makes another `follow` of the same line: nothing is drawn again for it before there is more to draw.
-watch(
-    () => props.ctl.trips.state.follow?.segments,
-    () => drawFollowed(),
-);
 const followed = () => props.ctl.trips.state.follow;
+watch(
+    () => followed()?.segments,
+    (segments) => {
+        drawFollowed();
+        // The bar replaces the finder. Frame the actual route in its new room, also after a pasted view link.
+        if (segments && followed()?.source === 'outing')
+            void frameClear(segments, () => followed()?.segments === segments);
+    },
+);
 watch(
     [
         () => followed()?.walked,
@@ -542,34 +639,4 @@ watch(
             </button>
         </div>
     </div>
-    <AppDialog
-        :open="choices.length > 0"
-        :title="t('map.layers.heat_walks')"
-        class="heat-walks"
-        data-testid="map-heat-walks"
-        @close="dismissHeat"
-    >
-        <div class="heat-rows" @pointerleave="live?.pointTrack(null)" @focusout="live?.pointTrack(null)">
-            <button
-                v-for="walk in choices.slice(0, choiceLimit)"
-                :key="walk.uuid"
-                type="button"
-                :data-testid="`map-heat-walk-${walk.uuid}`"
-                @focus="live?.pointTrack(walk)"
-                @pointerenter="live?.pointTrack(walk)"
-                @click="chooseHeat(walk.uuid)"
-            >
-                <strong>{{ ghostName(walk, ctl.trips.state.listed, t) }}</strong>
-                <span>{{ walkDetail(walk) }}</span>
-            </button>
-            <button
-                v-if="choices.length > choiceLimit"
-                type="button"
-                data-testid="heat-more"
-                @click="choiceLimit += choicePage"
-            >
-                {{ t('nav.more') }}
-            </button>
-        </div>
-    </AppDialog>
 </template>

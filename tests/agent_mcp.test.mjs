@@ -584,6 +584,11 @@ test('the guide points at real code, tests and current section lines', async (t)
     assert.match(guide('admin').reuse, /submitted route snapshots and report locations/);
     assert.ok(guide('admin').code.includes('resources/js/pages/admin/Actions.vue'));
     assert.match(guide('catalogue').reuse, /walker_path/);
+    assert.match(guide('catalogue').reuse, /GET \/api\/routes\/walkers/);
+    assert.ok(guide('catalogue').code.includes('src/support/route_catalogue/tiles/labels.rs'));
+    assert.ok(guide('catalogue').code.includes('resources/js/routes/on-map.ts'));
+    assert.ok(guide('catalogue').tests.includes('tests/unit/route-walkers.test.ts'));
+    assert.ok(guide('testing').tests.includes('tests/fixtures/api/walker-map.json'));
     assert.ok(guide('trips').code.includes('database/migrations/2026_12_26_180000_keep_point_moves.rs'));
     assert.match(guide('recording').reuse, /corrections\?cleanup=1/);
     assert.ok(guide('catalogue').code.includes('src/http/handlers/api/community_routes.rs'));

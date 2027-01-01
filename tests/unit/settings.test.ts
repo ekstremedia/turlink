@@ -22,6 +22,7 @@ describe('the settings', () => {
             heat: false,
             heatFriends: false,
             tracks: true,
+            routes: true,
             contours: true,
             huts: true,
             peaks: true,
@@ -42,6 +43,7 @@ describe('the settings', () => {
             heat: true,
             heatFriends: true,
             tracks: false,
+            routes: false,
             contours: false,
             huts: false,
             peaks: false,
@@ -64,6 +66,7 @@ describe('the settings', () => {
                 layer: 'terrain',
                 heat: 1,
                 paths: true, // A previous version allowed paths.
+                routes: 'no',
                 huts: 0,
             }),
         );
@@ -110,6 +113,7 @@ describe('the settings', () => {
             'landslide',
             'layer',
             'peaks',
+            'routes',
             'screen',
             'tracks',
             'upload',

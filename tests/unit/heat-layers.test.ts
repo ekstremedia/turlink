@@ -1,19 +1,38 @@
-// The heatmap draws repeated walks under the live map's other lines, and an isolated visit survives at every zoom.
+// The heatmap distinguishes the number of visits by colour, leaving the real stroke thin at every count.
 import { validateStyleMin } from '@maplibre/maplibre-gl-style-spec';
 import { describe, expect, it } from 'vite-plus/test';
-import { HEAT_LAYERS, HEAT_SOURCE, heatLayers, heatStrength } from '../../resources/js/map/heat-layers';
+import { HEAT_LAYERS, HEAT_SOURCE, heatLayers } from '../../resources/js/map/heat-layers';
 import { layerFade } from '../../resources/js/map/layer-fade';
 import { fakeMap } from './fake-map';
 
-const colours = ['#ffaa00', '#ff5511', '#990022', '#ffffff', '#522047'] as const;
+const colours = ['#37a6ff', '#3677e8', '#7057d1', '#b143a3', '#e83563', '#ef2f35', '#eb2e12', '#fbfdf8'] as const;
 
 describe('the heatmap style', () => {
-    it('uses the same trip counts for the dot and the thin rounded lines, busiest on top', () => {
+    it('uses the same seven colours for dots and lines with the busiest on top', () => {
         const layers = heatLayers(colours);
-        expect(layers.map((layer) => layer.id)).toEqual(['heat-visits', 'heat-edge', 'heat-cells']);
+        expect(layers.map((layer) => layer.id)).toEqual(['heat-visits', 'heat-cells']);
         expect(HEAT_LAYERS).toEqual(layers.map((layer) => layer.id));
-        const ramp = ['interpolate', ['linear'], ['get', 'n'], 1, colours[0], 4, colours[1], 12, colours[2]];
+        const ramp = [
+            'interpolate',
+            ['linear'],
+            ['get', 'n'],
+            1,
+            colours[0],
+            2,
+            colours[1],
+            3,
+            colours[2],
+            4,
+            colours[3],
+            6,
+            colours[4],
+            8,
+            colours[5],
+            12,
+            colours[6],
+        ];
         for (const layer of layers) {
+            expect(['circle', 'line']).toContain(layer.type);
             expect(layer.source).toBe(HEAT_SOURCE);
             if (layer.type === 'circle') {
                 expect(layer.filter).toEqual(['==', ['geometry-type'], 'Point']);
@@ -25,31 +44,24 @@ describe('the heatmap style', () => {
                     'line-join': 'round',
                     'line-sort-key': ['get', 'n'],
                 });
-                if (layer.id === HEAT_SOURCE) expect(layer.paint?.['line-color']).toEqual(ramp);
-                expect(layer.paint?.['line-width']).toEqual([
-                    'interpolate',
-                    ['linear'],
-                    ['zoom'],
-                    6,
-                    expect.any(Number),
-                    16,
-                    layer.id === HEAT_SOURCE ? 2.4 : 4,
-                ]);
+                expect(layer.paint?.['line-color']).toEqual(ramp);
+                expect(layer.paint?.['line-blur']).toBeUndefined();
+                expect(layer.paint?.['line-width']).toEqual(['interpolate', ['linear'], ['zoom'], 6, 1.1, 16, 2.4]);
             }
         }
     });
 
-    it('fades the points and lines together, restoring each zoom curve in a valid MapLibre style', () => {
+    it('fades all layers together, with MapLibre expressions valid at every zoom', () => {
         const { map, layers } = fakeMap();
         const specs = heatLayers(colours);
         for (const layer of specs) map.addLayer({ ...layer, paint: { ...layer.paint } });
-        const fade = layerFade(map as never, HEAT_LAYERS, { full: heatStrength });
+        const fade = layerFade(map as never, HEAT_LAYERS);
         const strength = () =>
             specs.map(({ id, type }) => layers.get(id)![type === 'circle' ? 'circle-opacity' : 'line-layer-opacity']);
         fade.dress();
-        expect(strength()).toEqual([0, 0, 0]);
+        expect(strength()).toEqual([0, 0]);
         fade.show(true, () => {});
-        expect(strength()).toEqual(HEAT_LAYERS.map(heatStrength));
+        expect(strength()).toEqual([1, 1]);
         expect(
             validateStyleMin({
                 version: 8,
@@ -58,7 +70,7 @@ describe('the heatmap style', () => {
             }),
         ).toEqual([]);
         fade.show(false, () => {});
-        expect(strength()).toEqual([0, 0, 0]);
+        expect(strength()).toEqual([0, 0]);
         fade.stop();
     });
 });

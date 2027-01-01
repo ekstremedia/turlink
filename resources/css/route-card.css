@@ -1,0 +1,469 @@
+/* One header for a pressed trail and its details. Keep the map under the compact card at its original size.
+   The shape hangs on the panel's own attributes, which it keeps until it has slid out (`MapFinder.vue`), and `--from` takes
+   the whole card over the edge, with the room around it and its shadow. */
+.route-only .route-list {
+    display: none;
+}
+.map-screen .map-finder.route-only:is([data-step='card'], [data-step='pick']) {
+    --from: 0 calc(100% + var(--dock) + var(--safe-bottom) + 12px);
+    position: fixed;
+    grid-area: auto;
+    inset: auto 12px calc(var(--dock) + var(--safe-bottom) + 12px);
+    height: auto;
+    max-height: calc(100dvh - var(--nav) - var(--dock) - var(--safe-top) - var(--safe-bottom) - 52px);
+    border: 0;
+    border-radius: var(--radius);
+    box-shadow: var(--lift);
+}
+.route-only :is(.map-finder-view, .route-root, .route-public) {
+    display: contents;
+}
+/* The picture of a card on its way out stands in the card's place, and nothing in it moves by itself. In full screen the
+   card is still there: unseen, but laid out, so that the map keeps clear of it and it comes back without easing in anew. */
+.map-finder:has(> .route-still) .route-panel:not(.route-still) {
+    visibility: hidden;
+}
+.map-finder.route-only:has(> .route-still) .route-panel:not(.route-still) {
+    position: absolute;
+    inset: 0 0 auto;
+}
+.route-panel.route-still * {
+    transition: none;
+    animation: none;
+}
+/* In full screen the weather above the card leaves with it. The card keeps its height on the screen until it has gone. */
+.map-finder.route-only[inert],
+.route-beside[inert] > .route-still {
+    --gone: var(--t-stage, var(--t-pane));
+    transition:
+        translate var(--gone) var(--ease),
+        visibility var(--gone) var(--ease),
+        top var(--gone) step-end,
+        max-height var(--gone) step-end;
+}
+.route-panel {
+    --part-ink: #8a2f6b;
+    --rail: #83978c;
+    container: card / inline-size;
+    flex: auto;
+    min-height: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+    overflow-wrap: anywhere;
+    background: var(--surface);
+    padding-bottom: var(--safe-bottom);
+}
+:root[data-theme='dark'] .route-panel {
+    --part-ink: #d98bbd;
+    --rail: #708c80;
+}
+.route-cap,
+.route-pick-title {
+    padding: 5px 6px 5px 16px;
+}
+.route-cap {
+    position: relative;
+    touch-action: none;
+}
+.route-panel[data-open='false'] .route-cap {
+    cursor: pointer;
+}
+/* Drag from anywhere on a compact card. Its grip is a cue, not a separate control. */
+@media (width < 744px) and (min-height: 511px), (width < 600px) {
+    .route-panel[data-open='false'] .route-cap::before {
+        content: '';
+        position: absolute;
+        top: 5px;
+        left: calc(50% - 17px);
+        width: 34px;
+        height: 4px;
+        background: var(--edge);
+        border-radius: 2px;
+    }
+}
+.route-cap-row,
+.route-pager,
+.route-pick-title,
+.route-compass,
+.route-return {
+    display: flex;
+    align-items: center;
+}
+.route-cap-row {
+    min-height: 40px;
+}
+.route-cap-row button,
+.route-pick-title button,
+.route-compass button,
+.route-return {
+    min-height: 44px;
+}
+.route-cap-row .square,
+.route-pick-title .square {
+    width: 44px;
+    height: 44px;
+    flex: none;
+}
+.route-cap-row button:focus-visible,
+.route-compass button:focus-visible {
+    outline-offset: -3px;
+}
+.route-panel .route-name,
+.route-pick-title h2 {
+    justify-content: flex-start;
+    flex: 1;
+    min-width: 0;
+    text-align: left;
+    font: 700 1.125rem/1.28 var(--display);
+    letter-spacing: -0.022em;
+    overflow-wrap: anywhere;
+}
+.route-quick {
+    display: flex;
+    flex-wrap: wrap;
+    flex: 1;
+    align-content: flex-start;
+    color: var(--muted);
+    font-size: 0.90625rem;
+    line-height: 1.312;
+    height: 1lh;
+    overflow: clip;
+    min-width: 0;
+}
+.route-quick span {
+    white-space: nowrap;
+}
+.route-quick span + span::before {
+    content: '·';
+    padding-inline: 0.34em;
+}
+.route-pager,
+.route-return,
+.route-compass button {
+    color: var(--part-ink);
+    font-size: 0.875rem;
+    font-weight: 700;
+}
+.route-pages {
+    padding: 0 6px;
+}
+.route-pager [data-testid='route-previous'] svg,
+.route-return svg {
+    rotate: 180deg;
+}
+.route-return {
+    gap: 4px;
+}
+.route-strip {
+    display: flex;
+    gap: 3px;
+    align-items: center;
+    margin-right: 10px;
+    height: 44px;
+    cursor: pointer;
+    user-select: none;
+}
+.route-strip span {
+    height: 5px;
+    background: var(--rail);
+    flex-basis: min(16px, 50% / var(--part-count));
+    border-radius: 4px;
+}
+.route-strip .current {
+    height: 9px;
+    background: var(--part-ink);
+}
+.route-panel[data-open='true'] .route-strip span {
+    height: 8px;
+}
+.route-panel[data-open='true'] .route-strip .current {
+    height: 16px;
+}
+.route-strip.continuous {
+    gap: 0;
+}
+.route-strip.continuous span:not(.current) {
+    border-radius: 0;
+    height: 3px;
+}
+.route-panel .route-strip span.pointed:not(.current) {
+    height: 16px;
+    background: var(--accent);
+}
+.route-compass {
+    justify-content: space-between;
+    color: var(--muted);
+    font-size: 0.8125rem;
+    margin-right: 10px;
+    gap: 4px;
+}
+.route-grip {
+    display: block;
+    height: 44px;
+    width: 70px;
+    margin: -5px auto -20px;
+    position: relative;
+    z-index: 1;
+    touch-action: none;
+}
+.route-grip::after {
+    display: block;
+    content: '';
+    width: 34px;
+    height: 4px;
+    background: var(--edge);
+    border-radius: 2px;
+    margin: -18px auto 0;
+}
+.route-panel .map-trip-list {
+    margin: 0;
+    padding: 0 6px 12px;
+}
+.route-panel .map-trip.trip-lifted {
+    background: var(--selected);
+}
+/* A row sliding under a stationary pointer is not the walk on the card. */
+.route-panel .map-trip:not(.trip-lifted):hover {
+    background: transparent;
+}
+.route-panel .map-trip:hover strong {
+    color: var(--accent);
+}
+@media (max-width: 743.98px) and (min-height: 511px), (max-width: 599.98px) {
+    /* Keep the scale and credits below the tools, even with more walks than fit on one screen. */
+    .map-screen .map-finder.route-only[data-step='pick'] {
+        max-height: min(
+            50dvh,
+            max(
+                140px,
+                100dvh - var(--nav) - var(--dock) - var(--safe-top) - var(--safe-bottom) - var(--picker-clear, 300px)
+            )
+        );
+    }
+}
+@container card (width < 18em) {
+    .route-cap-details {
+        flex-direction: column;
+        align-items: stretch;
+    }
+    .route-quick {
+        flex: auto;
+        height: auto;
+        gap: 4px;
+        overflow: visible;
+    }
+    .route-quick span {
+        white-space: normal;
+    }
+    .route-pages {
+        min-width: 0;
+        margin-right: auto;
+        padding-left: 0;
+    }
+}
+@media (min-width: 744px) and (min-height: 511px) {
+    .map-screen .map-finder.route-only:is([data-step='card'], [data-step='open'], [data-step='pick']),
+    .route-beside .route-panel {
+        --from: calc(-100% - 32px) 0;
+        position: fixed;
+        grid-area: auto;
+        inset: calc(var(--safe-top) + var(--nav) + 12px + var(--under-weather, 0px)) auto auto 12px;
+        height: auto;
+        width: 368px;
+        max-height: calc(100dvh - var(--safe-top) - var(--safe-bottom) - var(--nav) - 84px - var(--under-weather, 0px));
+        border: 0;
+        border-radius: var(--radius);
+        box-shadow: var(--lift);
+    }
+    .map-screen:has(> .map-weather:not([inert])) {
+        --under-weather: 56px;
+    }
+    /* The card beside the list is anchored to the finder, so that the two slide out as one. Even an identity transform on
+       an ancestor between them would put its top edge below the list header a second time. */
+    .map-finder.route-beside {
+        --from: calc(-100% - 400px) 0;
+        position: relative;
+    }
+    .route-beside .route-panel {
+        position: absolute;
+        top: calc(12px + var(--under-weather, 0px));
+        left: 404px;
+    }
+    .route-beside,
+    .route-beside .route-public {
+        overflow: visible;
+    }
+    .route-beside .route-return {
+        display: none;
+    }
+}
+@media (min-width: 600px) and (max-height: 510px) {
+    .map-screen .map-finder.route-only:is([data-step='card'], [data-step='pick']) {
+        --from: calc(-100% - 32px) 0;
+        width: 320px;
+        inset: auto auto calc(12px + var(--safe-bottom)) 12px;
+        max-height: calc(100dvh - var(--nav) - var(--safe-top) - 24px);
+    }
+    .map-screen:is([data-routes='card'], [data-routes='pick']) .map-foot {
+        left: 344px;
+    }
+    .map-screen[data-routes] {
+        grid-template-columns: 320px minmax(0, 1fr);
+    }
+}
+@media (min-width: 744px), (min-width: 600px) and (max-height: 510px) {
+    .route-grip {
+        display: none;
+    }
+}
+
+/* The list is kept in the DOM under a card, including its scroll position. */
+.map-finder[data-step] .map-finder-mine[hidden] {
+    display: none;
+}
+.map-finder-title .map-finder-tabs {
+    column-gap: clamp(10px, 3vw, 20px);
+    row-gap: 2px;
+}
+.map-finder-tabs [role='tab'] {
+    min-height: 52px;
+    min-width: 44px;
+    font-size: 0.9375rem;
+}
+.map-finder > .route-grip {
+    flex: none;
+    margin: 0 auto -16px;
+}
+.route-list .route-line.sr-only {
+    position: absolute;
+    height: 1px;
+    min-height: 0;
+    overflow: hidden;
+}
+.map-finder[data-step] .map-trip {
+    min-height: 62px;
+    gap: 12px;
+    padding-block: 8px;
+}
+.map-finder[data-step] .map-trip-text strong {
+    display: -webkit-box;
+    line-clamp: 2;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+.map-finder[data-step] .map-trip-drawing {
+    width: 44px;
+    height: 44px;
+}
+.route-skeleton > div {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: 62px;
+}
+.route-skeleton > div::before,
+.route-skeleton > div::after {
+    content: '';
+    background: var(--raised);
+    border-radius: 10px;
+    width: 44px;
+    height: 44px;
+}
+.route-skeleton > div::after {
+    width: 60%;
+    height: 14px;
+    box-shadow: 0 22px var(--raised);
+    margin-top: -22px;
+}
+.map-screen .map-finder[data-step][data-small] {
+    --from: 0 calc(100% + var(--dock) + var(--safe-bottom) + 12px);
+    position: fixed;
+    grid-area: auto;
+    inset: auto 12px calc(var(--dock) + var(--safe-bottom) + 12px);
+    height: auto;
+    min-height: 48px;
+    border: none;
+    border-radius: var(--radius);
+    box-shadow: var(--lift);
+}
+.route-summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 2px 4px 2px 16px;
+}
+.route-small {
+    flex: 1;
+    min-height: 44px;
+    text-align: left;
+    justify-content: start;
+    font-weight: 700;
+    touch-action: none;
+}
+.map-screen[data-routes='list'][data-height='small'] .map-foot {
+    bottom: 76px;
+}
+.route-beside .map-finder-view:has(.map-finder-mine:not([hidden])) :is(.route-root, .route-public) {
+    display: contents;
+}
+.map-finder-mine {
+    container-type: inline-size;
+}
+.map-finder-view > .map-finder-mine .map-finder-field {
+    display: flex;
+}
+/* A hidden clear button still takes room from the count in a narrow, empty search. */
+.map-finder-find input:placeholder-shown::-webkit-search-cancel-button {
+    display: none;
+}
+@container (width < 22rem) {
+    .route-list .route-acts {
+        padding-inline: 9px;
+    }
+    .route-list .map-finder-find {
+        gap: 8px;
+        padding-right: 3px;
+    }
+}
+@container (width < 18rem) {
+    .route-list .map-finder-field {
+        height: auto;
+        flex-wrap: wrap;
+    }
+    .route-list .map-finder-find {
+        flex-basis: 100%;
+    }
+    .route-list .route-divider {
+        display: none;
+    }
+    .route-list .route-acts {
+        max-width: 100%;
+        width: 100%;
+        justify-content: space-between;
+        border-top: 1px solid var(--line);
+        border-radius: 0 0 10px 10px;
+    }
+    :is(.route-list, .map-finder-mine) .map-finder-find input::placeholder {
+        font-size: min(0.85rem, 7.5cqi);
+    }
+}
+
+.map-finder .route-drawing {
+    stroke: #8a2f6b;
+}
+:root[data-theme='dark'] .map-finder .route-drawing {
+    stroke: #d98bbd;
+}
+
+.route-card-heading {
+    display: flex;
+    flex: 1;
+    min-width: 0;
+}
+.route-card-heading .route-name {
+    width: 100%;
+}
+.map-finder:not(.route-beside) .route-panel {
+    max-width: 100%;
+}

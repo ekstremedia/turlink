@@ -15,6 +15,8 @@ const props = defineProps<{
     total: number;
     returns: boolean;
     view: MapView;
+    /** Span the route card, marking the heights of its endpoints and summit. */
+    edge?: boolean;
 }>();
 const { t, number } = useI18n();
 const distance = (m: number) => (m < 1000 ? metresText(m, number) : distanceKmText(m, number));
@@ -22,13 +24,16 @@ const plot = computed(() => {
     const samples = props.samples.map(([, height]) => height);
     const start = props.samples[0]![0];
     const end = props.samples.at(-1)![0];
+    const fractions = props.samples.map(([at]) => (at - start) / (end - start));
+    const high = Math.max(...samples);
     return {
         profile: { state: 'drawn' as const, samples },
-        fractions: props.samples.map(([at]) => (at - start) / (end - start)),
+        fractions,
         start,
         end,
         low: Math.min(...samples),
-        high: Math.max(...samples),
+        high,
+        summit: fractions[samples.indexOf(high)]!,
     };
 });
 
@@ -103,8 +108,8 @@ watch(
 </script>
 
 <template>
-    <div class="route-profile" data-testid="route-profile">
-        <div class="route-profile-top">
+    <div class="route-profile" :class="{ 'route-terrain': edge }" data-testid="route-profile">
+        <div v-if="!edge" class="route-profile-top">
             <strong>{{ t('map.profile.label') }}</strong>
             <span data-testid="route-profile-readout">{{
                 active ? reading.text : number(Math.round(plot.low)) + '–' + metresText(plot.high, number)
@@ -139,7 +144,20 @@ watch(
                 "
             />
         </div>
-        <div class="route-axis" aria-hidden="true">
+        <template v-if="edge">
+            <span
+                class="route-altitude"
+                :class="{ reading: active }"
+                data-testid="route-profile-readout"
+                :style="{ '--at': (active ? position : plot.summit) * 100 + '%' }"
+                >{{ active ? reading.text : metresText(plot.high, number) }}</span
+            >
+            <div class="route-axis" aria-hidden="true" v-show="!active">
+                <span>{{ metresText(samples[0]![1], number) }}</span>
+                <span>{{ metresText(samples.at(-1)![1], number) }}</span>
+            </div>
+        </template>
+        <div v-else class="route-axis" aria-hidden="true">
             <span>{{ distance(plot.start) }}</span>
             <span>{{ distance((plot.start + plot.end) / 2) }}</span>
             <span>{{ distance(plot.end) }}</span>

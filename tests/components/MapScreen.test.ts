@@ -1929,7 +1929,7 @@ describe('the credits (R42)', () => {
         expect(shown(host)).toEqual(['map-credits-button']);
         const button = id(host, 'map-credits-button')!;
         // The name says what it is and has what is written on it (WCAG 2.5.3).
-        expect(accessibleName(button)).toBe('Kildene til kartet: © OpenMapTiles © OpenStreetMap');
+        expect(accessibleName(button)).toBe('Kildene til kartet: © Kartverket © OpenMapTiles © OpenStreetMap');
         expect(host.querySelector('.map-credits-line')!.textContent).toContain('300 m');
 
         await press(button);
@@ -2639,7 +2639,7 @@ describe('the layers', () => {
             ),
         ]);
         expect(groups).toEqual([
-            ['Turer', { 'map-tracks': 'true', 'map-layer-heatmap': 'false' }],
+            ['Turer', { 'map-routes': 'true', 'map-tracks': 'true', 'map-layer-heatmap': 'false' }],
             [
                 'Kartdetaljer',
                 {
@@ -2655,6 +2655,7 @@ describe('the layers', () => {
             'map-layer-outdoor',
             'map-layer-satellite',
             'HR',
+            'map-routes',
             'map-tracks',
             'map-layer-heatmap',
             'map-layer-contours',
@@ -3727,7 +3728,8 @@ describe('the ghosts and their footprints', () => {
                     uuid: 'srv',
                     name: 'Fra serveren',
                     started_at_ms: T0,
-                    ended_at_ms: T0 + 1,
+                    ended_at_ms: T0 + 2_700_000,
+                    utc_offset_s: -18_000,
                     totals: { distance_m: 900, ascent_m: 30, duration_s: 1800 },
                 },
                 track: { lon: [10.2, 10.2, 10.2], lat: [60.1, 60.104, 60.108], ele: [10, 20, 40], starts: [0] },
@@ -3744,6 +3746,7 @@ describe('the ghosts and their footprints', () => {
         expect(immersive(screen.host)).toBe(false);
         expect(id(screen.host, 'map-review')!.closest('[inert]')).toBeNull();
         expect(id(screen.host, 'map-review-title')!.textContent).toBe('Fra serveren');
+        expect(id(screen.host, 'map-review-date')!.textContent).toBe('18. des. 2026 · 05:00–05:45');
         expect(id(screen.host, 'map-review-distance')!.textContent).toBe('0,90\u00a0km');
         expect(id(screen.host, 'map-review-ascent')!.textContent).toBe('30\u00a0m');
         expect(id(screen.host, 'map-review-time')!.textContent).toBe('00:30:00');
@@ -3824,10 +3827,10 @@ describe('the ghosts and their footprints', () => {
 });
 
 describe('the review', () => {
-    async function openReview(extra = {}) {
+    async function openReview(extra = {}, walk: Partial<ReturnType<typeof tripRecord>> = {}) {
         const harness = setupMap({ discovered: accountWith(0), ...extra });
         await harness.store.putMeta('zone-offered', 'upload');
-        await savedWalk(harness, 'w1');
+        await savedWalk(harness, 'w1', 6, walk);
         const screen = await mountScreen(harness);
         await press(id(screen.host, 'map-find'));
         await openMine(screen.host);
@@ -3861,7 +3864,7 @@ describe('the review', () => {
         const changes = new Set<() => void>();
         vi.stubGlobal('matchMedia', (query: string) => ({
             get matches() {
-                return phone && query === '(max-width: 743.98px)';
+                return phone && query.startsWith('(max-width: 743.98px)');
             },
             addEventListener: (_: string, change: () => void) => changes.add(change),
             removeEventListener: (_: string, change: () => void) => changes.delete(change),
@@ -3900,6 +3903,7 @@ describe('the review', () => {
     it('shows the trip’s numbers and its profile with a handle that is a slider', async () => {
         const { host } = await openReview();
         expect(id(host, 'map-review-title')!.textContent).toMatch(/des\./);
+        expect(id(host, 'map-review-date')!.textContent).toBe('18. des. 2026 · 11:00–12:00');
         expect(id(host, 'map-review-distance')!.textContent).toBe('0,50\u00a0km');
         expect(id(host, 'map-review-time')!.textContent).toBe('00:10:00');
         const handle = id(host, 'map-review-handle') as unknown as HTMLInputElement;
@@ -3907,6 +3911,30 @@ describe('the review', () => {
         expect(accessibleName(handle)).toBe('Høydeprofil');
         expect(id(host, 'map-profile')!.dataset.state).toBe('drawn');
         expect(id(host, 'map-review-progress')!.textContent).toBe('0,00 / 0,50 km');
+    });
+
+    it('shows both dates for an overnight walk using the saved trim and the recorded offset', async () => {
+        const { host } = await openReview(
+            {},
+            {
+                endedAtMs: Date.UTC(2026, 11, 19, 1),
+                cut: {
+                    startedAtMs: Date.UTC(2026, 11, 18, 22, 45),
+                    endedAtMs: Date.UTC(2026, 11, 18, 23, 30),
+                },
+            },
+        );
+        expect(id(host, 'map-review-date')!.textContent).toBe('18. des. 2026 23:45 – 19. des. 2026 00:30');
+    });
+
+    it('shows only the start without a recorded end', async () => {
+        const { host } = await openReview({}, { endedAtMs: undefined });
+        expect(id(host, 'map-review-date')!.textContent).toBe('18. des. 2026 · 11:00');
+    });
+
+    it('omits the date when the start is missing', async () => {
+        const { host } = await openReview({}, { startedAtMs: 0 });
+        expect(id(host, 'map-review-date')).toBeNull();
     });
 
     it('moves the dot and "1,20 / 2,96 km"-style progress with the handle, and play runs the whole trip and stops at the end', async () => {
@@ -4397,7 +4425,7 @@ describe('following', () => {
     describe('on a phone', () => {
         beforeEach(() => {
             vi.stubGlobal('matchMedia', (query: string) => ({
-                matches: query.includes('max-width: 743.98px'),
+                matches: query.startsWith('(max-width: 743.98px)'),
                 addEventListener: () => {},
                 removeEventListener: () => {},
             }));
@@ -4919,6 +4947,7 @@ describe('the heatmap', () => {
     it('pages a busy path locally and discards the chooser with a withdrawn layer', async () => {
         const harness = setupMap({ discovered: accountWith(0), settings: { heat: true, heatFriends: true } });
         const answer = heatAnswer(55, [[10.2, 60.1]]);
+        Object.assign(answer.trails[0]!.walks[1]!, { owner_name: 'Birch', owner_username: 'birch' });
         const heat = vi.spyOn(harness.api, 'heat').mockResolvedValue({ status: 200, body: answer });
         const { ctl, host } = await mountScreen(harness);
         started().onSettled(view);
@@ -4926,14 +4955,18 @@ describe('the heatmap', () => {
         await settle();
         started().onHeat(answer.trails[0]!.walks.map((walk) => walk.uuid));
         await settle();
-        expect(host.querySelectorAll('.heat-rows strong')).toHaveLength(50);
-        await press(id(host, 'heat-more'));
-        expect(host.querySelectorAll('.heat-rows strong')).toHaveLength(55);
+        await vi.waitFor(() => expect(host.querySelectorAll('[data-testid="route-pick"] strong')).toHaveLength(50));
+        expect(id(host, 'route-choice-walk-0')!.textContent).toContain(nb['routes.yours']);
+        // Own walks come first, so the shared one follows all 54 of them on the second page.
+        expect(id(host, 'route-choice-walk-1')).toBeNull();
+        await press(id(host, 'route-pick-more'));
+        expect(host.querySelectorAll('[data-testid="route-pick"] strong')).toHaveLength(55);
+        expect(id(host, 'route-choice-walk-1')!.textContent).toContain(nb['map.finder.shared']);
         expect(heat).toHaveBeenCalledTimes(1);
         ctl.setSetting('heat', false);
         await settle();
-        expect(host.querySelectorAll('.heat-rows strong')).toHaveLength(0);
-        expect(id(host, 'map-heat-walks')!.hasAttribute('open')).toBe(false);
+        expect(id(host, 'route-pick')).toBeNull();
+        expect(ctl.state.panel).toBe('none');
     });
 
     it('keeps the same heat and tracks through unrelated preferences and hidden-zone changes', async () => {
@@ -6222,11 +6255,16 @@ describe('pointing at a trip of one’s own', () => {
         await vi.waitFor(() => expect(asked()).toBeNull());
     });
 
-    it('takes the focus for the pointer, and nothing from a finger', async () => {
+    it('highlights on focus and touch hold, releasing when the list scrolls', async () => {
         const { row, pointer, asked } = await screen();
         await pointer('g1', 'pointerenter', 'touch');
+        await pointer('g1', 'pointercancel', 'touch');
         await rest();
-        expect(map.pointed).toEqual([]);
+        expect(asked()).toBeNull();
+        await pointer('g1', 'pointerenter', 'touch');
+        await vi.waitFor(() => expect(asked()).toBe('g1'));
+        await pointer('g1', 'pointercancel', 'touch');
+        await vi.waitFor(() => expect(asked()).toBeNull());
 
         row('g0').focus();
         await vi.waitFor(() => expect(asked()).toBe('g0'));
@@ -6322,6 +6360,8 @@ describe('pointing at a trip of one’s own', () => {
         await vi.waitFor(() => expect(map.owners.at(-1)).toContain('g1'));
         expect(map.started[0]!.trackWords('g1')).toEqual({
             name: 'Ny runde',
+            length_m: 1200,
+            startedAtMs: 1797501600000,
             detail: '17. des. 2026 · 1,2\u00a0km',
         });
         expect(map.started[0]!.trackWords('gone')).toBeNull();
@@ -6905,7 +6945,7 @@ describe('the weather', () => {
         let narrow = phone;
         vi.stubGlobal('matchMedia', (query: string) => ({
             get matches() {
-                return narrow && query === '(max-width: 743.98px)';
+                return narrow && query.startsWith('(max-width: 743.98px)');
             },
             addEventListener: (_: string, listener: () => void) => listeners.add(listener),
             removeEventListener: (_: string, listener: () => void) => listeners.delete(listener),

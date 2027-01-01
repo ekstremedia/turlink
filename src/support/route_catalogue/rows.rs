@@ -3,10 +3,9 @@
 //!
 //! **A list of ids is shown as a search would show it now**: an outing that is all of its route stands for the route,
 //! and the two are one thing, kept under the route's id. What has nothing to show is left out, as in
-//! [`selection::find`](super::selection::find). **And as there, what that finds is here although no search lists it**:
-//! a path with neither name nor number (`unnamed`), and a walking or cycling route that is over water from end to end.
-//! Each opens from the map, so it can be kept. Like the search this reads the catalogue's tables and nothing else: no
-//! account, and not who keeps the ids.
+//! [`selection::find`](super::selection::find). A path without a name or number and a walking or cycling route over
+//! water from end to end can both be kept, even when a search leaves them out. Like the search this reads only the
+//! catalogue's tables and never learns who keeps the ids.
 
 use std::collections::HashMap;
 
@@ -35,6 +34,7 @@ pub(super) struct Facts {
     line_facts: Option<Json<LineFacts>>,
     label: Option<String>,
     name: Option<String>,
+    place: Option<String>,
     number: Option<String>,
     activity: Option<String>,
     special_types: Option<Json<Vec<String>>>,
@@ -75,6 +75,7 @@ impl Facts {
         // Only an outing has a route to name and a review to speak of.
         let is_outing = self.covers_route.is_some();
         let shows_start = self.shows_start == Some(true);
+        let lines = self.line_facts.map(|facts| facts.0).unwrap_or_default();
         let follow = match is_outing {
             true => NoFollow::of_outing(follow_off, self.followable == Some(true), shows_start)
                 .map_or(Follow::Line, Follow::No),
@@ -85,7 +86,7 @@ impl Facts {
                     shape: self.shape.as_deref()?,
                     within_limits: self.within_limits,
                     length_m: self.length_m,
-                    lines: self.line_facts.map(|facts| facts.0).unwrap_or_default(),
+                    lines,
                     is_closed,
                 },
             ),
@@ -102,6 +103,8 @@ impl Facts {
             covers_route: self.covers_route,
             label: self.label?,
             name: self.name,
+            place: self.place,
+            mapped_m: lines.mapped_m.map(whole_metres).filter(|&m| m > 0),
             number: self.number,
             activity: self.activity?,
             special_types: self.special_types?.0,
@@ -258,7 +261,7 @@ async fn rows(publication: &Publication, ids: &[Uuid]) -> laravel::Result<Vec<Ro
                   WHERE s.shape NOT IN ('line', 'loop')
                     AND v.generation_id = {generation} AND v.group_id = p.group_id) AS line_facts,
                 -- An outing is called what its route is called.
-                called.label, called.name, called.number,
+                called.label, called.name, called.number, labels.place,
                 coalesce(s.activity, r.document ->> 'activity') AS activity,
                 to_jsonb(coalesce(s.special_types, c.special_types)) AS special_types,
                 coalesce(s.grade_state, c.grade_state) AS grade_state, coalesce(s.grade, c.grade) AS grade,
@@ -278,6 +281,7 @@ async fn rows(publication: &Publication, ids: &[Uuid]) -> laravel::Result<Vec<Ro
            LEFT JOIN wholes n ON n.route_id = p.kept
            LEFT JOIN listed l ON l.review = p.review
            LEFT JOIN route_summaries called ON called.generation_id = {generation} AND called.group_id = p.group_id
+           LEFT JOIN route_tile_labels labels ON labels.generation_id = {generation} AND labels.group_id = p.group_id
            LEFT JOIN route_summaries s
              ON p.review IS NULL AND s.generation_id = {generation} AND s.group_id = p.group_id
            LEFT JOIN route_outing_outcomes c ON c.generation_id = {generation} AND c.review_id = p.review

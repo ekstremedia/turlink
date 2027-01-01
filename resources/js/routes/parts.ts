@@ -8,14 +8,17 @@ export type Part = NonNullable<PreviewAnswer['sections']>[number];
 type Lines = Part['lines'];
 
 /** `[west, south, east, north]` of some lines. */
-function boundsOf(lines: Lines): [number, number, number, number] {
+export function boundsOf(lines: number[][][]): [number, number, number, number] {
     const bounds: [number, number, number, number] = [180, 90, -180, -90];
-    for (const [lon, lat] of lines.flat()) {
-        bounds[0] = Math.min(bounds[0], lon);
-        bounds[1] = Math.min(bounds[1], lat);
-        bounds[2] = Math.max(bounds[2], lon);
-        bounds[3] = Math.max(bounds[3], lat);
-    }
+    for (const line of lines)
+        for (const point of line) {
+            const lon = point[0]!;
+            const lat = point[1]!;
+            bounds[0] = Math.min(bounds[0], lon);
+            bounds[1] = Math.min(bounds[1], lat);
+            bounds[2] = Math.max(bounds[2], lon);
+            bounds[3] = Math.max(bounds[3], lat);
+        }
     return bounds;
 }
 

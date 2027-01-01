@@ -3,7 +3,7 @@
 // A code with no text here is left out, so no code of the server reaches the screen.
 import type { I18n } from '../i18n';
 import { placeKind } from '../place-icons';
-import { listDistanceText, metresText } from '../record/format';
+import { listDistanceText, wayText } from '../record/format';
 import type { FollowFacts } from '../trips/types';
 import { hasLines, type FollowReason, type LineAnswer, type LinesAnswer, type PreviewAnswer } from './contract';
 import { pathOf } from './drawing';
@@ -24,8 +24,10 @@ export interface Fact {
 export const shownName = (name: string): string => name.replace(/_+/g, ' ').trim();
 
 /** What a path with neither a name nor a number is called: by what one does on it. */
-export const pathTitle = (activity: string, { t, has }: I18n): string =>
-    t(has(`routes.path.${activity}`) ? `routes.path.${activity}` : 'routes.path.other');
+export const pathTitle = (activity: string, { t, has }: I18n, place?: string): string =>
+    place && has(`routes.path_near.${activity}`)
+        ? t(`routes.path_near.${activity}`, { place })
+        : t(has(`routes.path.${activity}`) ? `routes.path.${activity}` : 'routes.path.other');
 
 /** What a route with a number and no name is called. */
 export const numberTitle = (number: string, { t }: I18n): string => t('routes.name.numbered', { number });
@@ -51,17 +53,27 @@ export function titleOf(summary: Summary, i18n: I18n): string {
     const name = shownName(summary.name ?? '');
     if (summary.label === 'named' && name) return name;
     if (summary.label === 'numbered' && summary.number) return numberTitle(summary.number, i18n);
-    return pathTitle(summary.crossing === 'all' ? 'boat' : summary.activity, i18n);
+    return pathTitle(summary.crossing === 'all' ? 'boat' : summary.activity, i18n, summary.place);
 }
 
-/** A distance on the ground: whole tens of metres under a kilometre, else kilometres. */
-function away(metres: number, number: I18n['number']): string {
-    return metres < 995 ? metresText(Math.round(metres / 10) * 10, number) : listDistanceText(metres, number);
+/** Use whole metres for short connectors, tens below a kilometre and tenths of a kilometre after that. */
+export function routeDistanceText(metres: number, number: I18n['number']): string {
+    return metres < 995 ? wayText(metres, number) : listDistanceText(metres, number);
+}
+
+const withoutBoat = (metres: number, byBoat?: number) => Math.max(0, metres - (byBoat ?? 0));
+
+/** A card and its map marker show the length travelled without a boat. Mapped segments already exclude crossings. */
+export function routeMetres(result: Pick<Summary, 'length_m' | 'total_m' | 'mapped_m' | 'crossing' | 'crossing_m'>) {
+    if (result.crossing === 'all') return;
+    const length = result.total_m ?? result.length_m;
+    return length === undefined ? result.mapped_m : withoutBoat(length, result.crossing_m);
 }
 
 /** A walk's length as it is told: what is by boat is not part of it, and it says so. */
 export function lengthText(metres: number, byBoat: number | undefined, { t, number }: I18n): string {
-    return byBoat ? t('routes.boat.without', { distance: away(metres - byBoat, number) }) : away(metres, number);
+    const distance = routeDistanceText(withoutBoat(metres, byBoat), number);
+    return byBoat ? t('routes.boat.without', { distance }) : distance;
 }
 
 /**
@@ -114,12 +126,12 @@ export function factsOf(result: Summary, position: Place | null, i18n: I18n, sho
         else if (result.finish) facts.push({ text: t(`routes.finish.${result.finish}`) });
     }
     if ('awayM' in result && result.awayM !== undefined) {
-        // What tells five of one name apart. One number only: the start's distance beside it would read as a second answer.
-        // From 10 km in whole kilometres, as a tenth of one says nothing that far off.
-        const metres = result.awayM < 10_000 ? result.awayM : Math.round(result.awayM / 1000) * 1000;
-        facts.push({ text: t('routes.away', { distance: away(metres, number) }) });
+        facts.push(distanceAway(result.awayM, i18n));
     } else if (result.start && position) {
-        const distance = away(metresBetween(position, { lon: result.start[0], lat: result.start[1] }), number);
+        const distance = routeDistanceText(
+            metresBetween(position, { lon: result.start[0], lat: result.start[1] }),
+            number,
+        );
         // A marked route can be begun anywhere: its `start` is the place of it nearest the person.
         const route = 'kind' in result && result.kind === 'route';
         facts.push({ text: route ? t('map.follow.to_route', { distance }) : t('routes.start_away', { distance }) });
@@ -159,7 +171,7 @@ export function goingOf(
     const { t, number } = i18n;
     const said: string[] = [];
     if (to && position) {
-        const distance = away(metresBetween(position, { lon: to[0], lat: to[1] }), number);
+        const distance = routeDistanceText(metresBetween(position, { lon: to[0], lat: to[1] }), number);
         const text =
             result.kind === 'route' ? t('map.follow.to_route', { distance }) : t('routes.start_away', { distance });
         said.push(`${text[0]!.toLocaleUpperCase()}${text.slice(1)}.`);
@@ -208,8 +220,29 @@ export function pictureOf(drawing: number[][] | undefined): string {
     return long < 60 ? '' : pathOf(drawing);
 }
 
+// From 10 km use whole kilometres. A tenth of one says little that far off.
+function distanceAway(metres: number, { t, number }: I18n): Fact {
+    const rounded = metres < 10_000 ? metres : Math.round(metres / 1000) * 1000;
+    return { text: t('routes.away', { distance: routeDistanceText(rounded, number) }) };
+}
+
+/** The short line under a drawing. A sum of separate sections is a mapped length, not one continuous walk. */
+export function listFacts(result: Summary, i18n: I18n): Fact[] {
+    if (result.crossing === 'all') return [{ text: i18n.t('routes.path.boat') }];
+    const metres = result.total_m ?? result.length_m ?? result.mapped_m;
+    const facts: Fact[] = [];
+    if (metres)
+        facts.push({ text: lengthText(metres, result.mapped_m === metres ? undefined : result.crossing_m, i18n) });
+    if (result.sections > 1 && result.label !== 'unnamed')
+        facts.push({ text: i18n.t('routes.parts.count', { count: i18n.number(result.sections) }) });
+    if ('awayM' in result && result.awayM !== undefined) facts.push(distanceAway(result.awayM, i18n));
+    const grade = gradeOf(result, i18n);
+    if (grade) facts.push(grade);
+    return facts;
+}
+
 /** A result as a row of the list and of the chooser draws it. */
-export function rowOf(result: Row, position: Place | null, i18n: I18n) {
+export function rowOf(result: Row, _position: Place | null, i18n: I18n) {
     return {
         id: result.id,
         title: titleOf(result, i18n),
@@ -220,7 +253,7 @@ export function rowOf(result: Row, position: Place | null, i18n: I18n) {
               ? i18n.t('routes.community.walkers')
               : i18n.t('routes.community.catalogue'),
         contributed: !!result.community_revision,
-        facts: factsOf(result, position, i18n),
+        facts: listFacts(result, i18n),
         path: pictureOf(result.drawing),
     };
 }
@@ -275,4 +308,20 @@ export function followFacts(
             sourceDate ? `${t('routes.details.updated')} ${day(sourceDate)}` : '',
         ].filter(Boolean),
     };
+}
+
+/** Time for a walk at 4 km/h, adding ten minutes per 100 metres of ascent. Even a short walk takes time. */
+export function walkingMinutes(metres: number, climb: number): number {
+    return Math.max(10, Math.round(((metres * 60) / 4000 + climb / 10) / 10) * 10);
+}
+
+/** A duration in the reader's language, leaving out empty units. */
+export function durationText(minutes: number, number: I18n['number']): string {
+    const hours = Math.floor(minutes / 60);
+    return [
+        hours && number(hours, { style: 'unit', unit: 'hour' }),
+        minutes % 60 && number(minutes % 60, { style: 'unit', unit: 'minute' }),
+    ]
+        .filter(Boolean)
+        .join(' ');
 }

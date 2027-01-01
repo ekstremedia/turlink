@@ -170,7 +170,7 @@ test('finds a name far away from a map over another part of the country, opens i
     await expect.poll(() => moving(page)).toBe(false);
     await expect(pill(page)).toHaveCount(0);
 
-    await page.getByTestId('route-back').click();
+    await page.keyboard.press('Escape');
     await expect(rows(page)).toHaveCount(1);
     await expect.poll(() => camera(page).then(({ lat }) => Math.abs(lat - before.lat))).toBeLessThan(0.001);
     expect((await camera(page)).zoom).toBeCloseTo(before.zoom, 2);
@@ -318,7 +318,7 @@ test('draws the open route and the pointed row from afar, with no button over a 
     await expect.poll(() => dots(page)).toBe(0);
     await expect(pill(page)).toHaveCSS('opacity', '0');
 
-    await page.getByTestId('route-back').click();
+    await page.keyboard.press('Escape');
     await expect(rows(page)).toHaveCount(2);
 });
 
@@ -381,7 +381,8 @@ test.describe('on a map that opens too far out', () => {
         expect(tiles).toEqual([]);
         expect(await visibility()).toBe('none');
 
-        await jumpTo(page, { lat: 59.01, lon: 8.01 }, 11);
+        // The search filters the map too. Zoom in at one of the matching trails.
+        await jumpTo(page, { lat: 61.64, lon: 8.31 }, 11);
         await expect.poll(() => paths(page)).toBeGreaterThan(0);
         expect(tiles.length).toBeGreaterThan(0);
         expect(await visibility()).toBe('visible');
@@ -436,7 +437,7 @@ test.describe('on a map that opens too far out', () => {
         });
     }
 
-    test('keeps only the chosen route through zoom changes and late catalogue tiles', async ({ page }) => {
+    test('keeps the chosen route above the other lines through zoom changes and late tiles', async ({ page }) => {
         // Neither a tile nor a whole line is answered before it is said.
         const gate = () => {
             let open!: () => void;
@@ -477,13 +478,15 @@ test.describe('on a map that opens too far out', () => {
         });
         expect(crossed).toEqual({ paths: 0, own: 1 });
         tiles.open();
-        await expect.poll(() => onMap(page, (map) => map.getLayoutProperty('found-routes', 'visibility'))).toBe('none');
-        expect(await paths(page)).toBe(0);
+        await expect
+            .poll(() => onMap(page, (map) => map.getLayoutProperty('found-routes', 'visibility')))
+            .toBe('visible');
+        await expect.poll(() => paths(page)).toBeGreaterThan(0);
         expect(await own()).toBe(1);
 
         line.open();
         await expect.poll(own).toBe(1);
-        await page.getByTestId('route-back').click();
+        await page.keyboard.press('Escape');
         await expect.poll(() => paths(page)).toBeGreaterThan(0);
     });
 
@@ -513,70 +516,45 @@ test.describe('on a map that opens too far out', () => {
     test.describe('with motion', () => {
         test.use({ reducedMotion: 'no-preference', viewport: { width: 1280, height: 800 } });
 
-        interface Frame {
-            x: number;
-            width: number;
-            /** The middle of the terrain, and how wide the map's element is. */
-            middle: number;
-            canvas: number;
-        }
-
-        /** The button's box in every frame from now until `ms` after it has been seen. */
-        const watchBox = (page: Page, ms: number) =>
-            page.evaluate((ms) => {
-                const frames: unknown[] = [];
-                (window as any).boxFrames = new Promise((resolve) => {
-                    const started = performance.now();
-                    let first: number | null = null;
-                    const look = (now: number) => {
-                        const button = document.querySelector('[data-testid="route-zoom-in"]');
-                        if (button) {
-                            first ??= now;
-                            const { x, width } = button.getBoundingClientRect();
-                            const terrain = document.querySelector('.map-terrain')!.getBoundingClientRect();
-                            const canvas = document.querySelector('.map-canvas')!.getBoundingClientRect();
-                            frames.push({ x, width, middle: terrain.x + terrain.width / 2, canvas: canvas.width });
-                        }
-                        if ((first !== null && now - first > ms) || now - started > 10_000) resolve(frames);
-                        else requestAnimationFrame(look);
-                    };
-                    requestAnimationFrame(look);
-                });
-            }, ms);
-        const boxes = (page: Page) => page.evaluate(() => (window as any).boxFrames as Promise<Frame[]>);
-
-        test('has the button where it will stand from its first frame, and no jump as the panel closes', async ({
+        test('glides the existing button into the middle of the free map as the panel opens and closes', async ({
             page,
         }) => {
-            await page.clock.install();
             await page.goto(`${catalogue.url}/kart${AFAR}`);
             await expect
                 .poll(() => liveLayers(page).then((layers) => layers.length), { timeout: 30_000 })
                 .toBeGreaterThan(0);
             const find = page.getByTestId('map-find');
-            // The finder's code is fetched ahead of the press, as for a person: the button then comes as the panel slides.
+            // The button already stands over the centre of the map before there is a list.
             await find.hover();
             await page.waitForLoadState('networkidle');
-
-            // Hold the resize timer until the button has had its first frame, even on a software renderer.
-            await page.clock.pauseAt(Date.now() + 60_000);
-            await watchBox(page, 500);
-            await find.click();
-            await page.clock.runFor(32);
             await expect(pill(page)).toBeVisible();
-            await page.clock.runFor(550);
-            await page.clock.resume();
-            const opening = await boxes(page);
-            expect(opening.length).toBeGreaterThan(5);
-            // It came while the map's element still reached over both rooms, or this shows nothing.
+            const start = (await pill(page).boundingBox())!.x;
+
+            // Sample the actual glide evenly, including the first frame, even on a slow renderer.
+            // Pausing the glide cannot pause the timer that resizes the canvas at the end of the slide.
+            const initialWidth = await pressAndHold(find, 0, '.map-canvas');
             const terrain = (await page.locator('.map-terrain').boundingBox())!;
-            expect(opening[0]!.canvas).toBeGreaterThan(terrain.width + 100);
-            expect(opening.at(-1)!.canvas).toBeCloseTo(terrain.width, 0);
-            const stands = opening.at(-1)!.x;
-            for (const frame of opening) {
-                expect(Math.abs(frame.x - stands), JSON.stringify(opening.slice(0, 8))).toBeLessThan(1);
-                expect(Math.abs(frame.x + frame.width / 2 - frame.middle)).toBeLessThan(1);
+            const canvas = page.locator('.map-canvas');
+            expect(initialWidth).toBeGreaterThan(terrain.width + 100);
+            const opening = await pill(page).evaluate((element) => {
+                const glide = element.getAnimations().find((animation) => animation.id === 'glide')!;
+                const duration = Number(glide.effect!.getComputedTiming().duration);
+                return Array.from({ length: 11 }, (_, step) => {
+                    glide.currentTime = (duration * step) / 10;
+                    return element.getBoundingClientRect().x;
+                });
+            });
+            await release(page);
+            await expect.poll(async () => (await canvas.boundingBox())!.width).toBeCloseTo(terrain.width, 0);
+            const { x: stands, width } = (await pill(page).boundingBox())!;
+            expect(Math.abs(opening[0]! - start)).toBeLessThan(1);
+            expect(stands).toBeGreaterThan(start + 100);
+            expect(opening.some((x) => x > start + 1 && x < stands - 1)).toBe(true);
+            for (const [at, x] of opening.entries()) {
+                expect(x).toBeGreaterThanOrEqual((opening[at - 1] ?? start) - 1);
+                expect(x).toBeLessThanOrEqual(stands + 1);
             }
+            expect(Math.abs(stands + width / 2 - (terrain.x + terrain.width / 2))).toBeLessThan(1);
 
             // The terrain takes all its room at once. Check the start and first fifth of the glide even if a GPU drops frames.
             await pressAndHold(page.getByTestId('map-finder-close'), 0);
@@ -588,7 +566,7 @@ test.describe('on a map that opens too far out', () => {
                 return element.getBoundingClientRect().x;
             });
             const after = (await page.locator('.map-terrain').boundingBox())!;
-            const way = Math.abs(after.x + (after.width - opening[0]!.width) / 2 - stands);
+            const way = Math.abs(after.x + (after.width - width) / 2 - stands);
             expect(stands - moved).toBeGreaterThan(1);
             expect(stands - moved).toBeLessThan(way / 2);
             await release(page);
@@ -605,11 +583,17 @@ test.describe('with motion', () => {
         await expect(pill(page)).toHaveCSS('opacity', '1');
         expect(await pill(page).evaluate((own) => getComputedStyle(own).transitionDuration)).toContain('0.25s');
 
+        // Heard from before the press: a slow machine has arrived by the time it is asked whether it moves.
+        await onMap(page, (map) => {
+            map.passed = [];
+            map.on('zoom', () => map.passed.push(map.getZoom()));
+        });
         await pill(page).click();
 
-        expect(await moving(page)).toBe(true);
-        await expect.poll(() => moving(page)).toBe(false);
         await expect(scale(page)).toHaveText('10 km');
+        await expect.poll(() => moving(page)).toBe(false);
+        const [passed, arrived] = await onMap(page, (map) => [map.passed as number[], map.getZoom() as number]);
+        expect(passed.filter((zoom) => zoom > 7.001 && zoom < arrived - 0.001).length).toBeGreaterThan(0);
         await expect(pill(page)).toHaveCSS('opacity', '0');
     });
 });
@@ -702,12 +686,11 @@ test('lists two names under one number as two routes, and lights the one that is
     expect(problems).toEqual([]);
 });
 
-test('lists a named and a numbered route, and has the one with neither on the map alone, which opens', async ({
-    page,
-}) => {
+test('lists a named route and a numbered one before the nameless path, which opens from the map', async ({ page }) => {
     const problems = watched(page);
     await open(page, { lat: 66, lon: 14.03, zoom: 11 });
-    await expect(rows(page)).toHaveCount(2);
+    await expect(rows(page)).toHaveCount(3);
+    await expect(rows(page).last()).toContainText(nb['routes.path.walking']!);
     await expect(row(page, 'Myrstien')).toHaveCount(1);
     await expect(row(page, numbered('12a'))).toHaveCount(1);
     await expect.poll(() => saidOf(page)).toEqual(['', '12a', 'Myrstien']);
@@ -725,11 +708,13 @@ test('lists a named and a numbered route, and has the one with neither on the ma
 
     const { x, y } = await onScreen(page, path);
     await page.mouse.click(x, y);
+    await expect(page.getByTestId('route-open')).toBeVisible();
     await expect(title(page)).toHaveText(nb['routes.path.walking']!);
     // One line, so it can be followed like any marked route.
     await expect(page.getByTestId('route-follow')).toBeVisible();
-    await page.getByTestId('route-back').click();
-    await expect(rows(page)).toHaveCount(2);
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('route-card')).toHaveCount(0);
+    await expect(rows(page)).toHaveCount(3);
 
     // Found by its number, and no made-up number finds anything.
     await type(page, '12a');
@@ -758,21 +743,22 @@ test('keeps two stretches without a name 20 km apart as two paths, each lit and 
     const { x, y } = await onScreen(page, east!);
     await page.mouse.click(x, y);
     await asked;
+    await expect(page.getByTestId('route-open')).toBeVisible();
     await expect(title(page)).toHaveText(nb['routes.path.walking']!);
 });
 
-test('says only that no route with a name is here where the view holds a path, which opens', async ({ page }) => {
+test('lists and opens a nameless path when there is nothing else nearby', async ({ page }) => {
     const problems = watched(page);
     await open(page, { lat: 66, lon: 14.03, zoom: 11 });
 
     await jumpTo(page, { lat: 66, lon: 14.51 }, 11);
 
-    // The words hold over the path that is drawn there.
-    await expect(state(page)).toHaveText(nb['routes.state.empty']!);
-    await expect(rows(page)).toHaveCount(0);
+    await expect(rows(page)).toHaveCount(1);
+    await expect(rows(page)).toContainText(nb['routes.path.walking']!);
     await expect.poll(() => saidOf(page)).toEqual(['']);
     const { x, y } = await onScreen(page, (await drawnPaths(page))[0]!);
     await page.mouse.click(x, y);
+    await expect(page.getByTestId('route-open')).toBeVisible();
     await expect(title(page)).toHaveText(nb['routes.path.walking']!);
     expect(problems).toEqual([]);
 });
@@ -782,7 +768,7 @@ test('finds a numbered route by the words of an English page', async ({ page }) 
     const en = JSON.parse(readFileSync('lang/en.json', 'utf8')) as Record<string, string>;
     const title = en['routes.name.numbered']!.replace('{number}', '12a');
     await open(page, { lat: 66, lon: 14.03, zoom: 11, language: '/en' });
-    await expect(rows(page)).toHaveCount(2);
+    await expect(rows(page)).toHaveCount(3);
 
     await type(page, title);
 
@@ -840,6 +826,11 @@ test.describe('on a phone', () => {
 
         await type(page, '');
         await expect(page.getByTestId('route-elsewhere')).toHaveCount(0);
+        // Focusing search expanded the sheet. Bring the map back before pressing its controls.
+        const handle = page.getByTestId('route-handle');
+        await expect(handle).toHaveAttribute('aria-expanded', 'true');
+        await handle.tap();
+        await expect(handle).toHaveAttribute('aria-expanded', 'false');
         await jumpTo(page, { lat: 61.64, lon: 8.31 }, 7);
         await expect(pill(page)).toBeVisible();
         const box = (await pill(page).boundingBox())!;

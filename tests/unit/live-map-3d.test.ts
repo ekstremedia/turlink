@@ -110,6 +110,7 @@ function fakeMap(container: HTMLElement, at: { center?: [number, number]; zoom?:
             else layers.splice(at, 0, { ...layer });
         },
         removeLayer: (id: string) => void (layers = layers.filter((layer) => layer.id !== id)),
+        getLayersOrder: () => layers.map((layer) => layer.id),
         getStyle: () => ({ layers }),
         setLayoutProperty(id: string, property: string, value: unknown) {
             const layer = layers.find((held) => held.id === id);
@@ -374,12 +375,21 @@ describe('a press that is something else’s', () => {
         world.map.emit('click', both);
         expect(both.preventDefault).toHaveBeenCalledOnce();
         expect(callbacks.onHeat).toHaveBeenCalledWith(['walk-0', 'walk-1']);
+        live.pickTrails(true);
+        world.map.emit('click', press(canvas));
+        expect(callbacks.onHeat).toHaveBeenCalledOnce();
+        expect(live.walksAt({ x: 0, y: 0 }, 9).map((one) => one.id)).toEqual(['walk-0', 'walk-1']);
+        live.pickTrails(false);
         expect(callbacks.onMarker).not.toHaveBeenCalled();
         live.setHeatTrails(heatTrails(parseHeat(heatAnswer(1, lines))!));
         world.map.emit('click', press(canvas));
         expect(callbacks.onMarker).toHaveBeenCalledWith('walk-0');
         callbacks.onMarker.mockClear();
         live.setHeatTrails(null);
+        live.matchTracks([]);
+        expect(live.walksAt({ x: 0, y: 0 }, 9)).toEqual([]);
+        live.matchTracks(['walk']);
+        expect(live.walksAt({ x: 0, y: 0 }, 9)).toMatchObject([{ id: 'walk', walk: true }]);
         const track = press(canvas);
         world.map.emit('click', track);
         expect([track.preventDefault.mock.calls.length, callbacks.onMarker.mock.calls]).toEqual([1, [['walk']]]);
@@ -631,10 +641,78 @@ describe('what is drawn on the viewer’s map', () => {
         }
     });
 
+    it('distinguishes shared and personal walks on one heat trail without putting the sharer on the map', async () => {
+        const { live } = await start();
+        const answer = heatAnswer(2, [
+            [8.8, 61.5],
+            [8.801, 61.5],
+        ]);
+        Object.assign(answer.trails[0]!.walks[1]!, { owner_name: 'Birch', owner_username: 'birch' });
+        live.setHeatTrails(heatTrails(parseHeat(answer)!));
+        const hits = live.walksAt({ x: 0, y: 0 }, 9);
+        expect(hits.map((hit) => [hit.id, !!hit.shared])).toEqual([
+            ['walk-0', false],
+            ['walk-1', true],
+        ]);
+        expect(JSON.stringify(hits)).not.toMatch(/birch/i);
+        expect(world.map.getSource(HEAT_SOURCE).data.features[0].properties).toEqual({ n: 2 });
+    });
+
+    it('filters heat by the active Mine search, even for a walk sharing another walk’s line', async () => {
+        const { live } = await start();
+        const walks = heatTrails(
+            parseHeat(
+                heatAnswer(2, [
+                    [8.8, 61.5],
+                    [8.801, 61.5],
+                ]),
+            )!,
+        );
+        const hits = () => live.walksAt({ x: 0, y: 0 }, 9).map((hit) => hit.id);
+        live.setHeatTrails(walks);
+        live.matchTracks(['walk-1']);
+        expect(hits()).toEqual(['walk-1']);
+        live.setHeatTrails(walks);
+        expect(hits()).toEqual(['walk-1']);
+        live.matchTracks([]);
+        live.cutFades();
+        expect(hits()).toEqual([]);
+        expect(world.map.getSource(HEAT_SOURCE).data.features).toHaveLength(0);
+        live.matchTracks(undefined);
+        expect(hits()).toEqual(['walk-0', 'walk-1']);
+        expect(world.map.getSource(HEAT_SOURCE).data.features).toHaveLength(1);
+    });
+
+    it('keeps other tracks and heat behind a review until it closes', async () => {
+        const { live } = await start();
+        const lines: [number, number][][] = [
+            [
+                [8.8, 61.5],
+                [8.81, 61.51],
+            ],
+        ];
+        live.setTracks(lines, ['test-walk']);
+        const opacity = (layer: string, value: number) =>
+            expect(world.map.setPaintProperty).toHaveBeenCalledWith(layer, 'line-layer-opacity', value);
+        live.setReview(lines, null);
+        opacity('my-tracks', 0.32);
+        live.selectTrack(undefined, false);
+        live.setHeatTrails(heatTrails(parseHeat(heatAnswer(2, lines[0]!))!));
+        opacity('heat-cells', 0.32);
+        world.map.setPaintProperty.mockClear();
+        live.setReview(null, null);
+        opacity('heat-cells', 1);
+        live.setHeatTrails(null);
+        opacity('my-tracks', 1);
+    });
+
     it('keeps one heat source below My tracks, refreshes it in place and cuts a fade on sign-out', async () => {
         const { live } = await start();
         const ids = layerIds();
+        expect(world.map.getLayer('my-tracks').paint['line-dasharray']).toBeUndefined();
+        expect(world.map.getLayer('my-tracks').paint['line-width']).toBe(3.5);
         for (const id of HEAT_LAYERS) expect(ids.indexOf(id)).toBeLessThan(ids.indexOf('my-tracks-casing'));
+        expect(ids.indexOf('my-tracks-front-1')).toBeLessThan(ids.indexOf('water-name'));
         const source = world.map.getSource(HEAT_SOURCE);
         const visit = (n: number) => heatTrails(parseHeat(heatAnswer(n, [[8.8, 61.5]]))!);
         live.setHeatTrails(visit(1));
@@ -747,6 +825,8 @@ describe('what is drawn on the viewer’s map', () => {
             const lines = [[[10, 60], [10, 60.1]]] as Array<Array<[number, number]>>; // prettier-ignore
             live.setTracks(lines, ['w1']);
             live.setMarkers([{ uuid: 'w1', name: 'Tur', lon: 10, lat: 60 }]);
+            expect(world.standing.size).toBe(0);
+            live.selectTrack('w1', true);
             live.setReview(lines, [10, 60]);
             live.pointTrack({ uuid: 'w1', lines: null });
             const front = () =>
@@ -758,6 +838,7 @@ describe('what is drawn on the viewer’s map', () => {
             expect([world.standing.size, front().length]).toEqual([2, 1]);
 
             live.pointTrack(null);
+            live.selectTrack(undefined, false);
             live.setTracks([]);
             live.setMarkers([]);
             live.setReview(null, null);
@@ -919,6 +1000,18 @@ describe('the details of the base layer (R35)', () => {
         live.setDetails(ALL);
         expect(world.map.getLayer('poi').filter).toEqual(own('poi'));
         expect(world.map.getLayer('road-name').filter).toEqual(own('road-name'));
+    });
+
+    it('keeps base map fills under public routes and heat trails after a switch', async () => {
+        const { live } = await start();
+        world.map.addLayer({ id: 'found-walkers-casing', type: 'line' }, 'heat-visits');
+        await live.setLayer('satellite');
+        expect(layerIds().indexOf('imagery')).toBeLessThan(layerIds().indexOf('found-walkers-casing'));
+        await live.setLayer('outdoor');
+        const ids = layerIds();
+        expect(ids.indexOf('landcover')).toBeLessThan(ids.indexOf('found-walkers-casing'));
+        expect(ids.indexOf('found-walkers-casing')).toBeLessThan(ids.indexOf('heat-visits'));
+        expect(ids.indexOf('heat-visits')).toBeLessThan(ids.indexOf('water-name'));
     });
 
     it('are as chosen on the other base layer, after "Try again" and on a style made again, the contours too', async () => {

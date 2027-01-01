@@ -118,7 +118,7 @@ pub struct Status {
     pub corrections: Vec<Told>,
     /// Routes of the active generation that a search can answer, by activity.
     pub activities: Vec<(String, i64)>,
-    /// Its paths without a name or a number: drawn on the map, and in no search.
+    /// Its paths without a name or number, listed when a search asks for paths.
     pub paths: i64,
     /// Identities that were published and are not routes of it.
     pub withdrawn: i64,

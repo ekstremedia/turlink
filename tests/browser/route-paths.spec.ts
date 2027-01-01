@@ -5,6 +5,8 @@
 // `tests/route_map.rs`'s. What the finder does with its list is `route-finder.spec.ts`'s.
 import { expect, test, type BrowserContext, type Locator, type Page, type Request } from '@playwright/test';
 import { readFileSync } from 'node:fs';
+import walkers from '../fixtures/api/walker-map.json' with { type: 'json' };
+import walker from '../fixtures/api/walker-preview.json' with { type: 'json' };
 import { axeViolations } from './accessibility';
 import { steadyGeolocation } from './geolocation';
 import { notice, uuid } from './outings-support';
@@ -83,6 +85,7 @@ async function catalogue(context: BrowserContext, rows = [row(A), row(C)], tiled
     // On the context, so that what the map's worker fetches is answered too.
     await context.route('**/api/routes/**', async (route) => {
         const { pathname } = new URL(route.request().url());
+        if (pathname === '/api/routes/walkers') return route.fulfill({ json: { routes: [] } });
         if (pathname.endsWith('/reports')) return route.fulfill({ json: { reports: [] } });
         if (pathname.endsWith('/photos')) return route.fulfill({ json: { photos: [] } });
         if (pathname === '/api/routes/search') {
@@ -206,6 +209,28 @@ async function press(page: Page, route: Made) {
 const label = (page: Page) => page.locator('.route-label.shown strong');
 const title = (page: Page) => page.getByTestId('route-preview-title');
 
+test('draws the routes without a list search and stops asking when the layer is off', async ({ page, context }) => {
+    const asked = await catalogue(context);
+    await page.goto('/kart');
+    await liveMapReady(page);
+    await jumpTo(page, { lat: 61.637, lon: 8.3135 }, 14);
+    await expect.poll(() => drawn(page)).toEqual(ALL);
+    expect(asked.searches).toBe(0);
+    await page.getByTestId('map-layers').click();
+    const toggle = page.getByTestId('map-routes');
+    await expect(toggle).toHaveAttribute('aria-checked', 'true');
+    await toggle.click();
+    await expect.poll(() => ours(page)).toEqual([]);
+    const before = asked.tiles.length;
+    await jumpTo(page, { lat: 61.7, lon: 8.5 }, 14);
+    await expect.poll(() => framesInAWhile(page)).toBe(0);
+    expect(asked.tiles.length).toBe(before);
+    await jumpTo(page, { lat: 61.637, lon: 8.3135 }, 14);
+    await toggle.click();
+    await expect.poll(() => drawn(page)).toEqual(ALL);
+    expect(asked.searches).toBe(0);
+});
+
 test('draws the paths from their tiles, and asks for them with no cookie and no referrer', async ({
     page,
     context,
@@ -286,11 +311,76 @@ test('a second tab holding the recorder lock stops even a forced refresh of know
     expect(asked.tiles.some((tile) => tile.url().includes('/map/blocked/'))).toBe(false);
 });
 
-test('names a path under the pointer, opens it on a press, and leaves the map still when nothing happens', async ({
-    page,
-    context,
-    baseURL,
-}) => {
+for (const touch of [false, true]) {
+    test.describe(touch ? 'phone' : 'desktop', () => {
+        if (touch) test.use({ hasTouch: true, viewport: { width: 390, height: 844 } });
+        test(`a single ${touch ? 'tap' : 'click'} opens a published walk from the map and Back returns to the map`, async ({
+            page,
+            context,
+        }) => {
+            const asked = await catalogue(context, [], []);
+            const { id, revision, preview, notice } = walker;
+            await context.route('**/api/routes/walkers', (route) => route.fulfill({ json: walkers }));
+            await context.route(`**/api/routes/${id}`, (route) => route.fulfill({ json: walker }));
+            await context.route(`**/api/routes/${id}/line?*`, (route) =>
+                route.fulfill({ json: { id, revision, exact: true, lines: preview.lines, notice } }),
+            );
+            await page.goto('/kart#14/60.006/10.0055');
+            await liveMapReady(page);
+            const spot: [number, number] = [10.0055, 60.006];
+            await expect
+                .poll(() =>
+                    onMap(
+                        page,
+                        (map, at) =>
+                            !!map.getLayer('found-walkers') &&
+                            map.queryRenderedFeatures(map.project(at), { layers: ['found-walkers'] }).length > 0,
+                        spot,
+                    ),
+                )
+                .toBe(true);
+            const before = await camera(page);
+            const { x, y } = await onScreen(page, spot);
+            if (touch) await page.touchscreen.tap(x, y);
+            else await page.mouse.click(x, y);
+            await expect(page.getByTestId('route-open')).toBeVisible();
+            await expect(page.getByTestId('route-card')).toHaveCount(0);
+            await expect(title(page)).toHaveText(walker.result.name);
+            await expect(page.getByTestId('route-author')).toContainText(walker.community.author);
+            await expect(page.getByTestId('route-profile')).toBeVisible();
+            await expect(page.getByTestId('route-follow')).toBeVisible();
+            await expect.poll(() => camera(page)).not.toEqual(before);
+            // The lowest endpoint can put its words below the dot, right above the attribution and scale.
+            await expect
+                .poll(() =>
+                    onMap(page, (map) => {
+                        const layers = ['chosen-course-text'];
+                        if (map.isMoving() || !map.getLayer(layers[0])) return null;
+                        const canvas = map.getCanvas().getBoundingClientRect();
+                        const words = map
+                            .queryRenderedFeatures({ layers })
+                            .map((feature: any) => feature.properties.text);
+                        const covered = ['.map-credits-line', '[data-testid="map-tools"]'].map((selector) => {
+                            const box = document.querySelector(selector)!.getBoundingClientRect();
+                            const area = [
+                                [box.left - canvas.left, box.top - canvas.top],
+                                [box.right - canvas.left, box.bottom - canvas.top],
+                            ];
+                            return map.queryRenderedFeatures(area, { layers }).length;
+                        });
+                        return [new Set(words).size, ...covered];
+                    }),
+                )
+                .toEqual([2, 0, 0]);
+            await page.goBack();
+            await expect(page.getByTestId('map-finder')).toHaveCount(0);
+            await expect.poll(() => camera(page)).toEqual(before);
+            expect(asked.searches).toBe(0);
+        });
+    });
+}
+
+test('names a path under the pointer and opens it on the first press', async ({ page, context, baseURL }) => {
     const problems = watchForProblems(page, baseURL!);
     const asked = await catalogue(context);
     await open(page);
@@ -305,27 +395,33 @@ test('names a path under the pointer, opens it on a press, and leaves the map st
     await expect(label(page)).toHaveText('Gamle eksempel vegen');
     await expect.poll(() => inFront(page)).toEqual([B.id]);
 
+    const before = await camera(page);
     await press(page, A);
+    await expect(page.getByTestId('route-open')).toBeVisible();
+    await expect(page.getByTestId('route-card')).toHaveCount(0);
     await expect(title(page)).toHaveText(A.name);
-    // The title can stand before the preview is asked for.
     await expect.poll(() => asked.previews).toEqual([A.id]);
-    await expect.poll(() => ours(page)).toContain('found-route');
-    await expect.poll(() => drawn(page)).toEqual([]);
     await expect(label(page)).toBeHidden();
-    await page.getByTestId('route-back').click();
+    await expect.poll(() => ours(page)).toContain('found-route');
+    await expect.poll(() => drawn(page)).toContain(A.id);
+    await expect.poll(() => camera(page)).not.toEqual(before);
+    await page.keyboard.press('Escape');
+    await expect(page.getByTestId('route-open')).toHaveCount(0);
+    await expect(page.getByTestId('route-card')).toHaveCount(0);
+    await expect(page.getByTestId(`route-row-${A.id}`)).toBeVisible();
+    await expect.poll(() => camera(page)).toEqual(before);
 
     // One that is in no list, by its path alone.
-    await expect.poll(() => drawn(page)).toEqual(ALL);
     await press(page, B);
+    await expect(page.getByTestId('route-open')).toBeVisible();
     await expect(title(page)).toHaveText('Gamle eksempel vegen');
     await expect.poll(() => asked.previews).toEqual([A.id, B.id]);
     await expect.poll(() => ours(page)).toContain('found-route');
-    await page.getByTestId('map-finder-close').click();
+    await page.getByTestId('route-open').getByTestId('map-finder-close').click();
     await expect(page.getByTestId('map-finder')).toBeHidden();
-    await expect.poll(() => drawn(page)).toEqual([]);
-    expect(await ours(page)).toContain('found-route');
-    await page.getByTestId('route-selected-open').click();
-    await expect(title(page)).toHaveText('Gamle eksempel vegen');
+    await expect.poll(() => drawn(page)).toEqual(ALL);
+    await expect.poll(() => ours(page)).not.toContain('found-route');
+    await expect(page.getByTestId('route-selected-open')).toHaveCount(0);
     expect(asked.previews).toEqual([A.id, B.id]);
     expect(problems).toEqual([]);
 });
@@ -469,9 +565,9 @@ test('lights many found by name by the filter of their own lines, until the fiel
     await liveMapReady(page);
     await jumpTo(page, { lat: 61.637, lon: 8.3135 }, 13);
     await page.getByTestId('route-search').fill('Prøvesti');
-    // All of them and not the other, which is drawn among them.
+    // A name filters the base paths too. Clearing it brings the non-match back.
     await expect.poll(named).toEqual([1, 150]);
-    await expect.poll(async () => (await drawn(page)).length).toBe(151);
+    await expect.poll(async () => (await drawn(page)).length).toBe(150);
 
     await page.getByTestId(`route-row-${found[0]!.id}`).hover();
     await expect.poll(() => inFront(page)).toEqual([found[0]!.id]);
@@ -501,6 +597,7 @@ test('lights many found by name by the filter of their own lines, until the fiel
 
     await page.getByTestId('route-search').fill('');
     await expect.poll(named).toEqual([0, 0]);
+    await expect.poll(async () => (await drawn(page)).length).toBe(151);
     expect(problems).toEqual([]);
 });
 
@@ -669,7 +766,7 @@ for (const [way, leave] of [
     ['the person goes to their own trips', 'route-tab-mine'],
     ['the finder is closed', 'map-finder-close'],
 ] as const) {
-    test(`has nothing of the paths on a map where ${way} while its graphics context is away`, async ({
+    test(`keeps the paths without the selection when ${way} while the graphics context is away`, async ({
         page,
         context,
     }) => {
@@ -680,19 +777,18 @@ for (const [way, leave] of [
 
         // Also the open route's own line goes: by Back, to where the tabs and the cross are.
         await whileAway(page, async () => {
-            await page.getByTestId('route-back').click();
+            await page.keyboard.press('Escape');
             // The cross takes a press this soon after one that took it back for a part of that one (`MapFinder.vue`).
             await page.waitForTimeout(500);
             await page.getByTestId(leave).click();
             await expect(page.getByTestId(`route-row-${A.id}`)).toBeHidden();
         });
 
-        await expect.poll(() => ours(page)).toEqual([]);
-        // And no tile is asked for where the map goes next.
+        await expect.poll(() => ours(page)).not.toContain('found-route');
+        await expect.poll(() => drawn(page)).toEqual(ALL);
         const before = asked.tiles.length;
         await jumpTo(page, { lat: 61.7, lon: 8.5 }, 14);
-        await expect.poll(() => framesInAWhile(page)).toBe(0);
-        expect(asked.tiles.length).toBe(before);
+        await expect.poll(() => asked.tiles.length).toBeGreaterThan(before);
     });
 }
 
@@ -722,7 +818,7 @@ test('returns the camera by Back after the window has got another size', async (
     const { width, height } = page.viewportSize()!;
     await page.setViewportSize({ width: width - 200, height: height - 80 });
     await page.waitForTimeout(500);
-    await page.getByTestId('route-back').click();
+    await page.keyboard.press('Escape');
 
     await expect.poll(() => camera(page)).toEqual(before);
 });
@@ -741,7 +837,7 @@ test('has the whole of a chosen route on the map also when it is tilted', async 
 
     const [west, south, east_, north] = wide as [number, number, number, number];
     const map = (await page.getByTestId('map-canvas').boundingBox())!;
-    const panel = (await page.getByTestId('map-finder').boundingBox())!;
+    const panel = (await page.getByTestId('route-open').boundingBox())!;
     for (const corner of [
         [west, south],
         [east_, south],
@@ -823,10 +919,9 @@ for (const [width, height, lang] of [
         await catalogue(context);
         await page.setViewportSize({ width, height });
         await page.goto(`${lang}/kart#find`);
-        // On a phone the panel takes most of the height, so the map is lower than `liveMapReady` asks for.
-        await expect
-            .poll(() => liveLayers(page).then((layers) => layers.length), { timeout: 30_000 })
-            .toBeGreaterThan(0);
+        // The list can arrive before the first idle frame installs the paths. A base layer alone
+        // does not have the paint properties whose strength is measured below.
+        await expect.poll(() => liveLayers(page), { timeout: 30_000 }).toContain('found-routes');
         await expect(page.getByTestId(`route-row-${A.id}`)).toBeVisible();
         const pill = page.getByTestId('route-zoom-in');
         // At 61.6° N the scale turns from 10 km to 20 km between these two.

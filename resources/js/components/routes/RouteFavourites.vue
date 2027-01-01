@@ -1,20 +1,31 @@
 <script setup vapor lang="ts">
-// "Favoritter", the first group of "Mine and shared": the favourite marked routes, newest first, as rows of the
+// The Favourites tab lists saved routes, newest first, as rows of the
 // public list, filtered by that view's search field. In the route finder's chunk: brought with its views by
 // `map/RouteHost.vue`, and drawn by `map/FavouritesHost.vue`.
 // A press shows the route's preview over that view (`RouteFinder.vue`, through `openers`), and Back gives the view as it
 // was left, with the focus on the row. A favourite that the catalogue shows nothing of keeps its name and can only be
 // removed. Under the rows, for a guest, where they are kept, and whose data they are.
-import { computed, inject, nextTick, useTemplateRef, watch, watchEffect } from 'vue';
+import { computed, nextTick, onBeforeUnmount, useTemplateRef, watch, watchEffect } from 'vue';
 import { useI18n } from '../../i18n';
 import { useLeavingRows } from '../../motion-places';
 import type { Controller } from '../../record/controller';
 import { matchesSearch } from '../../record/format';
 import type { Favourite } from '../../routes/contract';
 import { creditOf } from '../../routes/credit';
-import { factsOf, numberTitle, pathTitle, pictureOf, shownName, titleOf } from '../../routes/describe';
+import {
+    type Fact,
+    routeDistanceText,
+    listFacts,
+    numberTitle,
+    pathTitle,
+    pictureOf,
+    shownName,
+    titleOf,
+} from '../../routes/describe';
 import { favouritesOf, openers } from '../../routes/favourites';
-import { PANEL_HEAD, type PanelFavourites } from '../map/panel-head';
+import { drawingOf } from '../../routes/parts';
+import { routeSelection } from '../../routes/selection';
+import { type PanelFavourites } from '../map/panel-head';
 import type { ScreenUi } from '../map/screen';
 import AppIcon from '../ui/AppIcon.vue';
 import SaidLine from '../ui/SaidLine.vue';
@@ -27,21 +38,41 @@ const i18n = useI18n();
 const { t } = i18n;
 const app = props.ctl.state;
 const favourites = favouritesOf(props.ctl);
-/** Where the person was when the view was shown: how far a start is, as a row of the list says it. */
-const from = app.position;
+const routes = routeSelection(props.ctl).state;
+const guest = computed(() => app.account.kind === 'guest' || app.account.kind === 'deleted');
+// A guest keeps only an id and date for a walker route. Reuse the current public name and line in memory.
+const walkers = computed(() => new Map(routes.walkers.map((spot) => [spot.id, spot])));
+const needsName = (entry: Favourite) =>
+    !entry.gone && (entry.walker || (guest.value && !!entry.result?.community_revision));
+watchEffect(() => {
+    routes.needsWalkerNames = !!favourites.list()?.some(needsName);
+});
+onBeforeUnmount(() => {
+    routes.needsWalkerNames = false;
+    routes.pointedFavourite = null;
+});
 
-function rowOf({ id, gone, result, name, number, walker, saved_at }: Favourite) {
-    if (walker && !gone)
+function rowOf(entry: Favourite) {
+    const { id, gone, result, name, number, saved_at } = entry;
+    if (needsName(entry)) {
+        const spot = walkers.value.get(id);
+        const facts: Fact[] = [];
+        if (spot?.length_m) facts.push({ text: routeDistanceText(spot.length_m, i18n.number) });
+        if (spot?.grade && i18n.has(`routes.grade.${spot.grade}`))
+            facts.push({ text: t(`routes.grade.${spot.grade}`), grade: spot.grade });
         return {
             id,
             opens: id,
-            title: t('routes.community.walkers'),
-            facts: [{ text: i18n.date(saved_at) }],
-            path: '',
+            title: shownName(spot?.name ?? '') || t('routes.favourite.row'),
+            source: t('routes.community.walkers'),
+            contributed: true,
+            facts: facts.length ? facts : [{ text: i18n.date(saved_at) }],
+            path: spot?.walker ? pictureOf(drawingOf([spot.walker.line])) : '',
         };
+    }
     // A guest's gone one keeps its row, to be asked about again: `gone` is what says that nothing opens it.
     if (result && !gone) {
-        const facts = factsOf(result, from, i18n);
+        const facts = listFacts(result, i18n);
         return {
             id,
             opens: result.id,
@@ -67,9 +98,20 @@ const drawn = useLeavingRows(
     list,
 );
 const rows = computed(() => drawn.value.filter(({ row }) => matches(row)));
+// A filtered or unmounted row may never receive pointerleave.
+watch([rows, () => routes.tab, () => routes.step], () => {
+    const held = routes.pointedFavourite;
+    if (
+        held &&
+        (routes.tab !== 'favourites' ||
+            routes.step !== 'list' ||
+            !rows.value.some(({ row, leaving }) => !leaving && row.id === held.id && row.opens === held.opens))
+    ) {
+        routes.pointedFavourite = null;
+    }
+});
 /** An account's list could not be read. Nothing is asked during a walk, so nothing is said of it then. */
 const unread = computed(() => app.recorder.phase === 'idle' && !!favourites.unread());
-const guest = computed(() => app.account.kind === 'guest' || app.account.kind === 'deleted');
 const credit = computed(() => {
     const notice = favourites.notice();
     return notice && creditOf(notice);
@@ -89,9 +131,8 @@ function open(row: Row) {
 }
 // The preview stands while the panel has its head: without it, the view is as it was left, with the focus on the row, or
 // where the person removed it there on the chosen tab, which brings no keyboard up.
-const head = inject(PANEL_HEAD)!;
 watch(
-    () => !!head.value,
+    () => routes.step !== 'list',
     async (standing) => {
         if (standing || !left) return;
         const { id, top } = left;
@@ -119,6 +160,7 @@ async function remove({ id }: Row) {
 }
 
 watchEffect(() => {
+    routes.favouriteIds = rows.value.flatMap(({ row }) => (row.opens ? [row.opens, row.id] : []));
     const first = rows.value.find(({ row }) => row.opens)?.row;
     emit('told', { total: all.value.length, shown: rows.value.length, openFirst: first && (() => open(first)) });
 });
@@ -126,8 +168,16 @@ watchEffect(() => {
 
 <template>
     <div ref="root">
+        <p
+            v-if="!rows.length && !unread && favourites.list()"
+            class="map-empty route-empty"
+            role="status"
+            data-testid="route-favourites-empty"
+        >
+            {{ all.length ? t('map.finder.empty') : t('routes.favourite.empty') }}
+        </p>
         <div v-if="rows.length || unread" class="map-finder-group route-favourites" data-testid="map-finder-favourites">
-            <h3 id="route-favourites">{{ t('routes.favourite.heading') }}</h3>
+            <h3 id="route-favourites" class="sr-only">{{ t('routes.favourite.heading') }}</h3>
             <SaidLine
                 :text="unread && t('routes.favourite.unread')"
                 class="route-state"
@@ -152,7 +202,10 @@ watchEffect(() => {
                         :inert="leaving"
                         :row="row"
                         :testid="`route-kept-${row.id}`"
-                        :lifted="false"
+                        :lifted="routes.pointed.includes(row.opens) || routes.pointed.includes(row.id)"
+                        @point="
+                            (on: boolean) => (routes.pointedFavourite = on ? { id: row.id, opens: row.opens } : null)
+                        "
                         @press="open(row)"
                     />
                     <li

@@ -55,7 +55,7 @@ generation="$(shown "$from")"
 tables="route_generations route_identities route_published_identities route_publications route_publication_pointer
 	route_source_state route_switch_events route_features route_parts route_points route_groups route_memberships
 	route_edges route_tombstones route_candidates route_derivations route_evidence route_summaries route_names
-	route_previews route_traversals route_tile_sets route_tiles route_outings route_reviews route_outing_events
+	route_previews route_traversals route_tile_sets route_tile_labels route_tiles route_outings route_reviews route_outing_events
 	route_review_ground route_suspension_events route_suspension_ground route_outing_outcomes route_review_closures
 	route_suspension_closures"
 

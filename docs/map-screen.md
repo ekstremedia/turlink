@@ -5,12 +5,14 @@ each control does, and what a client may never do with somebody's position. Read
 person sees or records on the map.
 
 How the web builds the screen is in [web-map.md](web-map.md), what goes over the wire in [app-api.md](app-api.md), and
-how it should look in [design.md](design.md).
+how it should look in [design.md](design.md). Follow [the rules for simplified lines](map-lines.md)
+for the heatmap, published routes, Turrutebasen and My tracks.
 
 Every rule has a number, which comments, tests and the apps cite. A number never moves to another rule and is never used
 again. The gaps are numbers with no rule, and R47 is withdrawn. Where the Android code says R44 of smoothed heights it
 means R48, and where it says R46 of a trip that is not sent it means R50. A rule holds for every client unless it is
-marked **[web]** or **[app]**. The apps are separate projects, so a rule that changes here has to be changed there too.
+marked **[web]**, **[app]** (both apps), **[Android]** or **[iPhone]**. The apps are separate projects, so a rule
+that changes here has to be changed there too.
 
 If you read only some of it, read the rules that protect people: R11 (nothing recorded is lost), R19 to R21 (hidden
 zones), R24 (whose walks a device shows and sends) and R46 (what the weather is told about a place).
@@ -335,7 +337,7 @@ only, which a browser cannot tell apart.
 
 ### R25a. The layers a person has chosen
 
-The base map, My tracks, the heatmap, friends' trips, the map details and the warnings are remembered on the device, and
+The base map, Routes, My tracks, the heatmap, friends' trips, the map details and the warnings are remembered on the device, and
 on the account when signed in, so that the next device shows the same. Only a person's press counts, never a default or
 a change the page made. A press that could not be sent waits and wins until it is. A guest's choices are never sent.
 
@@ -385,8 +387,9 @@ available. They make no route or trip request, even while recording. Label heigh
 the walker's own trip saved to the account. Photos belong to the route being followed. Opening the gallery leaves
 recording and guidance running.
 
-The separate **About the trip** action opens the full finder preview for a public route or the review for a saved
-trip. It is available only while the recorder is idle and is absent for a share link.
+The separate **About the trip** action opens the full details of a public route or the review of a saved
+trip. Keep the route list closed. Closing the details returns directly to guidance. The action is available
+only while the recorder is idle and is absent for a share link.
 
 On a loop or an out-and-back the nearest point does not say where along the route somebody is, so the core weighs the
 whole walk. The full rules are the comments at the top of `follow.rs`, `guide.rs` and `ways.rs` in
@@ -421,15 +424,20 @@ The heatmap shows finished walks, optionally including the visible parts of walk
 Ask for `trips/heat?lines=1` in a region rounded out on a 0.25-degree grid, the same with and without a hidden
 zone. Lower the request zoom until the entire region fits 64 tiles a side. No requests while recording or paused.
 Reuse the same lines across zoom levels. The server rounds local bends for the heatmap. Use those same curves
-for drawing, highlighting and hit testing. Draw each part separately with rounded ends, thin purple for one walk
-(#7139ac), orange at four (#f76720), yellow at twelve (#ffdf31), with a narrow contrasting edge.
+for drawing, highlighting and hit testing. Draw each part separately with rounded ends and the same thin strokes at every count.
+Keep place names above the lines and show the matching colour scale under the switch.
 
-Pointing highlights a walk and shows its name, date and distance. A tap or click opens its usual review.
-When several walks meet, show a list (`map-heat-walks`) with those details for each walk
-(`map-heat-walk-{uuid}`). Pointing at or focusing a row highlights just that walk. Support keyboard selection
-and dismissal. Heat wins a press on overlapping lines when My tracks is also on. A footprints button still
-opens its own walk. No pointer location leaves the device. Remove the list and highlights with the layer or
-when access ends.
+- **[web]** **[Android]** Draw one line without an outline or glow. Leave the base map unchanged.
+  Use a deeper purple (#552044) at the usual opacity for unselected routes beneath the heatmap.
+  Restore the usual purple (#8a2f6b) when the heatmap closes.
+  Use 1.1 px at zoom 6 through 2.4 px at zoom 16 (dp on Android). One, two, three, four, six, eight and twelve
+  or more walks use #37a6ff, #3677e8, #7057d1, #b143a3, #e83563, #ef2f35 and #eb2e12.
+- **[iPhone]** Use #7139ac, #b026c9, #d61fa8, #f0246e, #f5333f, #fa4b1e and #ff7d00 for the same counts.
+  Give them a light edge and a narrow glow. Turn routes grey and soften the ground except on satellite.
+
+Pointing shows the name, date and distance. Use the same card and short list as R39. A walk that is also in My
+tracks appears once. Opening it shows its usual review. No pointer location leaves the device. Remove the walks
+and highlights when the layer goes or access ends.
 
 ### R31. A saved trip
 
@@ -487,7 +495,7 @@ links do not ask, because the recording goes on. The browser's own warning guard
 ### R35. Layers
 
 One press on Layers opens the panel and the next closes it. Neither changes the map or asks for Satellite. A press
-outside the panel closes it and still does its own work. The panel has the base map, Trips, Weather (R54), Warnings
+outside the panel closes it and still does its own work. Routes (`map-routes`) comes first under Trips, on by default, with the activity beside it. This switch is separate from paths on the base map. The panel has the base map, Trips, Weather (R54), Warnings
 (R52), Map details (contour lines, huts and peaks) and full screen. **[app]** Map details has marked paths too, off to
 begin with like the contour lines. Pressing a switch leaves the panel open and the switch where it is, so that a second
 press undoes the first.
@@ -542,8 +550,62 @@ screen, and then what full screen hid.
 
 ### R39. The finder
 
-It has two views. "Routes" is the public catalogue ([route-catalogue.md](route-catalogue.md)). "Mine and shared" lists
-trips. **[web]** First the person's own within 10 km, nearest first by the line and not by its start, then the rest,
+Walking routes appear after the base map is ready, whether or not the finder is open. Draw named and numbered
+routes at 90% strength, unnamed paths thinner at 78% from zoom 10. Place names stay above them. Draw the catalogue
+from versioned public tiles. **[web]** Add the same overview of published walkers’ routes for everyone.
+**[Android]** Get walkers’ routes with the list. Only a public list search sends the map box, rounded out to
+thousandths of a degree. Hide the other routes and stop discovery while recording, paused or following a route.
+
+- A press within 18 px (9 with a mouse) picks only the nearest trail. **[web]** **[Android]** When the line or dot identifies
+  one route, open its details and fit the pressed part immediately. Back returns straight to the map or list of
+  origin. Open a personal track in review (R41), even where it overlaps a public route. Keep the card for
+  shared walks, grouped heatmap visits and overlapping public routes. Above five choices, start with the list.
+- Keep the camera still when the card or short list first appears. Lift the pressed part and mark the spot. Other
+  routes, the heatmap and saved tracks fade and can still be pressed. Show footprints only at the start of the
+  selected walk. Pointing with a mouse gives the name and length.
+- The card (`route-card`) has one page per walk or route here, own walks first, then shortest routes. Swipe or
+  use `route-previous` and `route-next`. The page count (`route-pages`) opens the short list (`route-pick`) with
+  the current row marked. **[web]** **[Android]** Selecting your own walk from this list opens its review
+  immediately, including on the heatmap. When paging, bring the chosen path or pressed section
+  into view clear of the card. Leave a path already in view in place. Keep the card open.
+  The information circle in the title (`route-preview-title`) opens the details or walk review.
+- **[web]** **[Android]** In every route list, including Mine, Favourites and the short list, highlight the
+  line of the row under the pointer, keyboard focus or a held finger. Keep the map still. Leaving the row or
+  scrolling away restores the previous highlights.
+- Press the card or the same line to open it. A list row opens directly. A walk opens its review. Keep the heading,
+  fit the part clear of the header, weather, controls, credits and panel, and fit again when the screen changes.
+  Give a part its place along the trail and an action for the whole route. Keep the geometry section id stable.
+  Mark the part on a strip (`route-part-strip`), simplified above 24 parts. Without a clear order use words alone.
+  **[web]** **[Android]** In the card and details, point at or hold a section to highlight it without moving
+  the map. Select it to open its details and fit it. **[web]** Arrow keys step through the strip in display
+  order. Home and End select the extremes. Use `route-whole` to see the whole route and `route-parts-all`
+  for all listed parts.
+- Show length, climb, estimated time and a profile where known. For walking use 4 km/h plus 10 minutes per 100 m
+  climbed, rounded to ten minutes. Put Follow and More (`route-more`) together and the report action in one place.
+  The full view has markings, roads, dates and source.
+- Back and Escape take one step through full, half and the card or list of origin, returning to the previous map.
+  Close (`map-finder-close`) and a press on empty ground clear the selection. Panning and zooming keep it.
+  A selection always has a visible card or details. Only the open details show the places and report pins.
+- Find routes always opens the list. Keep the last tab, Routes (`route-tab-public`), Mine (`route-tab-mine`) or
+  Favourites (`route-tab-favourites`). Highlight its lines. Filter the map too when searching. Show the count in the
+  field, activity beside it and a drawing, name, length, parts and grade in a row. Named routes come before unnamed
+  paths, which use nearby place names where possible. If only the list fails, say so and offer another try.
+- **[web]** **[Android]** List all favourites together, newest first. Use each route's name as its heading and keep the
+  source as secondary information. Search across all saved routes.
+- On a phone drag or press the handle (`route-handle`) for a small, half-height or full list. Moving the map by
+  hand makes the list small. Search expands it. Keep the search, activity and scroll position.
+- **[Android]** Open route details at compact height so the route stays visible. Keep the title on one line
+  and end it with an ellipsis if it is too long. Drag down from compact to leave only the handle, title, star
+  and close button. The handle follows the finger continuously from this lowest position to full height.
+  Tapping switches heights. Keep its background steady during presses and drags. Use the same handle
+  (`route-handle`) for the finder, the route chooser, trip reviews and the active route and recording sheets.
+  For a route with several parts, put Follow beside the current part's distance, above the strip.
+- On a low landscape phone use a 320 px left column, the actions in the header and the card at bottom left.
+  From 744 px the card sits below the weather and the list stands at the left. From 1112 px details can stand
+  beside that list. Closing just the list (`route-list-close`) keeps the details, selected route, map centre
+  and zoom. Closing the details afterwards leaves the map there.
+
+Mine lists trips. **[web]** First the person's own within 10 km, nearest first by the line and not by its start, then the rest,
 newest first, then what friends have shared. **[app]** First what friends have shared, then the person's own within 10
 km, newest first and with their dates, which the search finds too. All own trips have a list of their own. The search
 field filters the rows by name: every word must match, and accents and case do not count, so `o` finds `ø`. Enter opens
@@ -554,24 +616,14 @@ If the person's own trips or those that friends have shared cannot be read, the 
 to try again, and does not say that there are none. **[web]** Something shared that is on the screen goes 2 seconds after
 a hint that it may have changed, unless the server has confirmed it. A list with nothing shown yet may take 15 seconds.
 
-What is near is asked for with a box on a grid of 0.05 degrees, never with the person's own place. Nothing is asked of
-the public catalogue while a walk is recorded or paused.
-
-**[web, Android]** Selecting a route hides the other routes, the person's saved tracks and start markers, and the heatmap.
-The details panel shows that route's places and reports on the map. Closing it hides those pins but keeps the
-route line selected. Press the route name to reopen the details and bring back the pins. Going back to the
-list or clearing the selection restores the layers according to the person's current settings.
-
 **[web, Android]** The report button opens a dialog, full screen on a phone. The pin and up to three pictures are optional.
 Closing and reopening the dialog keeps the draft on this preview. Reports meant only for TurLink stay private.
 Published messages appear in the details panel. A marker opens the message, date and photos if a place was given.
 
-**[Android]** Place the selected name (`route-selected-open`) 8 dp below the weather, aligned on the left.
-Use its place when the chip is absent. Keep the forecast at normal width and hide the badge while the forecast is
-open. Ellipsize the name on one line and keep a 48 dp clear button (`route-selected-clear`) beside it.
-
-**[Android]** Request the public gallery when the route is selected, even before its photo row scrolls into view.
-Keep placed photos visible while the details are closed. A thumbnail opens its picture. Group nearby pictures
+**[Android]** Back dismisses the keyboard first. Cancelling a Back gesture leaves the view in place. Page with
+the arrows or a swipe inside the card. Opening About the trip by id keeps guidance running. Open details request
+the public gallery even before the photo row scrolls into view. Keep placed photos on return to the same card.
+Clear the pins and photos when the selection closes. A thumbnail opens its picture. Group nearby pictures
 behind a thumbnail with a count. Open the group to browse the strip, then a picture to swipe through the gallery.
 Show on map singles out the chosen picture. A place pin opens that place and its attached pictures.
 Match attachments by published place kind and exact coordinates. A regular picture at the same point stays separate.
@@ -590,8 +642,7 @@ can choose **Add photos** under **More**, even on an empty route. Preview each p
 Offer the slider for missing or off-route positions. Require a pin on every photo before publication. Show progress during publication and return to the map with new
 pins in front on success. Mark pending photos in the uploader's carousel, gallery and map. Confirmed administrators can open pending photos and approve them in the viewer. Other visitors see only
 approved photos. Before **Submit for review**, explain that
-the username, capture time and camera position are public. Anonymous submissions omit the name. A selected public route shows its placed photos
-until the selection is cleared, including while the panel is collapsed. Group nearby photos behind one thumbnail
+the username, capture time and camera position are public. Anonymous submissions omit the name. An open public route shows its placed photos. Closing the details removes their pins. Group nearby photos behind one thumbnail
 with a count. Hover or tap a group to see up to three photos, and use the arrows to browse the rest. A press
 opens that photo in the gallery. **Show on map** highlights the chosen photo without hiding the others when zooming.
 
@@ -619,7 +670,7 @@ Leave it out for pending submissions and when the field is absent.
 separate list of publicly credited edits, newest first. A signed-in visitor can send a friend request there
 when the author accepts requests and the two have no existing friendship or request.
 
-A published walker's route with height data shows its elevation profile below Follow. Point at the graph,
+A published walker's route with height data shows its elevation profile above Follow. Point at the graph,
 drag a finger across it or use the arrow keys to read distance and elevation and see the corresponding point on the
 map. The camera stays put. With no usable heights, leave the graph out.
 
@@ -634,9 +685,19 @@ tracks".
 
 ### R41. My tracks and the review
 
-My tracks draws the owner's trips on the map, on to begin with, but never while a walk is recorded. A press on a line,
-its marker or a row in the finder opens the review: the name, the numbers, the profile with a handle that moves a dot
-along the line, Play (the whole trip in 30 seconds), Follow and the trip's menu.
+My tracks draws the owner's trips on the map, on to begin with, but never while a walk is recorded.
+**[web]** **[Android]** Press a personal track or its list row once to open the review. Where several trails
+meet, the count (`map-review-choices`) reopens the list with this walk marked. Check shared walks against
+the current heatmap before showing them again. **[web]** Dim the other tracks
+and heat while the review is on screen. **[web]** **[Android]** A press on empty map ground
+closes the review. A press on the line, a drag or editing the trip keeps it open.
+**[iPhone]** Press a line for its card (R39) and open it for the review.
+
+The review shows the name, the numbers, the profile with a handle that moves a dot along the line,
+Play (the whole trip in 30 seconds), Follow and the trip's menu.
+**[web]** **[Android]** For the person's own walk, show the date and start time in the recorded offset
+(`map-review-date`). Include the recorded end time when available and both dates when crossing midnight.
+Respect trimmed ends. Keep duration (`map-review-time`) separate and never use it to infer an end time.
 
 Each kind of line looks the same in every client. The colours are in `resources/css/map-tokens.css`.
 
@@ -644,7 +705,7 @@ Each kind of line looks the same in every client. The colours are in `resources/
 | --- | --- |
 | The walk | Solid blue on white, over every other line |
 | A followed route | Broad, in magenta on white, so that it shows on both sides of the walk. Pale where it is walked |
-| My tracks | Dashed dark green on white |
+| My tracks | **[web]** **[Android]** Solid dark green on white. **[iPhone]** Dashed dark green on white |
 | The trip in review | Solid dark green on white |
 
 ### R42. The credits
@@ -657,8 +718,9 @@ closes an open box. Full screen puts it away for a while, which is not an OK.
 
 Whatever comes, goes or moves eases in and out, on one curve and with three lengths: 180 ms for small things, 250 ms for
 panes and 320 ms for screens. The web's are in `resources/css/tokens.css`. A movement that is interrupted turns round
-where it is. A part on its way out cannot be pressed or read by a screen reader. With reduced motion everything switches
-at once. The walk's numbers are never animated. What a person may no longer see, such as a friend's position after
+where it is. A part on its way out cannot be pressed or read by a screen reader. **[web]** It keeps its shape, its place
+and what it says until it is gone: a route's card slides out to the left as the card it was, and down on a phone. What it
+drew on the map goes at once. With reduced motion everything switches at once. The walk's numbers are never animated. What a person may no longer see, such as a friend's position after
 logout, goes at once.
 
 ### R44. Cutting off an end
@@ -749,11 +811,11 @@ says what is waiting all the time, because a page that is closed sends nothing.
 
 ### R51. Favourites
 
-A star in the preview of a route or an outing keeps it as a favourite, at most 500. An outing that covers all of its
+A star on the card or in the preview of a route or an outing keeps it as a favourite, at most 500. An outing that covers all of its
 route is the same favourite as the route.
 
 - An account's favourites are on the server. A guest's are in this browser alone, until R10a moves them.
-- They are the first group of "Mine and shared". Opening one asks for it by its id and sends no area.
+- They have their own tab. With the list closed they look like any other route. Opening one asks for it by its id and sends no area.
 - A press shows at once, and is taken back with a message if it did not go through.
 - One the catalogue no longer has is said to be gone and can be removed. A list that could not be read is never called
   empty, and nothing in it is called gone.

@@ -91,6 +91,7 @@ routes     route_names
 routes     route_previews
 routes     route_traversals
 routes     route_tile_sets
+routes     route_tile_labels
 routes     route_tiles
 routes     route_outings
 routes     route_reviews

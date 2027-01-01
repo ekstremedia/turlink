@@ -159,6 +159,7 @@ Read the file before you change what it is about.
 | The administrators' pages | [`src/http/handlers/admin/AGENTS.md`](src/http/handlers/admin/AGENTS.md) |
 | How a screen should look and behave | [`docs/design.md`](docs/design.md) |
 | What the map and the recorder must do | [`docs/map-screen.md`](docs/map-screen.md) |
+| How to keep routes, tracks and the heatmap light | [`docs/map-lines.md`](docs/map-lines.md) |
 | How the map in the browser is built | [`docs/web-map.md`](docs/web-map.md) |
 | The API | [`docs/app-api.md`](docs/app-api.md) |
 | Privacy | [`docs/privacy.md`](docs/privacy.md) |

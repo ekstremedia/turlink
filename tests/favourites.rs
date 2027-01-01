@@ -991,6 +991,7 @@ async fn community_route_is_searchable_followable_and_saved_without_a_catalogue(
     let walkers = nearby("walkers").await;
     walkers.assert_ok();
     assert_eq!(walkers.json()["results"], json!([]));
+    assert_eq!(app.get("/api/routes/walkers").await.json(), json!({"routes":[]}));
     for path in [
         url.clone(),
         format!("{url}/geometry?revision={version}"),
@@ -1166,6 +1167,8 @@ async fn community_moderation_gates_every_public_reader_and_stales_saved_cursors
     };
     let both = search(None).await.json();
     assert_eq!(both["total"], 2);
+    let walkers = async || app.get("/api/routes/walkers").await.json()["routes"].clone();
+    assert_eq!(walkers().await.as_array().unwrap().len(), 2);
     let cursor = both["next_cursor"].as_str().unwrap().to_owned();
     save(&site, &reader, id).await.assert_status(201);
     let hidden = async || {
@@ -1183,6 +1186,9 @@ async fn community_moderation_gates_every_public_reader_and_stales_saved_cursors
         let remaining = search(None).await.json();
         assert_eq!(remaining["total"], 1);
         assert_eq!(remaining["results"][0]["id"], visible.to_string());
+        let paths = walkers().await;
+        assert_eq!(paths.as_array().unwrap().len(), 1);
+        assert_eq!(paths[0]["id"], visible.to_string());
         search(Some(cursor.clone())).await.assert_status(409);
     };
     db::query!("UPDATE users SET banned_at=now() WHERE id={owner}")
@@ -1233,6 +1239,21 @@ async fn combined_search_uses_the_published_indexes_and_a_small_response(app: Ap
     )
     .statement()
     .await?;
+    // Before publication the map can skip all 5,000 drafts by following just the one public pointer.
+    db::query!("ANALYZE contributed_route_versions").statement().await?;
+    db::query!("ANALYZE contributed_routes").statement().await?;
+    let paths = db::query!(
+        "EXPLAIN (ANALYZE,COSTS OFF) SELECT route_id, id, title, activity, metadata, preview
+           FROM public_contributed_routes ORDER BY id"
+    )
+    .select_as::<String>()
+    .await?
+    .join("\n");
+    assert!(paths.contains("contributed_routes_live"), "{paths}");
+    let map = app.get("/api/routes/walkers").await;
+    map.assert_ok();
+    assert_eq!(map.json()["routes"].as_array().unwrap().len(), 1);
+    assert_eq!(map.json()["routes"][0]["id"], id.to_string());
     db::query!(
         "UPDATE contributed_routes r SET latest_version=v.id,published_version=v.id
         FROM contributed_route_versions v WHERE r.id=v.route_id AND r.published_version IS NULL"

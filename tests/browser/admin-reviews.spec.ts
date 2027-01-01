@@ -10,6 +10,9 @@ import { axeViolations } from './accessibility';
 import { administrator } from './administrator';
 import { databaseMissing, psqlConnection, readMarker } from './database';
 import { xsrf } from './trips-support';
+import { withoutForecast } from './outings-support';
+
+test.beforeEach(({ context }) => withoutForecast(context));
 
 const labels: Record<string, string> = JSON.parse(readFileSync('lang/nb.json', 'utf8'));
 const t = (key: string) => labels[key]!;
@@ -184,6 +187,7 @@ test('select a known route directly, find the approval and open its editor or ad
     await expect(page.getByTestId('submission-title')).toHaveValue(title);
 
     const visitor = await browser.newPage({ baseURL });
+    await withoutForecast(visitor.context());
     try {
         await register(visitor, t);
         await visitor.goto('/kart?r=' + id);
@@ -229,7 +233,9 @@ test('inspect the map and notes, then approve the checked row from the list', as
     test.skip(!!databaseMissing() || !readMarker(), 'The admin test needs the suite database.');
     test.setTimeout(90_000);
     const sender = await browser.newPage({ baseURL });
+    await withoutForecast(sender.context());
     const reader = await browser.newPage({ baseURL, hasTouch: true });
+    await withoutForecast(reader.context());
     try {
         const handle = await register(sender, t);
         const title = `Granlia ${handle}`;
@@ -435,8 +441,7 @@ test('inspect the map and notes, then approve the checked row from the list', as
         await reader.getByTestId('route-report-message').fill(note);
         await reader.keyboard.press('Escape');
         await expect(report).toBeHidden();
-        await reader.getByTestId('route-more').click();
-        await reader.getByTestId('route-more-report').click();
+        await reader.getByTestId('route-messages').getByTestId('route-report-open').click();
         await expect(reader.getByTestId('route-report-message')).toHaveValue(note);
         await expect(report.locator('.photo-map-pin')).toBeVisible();
         await reader.getByTestId('route-report-photos').setInputFiles({
@@ -520,6 +525,7 @@ test('compare a second walker’s corrections to the published route before and 
     await expect(page.getByText(t('admin.reviews.done.approve'), { exact: true })).toBeVisible();
 
     const editor = await browser.newPage({ baseURL });
+    await withoutForecast(editor.context());
     try {
         const handle = await register(editor, t);
         const data = await proposal(editor, title, true, true);
@@ -603,9 +609,13 @@ test('compare a second walker’s corrections to the published route before and 
             .and(editor.getByRole('button', { name: bridge.name, exact: true }));
         await expect(badge).toBeVisible();
         await editor.getByTestId('map-finder-close').click();
-        await expect(editor.getByTestId('route-selected-open')).toHaveText(title);
+        await expect(editor.getByTestId('route-preview')).toHaveCount(0);
+        await expect(editor.getByTestId('route-card')).toHaveCount(0);
         await expect(editor.getByTestId('route-place-pin')).toHaveCount(0);
-        await editor.getByTestId('route-selected-open').click();
+        await editor.evaluate((code) => {
+            location.hash = '14/60.001/10.001&r=' + code;
+        }, encodeRouteId(id));
+        await expect(editor.getByTestId('route-preview-title')).toHaveText(title);
         await expect(badge).toBeVisible();
         // The badge still lets a pan start there. Hold it still before release so the map has no momentum.
         await badge.hover();
@@ -694,6 +704,7 @@ test('compare a second walker’s corrections to the published route before and 
 
     // A guest on a phone sees the creator's credited routes, including the approved edit by another walker.
     const guest = await browser.newPage({ baseURL, viewport: { width: 390, height: 844 }, hasTouch: true });
+    await withoutForecast(guest.context());
     try {
         await guest.goto('/kart?r=' + id);
         await liveMapReady(guest);
@@ -767,6 +778,7 @@ test('a byline previews four routes, then opens the searchable collection, publi
     expect(revision.ok()).toBe(true);
     publish();
     const reader = await browser.newPage({ baseURL, viewport: { width: 1440, height: 900 } });
+    await withoutForecast(reader.context());
     try {
         await register(reader, t);
         await reader.goto('/kart?r=' + anchor);
@@ -944,6 +956,7 @@ test('place photos use the shared viewer and stay pending until review', async (
     await expect(review.getByRole('button', { name: t('admin.reviews.reset_pin') })).toHaveCount(0);
 
     const reviewer = await browser.newPage({ baseURL });
+    await withoutForecast(reviewer.context());
     try {
         await administrator(reviewer);
         await reviewer.goto('/kart?r=' + id);

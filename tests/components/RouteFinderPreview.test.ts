@@ -22,7 +22,6 @@ import {
     held,
     narrowWindow,
     mountFinder,
-    says,
 } from './route-finder-support';
 import { beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import type { ScreenUi } from '../../resources/js/components/map/screen';
@@ -168,10 +167,9 @@ describe('the preview', () => {
         await press(id(screen.host, `route-row-${uuid(1)}`));
         await vi.waitFor(() => expect(id(screen.host, 'route-preview-reason')).not.toBeNull());
         expect(focused()).toBe('route-preview-title');
-        expect(id(screen.host, 'route-preview')!.scrollTop).toBe(0);
-        expect(id(screen.host, 'route-search')!.closest('[hidden]')).not.toBeNull();
-        // The name stands where the tabs did.
-        expect(id(screen.host, 'route-tabs')).toBeNull();
+        expect(id(screen.host, 'route-open')!.scrollTop).toBe(0);
+        expect(id(screen.host, 'map-finder')!.classList).toContain('route-only');
+        expect(id(screen.host, 'route-tabs')!.closest<HTMLElement>('.map-finder-title')!.style.display).toBe('none');
         expect(text(screen.host, 'route-preview-title')).toBe('Runde 1');
         expect(text(screen.host, 'route-preview-reason')).toBe(nb['catalogue.follow.too_long']);
         // A code with no words of ours is left out.
@@ -183,7 +181,7 @@ describe('the preview', () => {
         expect(credit.textContent!.replace(/\s+/g, ' ')).toContain('Turrutebasen © Kartverket,');
         expect(text(screen.host, 'route-details-updated')).toContain('15. des. 2026');
         const back = id(screen.host, 'route-back')!;
-        expect([back.textContent!.trim(), back.title]).toEqual(['Alle ruter', 'Tilbake til listen']);
+        expect(back.textContent!.trim()).toBe('2 ruter');
 
         await press(id(screen.host, 'route-back'));
         expect(id(screen.host, 'route-preview')).toBeNull();
@@ -251,10 +249,12 @@ const FOLLOWS = {
     }),
     distanceToLine: () => null,
 };
-/** Opens the finder while a route is followed: the bar has the place of its button, so it is in the menu. */
-async function openFinder(host: HTMLElement) {
-    await press(id(host, 'map-menu'));
+/** A followed route has its own sheet. A fresh list can be requested only after Stop. */
+async function findAfterStop(host: HTMLElement) {
+    await stopFollowing(host);
+    await vi.waitFor(() => expect(id(host, 'map-find')).not.toBeNull());
     await press(id(host, 'map-find'));
+    await vi.waitFor(() => expect(id(host, `route-row-${uuid(1)}`)).not.toBeNull());
 }
 /** Stops the route from its sheet in the bar. */
 async function stopFollowing(host: HTMLElement) {
@@ -406,11 +406,10 @@ describe('an outing that may be followed', () => {
             server.queue.push(reply(line()));
             await press(id(screen.host, 'route-follow'));
             await vi.waitFor(() => expect(id(screen.host, 'map-pair')).not.toBeNull());
-            await openFinder(screen.host);
-            await vi.waitFor(() => expect(id(screen.host, `route-row-${uuid(1)}`)).not.toBeNull());
-            await screen.open();
-            await vi.waitFor(() => expect(id(screen.host, 'route-following')).not.toBeNull());
+            await vi.waitFor(() => expect(id(screen.host, 'route-finder')).toBeNull());
+            const before = screen.rain.filter((url) => url === START).length;
             await aWhile();
+            expect(screen.rain.filter((url) => url === START)).toHaveLength(before);
             expect(screen.ui.startAt ?? null).toBeNull();
             expect(id(screen.host, 'route-preview-wait')).toBeNull();
         });
@@ -440,7 +439,7 @@ describe('an outing that may be followed', () => {
             '2,2 km til start. Du ender et annet sted. Avstanden er i luftlinje, og vi viser ikke veien dit.',
         );
         // How far it is stands once, and not among the facts too.
-        expect(host.querySelector('.route-preview-facts')!.textContent).not.toContain('til start');
+        expect(host.querySelector('.route-quick')!.textContent).not.toContain('til start');
         expect(text(host, 'route-preview-start')).toBe('Start ved parkering, sjekket på stedet.');
         const order = [
             'route-preview-title',
@@ -550,35 +549,32 @@ describe('an outing that may be followed', () => {
         expect((course as { credit: string }).credit).toContain(nb['routes.credit.processed']);
     });
 
-    it('keeps the day of its data in the map’s credits when the finder is opened with no answer', async () => {
+    it('keeps its source date on the map while the menu is open without looking for other routes', async () => {
         const { host } = await looking();
         server.queue.push(reply(line()));
         await press(id(host, 'route-follow'));
         await vi.waitFor(() => expect(id(host, 'map-pair')).not.toBeNull());
         const day = () => text(host, 'map-credits-day');
         expect(day()).toBe('Turrutebasen, 15. des. 2026');
-        server.queue.push('offline');
-        await openFinder(host);
-        await says(host, nb['routes.state.offline']);
-        expect(day()).toBe('Turrutebasen, 15. des. 2026');
-        await press(id(host, 'map-finder-close'));
+        const before = searches().length;
+        await press(id(host, 'map-menu'));
+        expect(id(host, 'map-find')).toBeNull();
+        expect(searches()).toHaveLength(before);
         expect(day()).toBe('Turrutebasen, 15. des. 2026');
     });
 
-    it('says that it is the one that is followed, and has no button to follow it again', async () => {
+    it('offers the outing for following again only after Stop', async () => {
         const { host, ctl } = await looking();
         server.queue.push(reply(line()));
         await press(id(host, 'route-follow'));
         await vi.waitFor(() => expect(id(host, 'map-pair')).not.toBeNull());
-        await openFinder(host);
-        await vi.waitFor(() => expect(id(host, `route-row-${uuid(1)}`)).not.toBeNull());
+        expect(id(host, 'route-follow')).toBeNull();
+        await findAfterStop(host);
+        expect(ctl.trips.state.follow).toBeNull();
         server.queue.push(reply(shown()));
         await press(id(host, `route-row-${uuid(1)}`));
-        await vi.waitFor(() => expect(text(host, 'route-following')).toBe(nb['routes.follow.now']));
-        expect(id(host, 'route-follow')).toBeNull();
-        ctl.trips.stopFollow();
-        await settle();
-        expect(id(host, 'route-follow')).not.toBeNull();
+        await vi.waitFor(() => expect(id(host, 'route-follow')).not.toBeNull());
+        expect(id(host, 'route-following')).toBeNull();
     });
 
     it.each<[string, () => Response | 'offline', string, boolean]>([
@@ -636,7 +632,6 @@ describe('an outing that may be followed', () => {
 
     it('is not waited for once Stop has called it off: its button is ready, and the next press follows it', async () => {
         const { host, ctl } = await looking();
-        await followingAnother(host, ctl);
         server.queue.push(new Promise<Response>(() => {}));
         await press(id(host, 'route-follow'));
         expect(text(host, 'route-follow')).toBe('Henter turen …');
@@ -648,8 +643,8 @@ describe('an outing that may be followed', () => {
         await vi.waitFor(() => expect(ctl.trips.state.follow?.uuid).toBe(uuid(1)));
     });
 
-    /** Another outing is followed, and the preview of this one is on show over it. */
-    async function followingAnother(host: HTMLElement, ctl: Awaited<ReturnType<typeof looking>>['ctl']) {
+    it('clears the preview when a different outing starts and keeps it closed on Stop', async () => {
+        const { host, ctl } = await looking();
         const other = {
             id: uuid(8),
             revision: '11',
@@ -660,46 +655,32 @@ describe('an outing that may be followed', () => {
             line: [LINE],
             segments: [LINE],
         };
-        // Followed from before: that closes the finder, which is opened again.
         await ctl.trips.startFollowOuting(
             async () => other,
             () => true,
         );
         await vi.waitFor(() => expect(id(host, 'route-finder')).toBeNull());
-        await openFinder(host);
-        await vi.waitFor(() => expect(id(host, `route-row-${uuid(1)}`)).not.toBeNull());
-        server.queue.push(reply(shown()));
-        await press(id(host, `route-row-${uuid(1)}`));
-        await vi.waitFor(() => expect(id(host, 'route-follow')).not.toBeNull());
-        await settle();
-    }
-
-    it('keeps the selected preview when Stop ends a different outing', async () => {
-        const { host, ctl } = await looking();
-        await followingAnother(host, ctl);
-        await press(id(host, 'map-finder-close'));
+        expect(ctl.trips.state.follow?.uuid).toBe(uuid(8));
         await stopFollowing(host);
         expect(ctl.trips.state.follow).toBeNull();
-        await press(id(host, 'route-selected-open'));
-        expect(id(host, 'route-follow')).not.toBeNull();
+        expect(id(host, 'route-preview')).toBeNull();
+        expect(id(host, 'route-card')).toBeNull();
     });
 
-    it('says that following was switched off after it was shown, and what is followed goes on', async () => {
+    it('says that following was switched off after the outing was shown', async () => {
         const { host, ctl, state } = await looking();
-        await followingAnother(host, ctl);
         server.queue.push(refused('catalogue.follow.off'));
         await press(id(host, 'route-follow'));
-        await vi.waitFor(() => expect(state()).toBe(`${nb['catalogue.follow.off']} Du følger fortsatt «Den andre».`));
-        expect([id(host, 'route-follow'), ctl.trips.state.follow!.uuid]).toEqual([null, uuid(8)]);
+        await vi.waitFor(() => expect(state()).toBe(nb['catalogue.follow.off']));
+        expect([id(host, 'route-follow'), ctl.trips.state.follow]).toEqual([null, null]);
     });
 
-    it('that was brought up to date shows what it is now and asks for another press, and what is followed goes on', async () => {
+    it('shows an updated outing and requires a fresh press before following it', async () => {
         const { host, ctl, state } = await looking();
-        await followingAnother(host, ctl);
         server.queue.push(refused('api.error.search_stale'), reply(shown({ name: 'Runde 1' }, '13')));
         await press(id(host, 'route-follow'));
-        await vi.waitFor(() => expect(state()).toBe(`${nb['routes.follow.updated']} Du følger fortsatt «Den andre».`));
-        expect(ctl.trips.state.follow!.uuid).toBe(uuid(8));
+        await vi.waitFor(() => expect(state()).toBe(nb['routes.follow.updated']));
+        expect(ctl.trips.state.follow).toBeNull();
         server.queue.push(reply(line('13')));
         await vi.waitFor(() => expect(id(host, 'route-follow')).not.toBeNull());
         await press(id(host, 'route-follow'));
@@ -735,7 +716,7 @@ describe('a marked route that is one line or a loop', () => {
         notice,
     });
     async function looking(
-        answer: object = shown(),
+        answer = shown(),
         position: { lat: number; lon: number } | null = null,
         follows: object = FOLLOWS,
     ) {
@@ -744,7 +725,10 @@ describe('a marked route that is one line or a loop', () => {
         const harness = setupMap({ follows: follows as never });
         const screen = await mountFinder({ harness, position });
         document.body.append(screen.host);
-        server.queue.push(reply(answer));
+        server.queue.push(
+            reply(answer),
+            reply({ revision: answer.revision, id: uuid(1), exact: true, lines: answer.preview.lines, notice }),
+        );
         await press(id(screen.host, `route-row-${uuid(1)}`));
         await vi.waitFor(() => expect(id(screen.host, 'route-follow-state')).not.toBeNull());
         await settle();
@@ -754,29 +738,70 @@ describe('a marked route that is one line or a loop', () => {
                 | { way: number[][][]; marks: Array<{ at: number[]; text: string }>; arrows: number[][][] }
                 | null
                 | undefined;
-        return { ...screen, fake, chosen };
+        const ends = () => {
+            const contacts = fake.sources.get('route-contact')?.data as
+                | { features: Array<{ geometry: { coordinates: number[] } }> }
+                | undefined;
+            return contacts?.features.map(({ geometry }) => geometry.coordinates);
+        };
+        return { ...screen, fake, chosen, ends };
     }
     const marks = (first: number, last: number) => [
         { at: LINE[first], text: 'Start', near: 'Start og slutt' },
         { at: LINE[last], text: 'Slutt' },
     ];
 
-    it('has the button, says nothing of a review, and names both ends with no way between them', async () => {
-        const { host, chosen } = await looking();
+    it('cancels a pending Follow when Escape returns to the map card, even if it immediately reopens', async () => {
+        const fake = fakeMap();
+        map.fake = fake.live;
+        server.tiles = true;
+        const { host, ctl } = await mountFinder({ harness: setupMap({ follows: FOLLOWS as never }) });
+        document.body.append(host);
+        const answer = shown();
+        server.queue.push(
+            reply(answer),
+            reply({ revision: answer.revision, id: uuid(1), exact: true, lines: answer.preview.lines, notice }),
+        );
+        for (const n of [1, 2]) {
+            fake.features.push({
+                properties: { route: uuid(n), name: 'Runde ' + n },
+                geometry: { type: 'LineString', coordinates: LINE },
+            });
+        }
+        fake.fire('click', { point: fake.map.project(LINE[0]!) });
+        await vi.waitFor(() => expect(id(host, 'route-card')).not.toBeNull());
+        await press(id(host, 'route-preview-title'));
+        await vi.waitFor(() => expect(id(host, 'route-follow')).not.toBeNull());
+        const give = held();
+        await press(id(host, 'route-follow'));
+        await vi.waitFor(() => expect(server.asked.at(-1)!.url).toContain('/geometry?'));
+        key(document.body, 'Escape');
+        await settle();
+        expect(id(host, 'route-card')).not.toBeNull();
+        await press(id(host, 'route-preview-title'));
+        give(reply(line()));
+        await settle();
+        expect(ctl.trips.state.follow).toBeNull();
+        expect(text(host, 'route-follow')).toBe(nb['routes.follow.start_route']);
+    });
+
+    it('marks both ends without suggesting a direction before Follow', async () => {
+        const { host, chosen, ends } = await looking();
         expect(text(host, 'route-follow')).toBe('Følg ruten');
         expect(text(host, 'route-follow-note')).toBe(nb['routes.follow.note']);
         expect(nb['routes.follow.note']).not.toMatch(/skilt|kontroll/i);
         expect([id(host, 'route-preview-reason'), id(host, 'route-preview-going')]).toEqual([null, null]);
         // It can be walked either way: nothing to turn, and no arrows.
         expect(id(host, 'route-turn')).toBeNull();
-        expect(chosen()).toMatchObject({ way: [LINE], marks: marks(0, 2), arrows: [] });
+        expect(chosen()).toBeFalsy();
+        expect(ends()).toEqual([LINE[0], LINE.at(-1)]);
     });
 
     it('is the same route wherever the person stands, and tells no one where that is', async () => {
-        const { host, ctl, chosen } = await looking(shown(), AT_THE_END);
-        expect(chosen()!.marks).toEqual(marks(0, 2));
+        const { host, ctl, ends } = await looking(shown(), AT_THE_END);
+        expect(ends()).toEqual([LINE[0], LINE.at(-1)]);
         await stand(ctl, 60.01, 10.07);
-        expect(chosen()!.marks).toEqual(marks(0, 2));
+        expect(ends()).toEqual([LINE[0], LINE.at(-1)]);
         server.queue.push(reply(line()));
         await press(id(host, 'route-follow'));
         await vi.waitFor(() => expect(id(host, 'map-pair')).not.toBeNull());
@@ -793,18 +818,14 @@ describe('a marked route that is one line or a loop', () => {
         expect(JSON.stringify(server.asked)).not.toContain('10.091');
     });
 
-    it('says while it is followed that this route is, and is not drawn a second way on the map', async () => {
-        const { host, chosen } = await looking();
+    it('takes the preview off the map while the same route is being followed', async () => {
+        const { host, chosen, fake } = await looking();
         server.queue.push(reply(line()));
         await press(id(host, 'route-follow'));
         await vi.waitFor(() => expect(id(host, 'map-pair')).not.toBeNull());
-        await openFinder(host);
-        await vi.waitFor(() => expect(id(host, `route-row-${uuid(1)}`)).not.toBeNull());
-        server.queue.push(reply(shown()));
-        await press(id(host, `route-row-${uuid(1)}`));
-        await vi.waitFor(() => expect(text(host, 'route-following')).toBe('Du følger denne ruten nå.'));
         await settle();
         expect([id(host, 'route-follow'), chosen() ?? null]).toEqual([null, null]);
+        expect(fake.courses.findLast(([of]) => of === 'follow')?.[1]).toBeTruthy();
     });
 
     const north = (metres: number) => metres / 111_195;
@@ -835,15 +856,6 @@ describe('a marked route that is one line or a loop', () => {
         expect(text(host, 'route-preview-going')).toContain(nb['routes.follow.far']);
     });
 
-    /** A marked route followed, the finder opened again on it. */
-    async function followedAndOpenedAgain() {
-        const screen = await following();
-        await openFinder(screen.host);
-        await vi.waitFor(() => expect(id(screen.host, 'route-finder')).not.toBeNull());
-        await settle();
-        return screen;
-    }
-
     async function following() {
         const screen = await looking();
         server.queue.push(reply(line()));
@@ -853,16 +865,16 @@ describe('a marked route that is one line or a loop', () => {
     }
 
     it.each([
-        ['beside the finder on a wide window', false],
-        ['in its place under the finder on a phone', true],
-    ])('has the bar %s, and the focus is in the finder or on what opened it', async (_, phone) => {
+        ['a wide window', false],
+        ['a phone', true],
+    ])('keeps the follow bar available and hides discovery on %s', async (_, phone) => {
         if (phone) narrowWindow('max-width');
-        const { host } = await followedAndOpenedAgain();
+        const { host } = await following();
+        await press(id(host, 'map-menu'));
+        expect(id(host, 'map-find')).toBeNull();
+        expect(id(host, 'map-finder')).toBeNull();
         expect(text(host, 'map-follow-state')).toBe(nb['map.status.waiting']);
         expect(id(host, 'map-pair')!.closest('[inert]')).toBeNull();
-        expect(document.activeElement!.closest('.map-finder')).not.toBeNull();
-        await press(id(host, 'map-finder-close'));
-        await vi.waitFor(() => expect(focused()).toBe('map-pair-route'));
     });
 
     it('gives the focus back to the map’s way to routes when Stop takes the bar away', async () => {
@@ -871,25 +883,24 @@ describe('a marked route that is one line or a loop', () => {
         await vi.waitFor(() => expect(focused()).toBe('map-find'));
     });
 
-    it('leaves the line that is followed alone when the route is looked at in another publication', async () => {
+    it('opens the new publication after Stop without changing the line that was followed', async () => {
         const { host, ctl } = await looking();
         server.queue.push(reply(line()));
         await press(id(host, 'route-follow'));
         await vi.waitFor(() => expect(ctl.trips.state.follow).not.toBeNull());
-        const before = structuredClone(ctl.trips.state.follow!.segments);
+        const followed = ctl.trips.state.follow!;
+        const before = structuredClone(followed.segments);
 
         // The catalogue has been published anew, with another line for this route.
         server.queue.push(reply({ ...page([row(1), row(2)]), revision: '13' }));
-        await openFinder(host);
-        await vi.waitFor(() => expect(id(host, `route-row-${uuid(1)}`)).not.toBeNull());
+        await findAfterStop(host);
         const lines = [[...LINE].reverse().slice(1)];
         server.queue.push(reply({ ...shown(), revision: '13', preview: { lines, partial: false } }));
         await press(id(host, `route-row-${uuid(1)}`));
         await settle();
-        await vi.waitFor(() => expect(id(host, 'route-following')).not.toBeNull());
-        await settle();
-
-        expect(ctl.trips.state.follow!.segments).toEqual(before);
+        await vi.waitFor(() => expect(id(host, 'route-follow')).not.toBeNull());
+        expect(id(host, 'route-following')).toBeNull();
+        expect(followed.segments).toEqual(before);
     });
 
     it('shows the mapped total and roads separately from the dataset and registration dates', async () => {
@@ -906,8 +917,8 @@ describe('a marked route that is one line or a loop', () => {
             }),
         );
         expect(text(host, 'route-details-length')).toContain('12,6 km');
-        expect(text(host, 'route-details-segments')).toContain('17');
-        expect(text(host, 'route-details-road')).toContain('830 m');
+        expect(id(host, 'route-details-segments')).toBeNull();
+        expect(text(id(id(host, 'route-preview')!, 'route-credit')!, 'route-details-road')).toContain('830 m');
         expect(text(host, 'route-details-added')).toContain('19. des. 2026');
         expect(text(host, 'route-details-updated')).toContain('15. des. 2026');
         expect(text(host, 'route-details-source')).toContain('Kartverket');
@@ -1071,7 +1082,7 @@ describe('a route in parts', () => {
         return { ...screen, fake, inFront, onPart };
     }
     const facts = (host: HTMLElement) =>
-        [...host.querySelectorAll('[data-testid="route-preview"] .route-facts > *')]
+        [...host.querySelectorAll('.route-quick > *')]
             .map((fact) => fact.textContent!.replace(/\s+/g, ' ').trim())
             .join(' ');
     const list = (host: HTMLElement) =>
@@ -1133,19 +1144,19 @@ describe('a route in parts', () => {
         await vi.waitFor(() => expect(drawn()).toEqual([[fine], [EAST, EAST]]));
     });
 
-    it('keeps the chosen part under a closed preview until the name opens it again', async () => {
+    it('clears the chosen part and the map highlight when the panel is closed', async () => {
         const { host, inFront, onPart } = await looking();
         await press(id(host, 'route-part-1'));
+        await vi.waitFor(() => expect(inFront()).toEqual([1]));
         await press(id(host, 'map-finder-close'));
         onPart('click', 0);
         await settle();
-        expect(inFront()).toEqual([1]);
-        await press(id(host, 'route-selected-open'));
-        expect(facts(host)).toContain('Del 2 av 2');
-        expect(focused()).toBe('route-preview-title');
+        expect(inFront()).toEqual([]);
+        expect(id(host, 'route-card')).toBeNull();
+        expect(id(host, 'route-preview')).toBeNull();
     });
 
-    it('looks at a part that is pressed, and Back and Escape go back to the whole route', async () => {
+    it('opens the pressed part, and the whole route button and Escape return to the whole route', async () => {
         const { host, fake, inFront } = await looking();
         const address = window.location.href;
         const framed = () => fake.moves.at(-1)!.to;
@@ -1153,7 +1164,7 @@ describe('a route in parts', () => {
         await press(id(host, 'route-part-1'));
 
         expect(facts(host)).toContain('Del 2 av 2');
-        expect(text(host, 'route-back')).toBe(nb['routes.parts.whole']);
+        expect(text(host, 'route-whole')).toContain(nb['routes.parts.whole']);
         expect(text(host, 'route-details-length')).toContain('300 m');
         expect(id(host, 'route-details-segments')).toBeNull();
         expect(id(host, 'route-details-road')).toBeNull();
@@ -1173,7 +1184,7 @@ describe('a route in parts', () => {
         await vi.waitFor(() => expect(inFront()).toEqual([]));
 
         await press(id(host, 'route-part-0'));
-        await press(id(host, 'route-back'));
+        await press(id(host, 'route-whole'));
 
         expect([!!id(host, 'route-preview'), list(host).length]).toEqual([true, 2]);
     });
@@ -1199,7 +1210,7 @@ describe('a route in parts', () => {
         expect(facts(host)).toContain('Del 2 av 2');
     });
 
-    /** The first part is followed, which closes the finder, and the finder is opened again on `answer`. */
+    /** Follow the first part, stop, then open a fresh list from the same or a newer publication. */
     async function followedFirstPart(revision = '12') {
         const screen = await looking();
         const { host, ctl } = screen;
@@ -1222,24 +1233,28 @@ describe('a route in parts', () => {
         expect(server.asked.at(-1)!.url).toBe(`/api/routes/${uuid(1)}/geometry?revision=12&section=0`);
 
         await vi.waitFor(() => expect(id(host, 'route-finder')).toBeNull());
+        expect(ctl.trips.state.follow?.outing?.revision).toBe('12');
+        expect(ctl.trips.state.follow?.segments).toEqual([WEST]);
         // Another publication is listed anew before its preview is asked for.
         if (revision !== '12') server.queue.push(reply({ ...page([row(1), row(2)]), revision }));
-        await openFinder(host);
-        await vi.waitFor(() => expect(id(host, `route-row-${uuid(1)}`)).not.toBeNull());
+        await findAfterStop(host);
         server.queue.push(reply({ ...inParts(), revision }));
         await press(id(host, `route-row-${uuid(1)}`));
         await vi.waitFor(() => expect(id(host, 'route-part-1')).not.toBeNull());
         return screen;
     }
 
-    it('takes no part of another publication for the one that is followed, whatever its number', async () => {
+    it('takes no part of another publication for the one previously followed', async () => {
         const { host, fake } = await followedFirstPart('13');
 
         await press(id(host, 'route-part-0'));
         await settle();
 
         expect([id(host, 'route-following'), text(host, 'route-follow')]).toEqual([null, 'Følg ruten']);
-        expect(fake.courses.findLast(([of]) => of === 'chosen')?.[1]).toMatchObject({ way: [WEST] });
+        const markers = fake.sources.get('route-contact')!.data as {
+            features: Array<{ geometry: { coordinates: number[] } }>;
+        };
+        expect(markers.features.map(({ geometry }) => geometry.coordinates)).toEqual([WEST[0], WEST.at(-1)]);
     });
 
     it('follows a chosen part that branches by its own lines, on the whole route’s ground', async () => {
@@ -1280,15 +1295,16 @@ describe('a route in parts', () => {
         expect(ctl.trips.state.follow).toMatchObject({ uuid: `${uuid(1)}#0`, way: null });
     });
 
-    it('follows a chosen part by its own line, which no other part is taken for', async () => {
+    it('follows only the chosen line and offers either part again after Stop', async () => {
         const { host } = await followedFirstPart();
         await press(id(host, 'route-part-1'));
 
         expect(id(host, 'route-follow')).not.toBeNull();
 
-        await press(id(host, 'route-back'));
+        await press(id(host, 'route-whole'));
         await press(id(host, 'route-part-0'));
 
-        expect(id(host, 'route-follow')).toBeNull();
+        expect(id(host, 'route-follow')).not.toBeNull();
+        expect(id(host, 'route-following')).toBeNull();
     });
 });

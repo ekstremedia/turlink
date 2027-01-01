@@ -69,7 +69,7 @@ function build(
         ReviewTrip,
         'uuid' | 'name' | 'startedAtMs' | 'distanceM' | 'ascentM' | 'durationS' | 'onDevice' | 'onServer' | 'shared'
     > &
-        Pick<ReviewTrip, 'running' | 'cut'>,
+        Pick<ReviewTrip, 'endedAtMs' | 'utcOffsetS' | 'running' | 'cut'>,
     points: ReviewPoint[],
     core: RecordCore | null,
 ): ReviewTrip {
@@ -135,6 +135,8 @@ export function createReader(
                 uuid: trip.uuid,
                 name: nameOfDevice(trip, deps.t),
                 startedAtMs: startOf(trip),
+                endedAtMs: cut?.endedAtMs ?? trip.endedAtMs ?? null,
+                utcOffsetS: trip.utcOffsetS,
                 distanceM: cut?.distanceM ?? trip.distanceM,
                 ascentM: cut ? (cut.ascentM ?? null) : core ? core.ascent(heights, times) : null,
                 durationS: cut?.durationS ?? trip.runMs / 1000,
@@ -169,8 +171,10 @@ export function createReader(
         const review = build(
             {
                 uuid,
-                name: trip.name ?? dateName(trip.startedAtMs, 0, deps.t),
+                name: trip.name ?? dateName(trip.startedAtMs, trip.utcOffsetS, deps.t),
                 startedAtMs: trip.startedAtMs,
+                endedAtMs: trip.endedAtMs,
+                utcOffsetS: trip.utcOffsetS,
                 distanceM: trip.distanceM,
                 ascentM: trip.ascentM,
                 durationS: trip.durationS,

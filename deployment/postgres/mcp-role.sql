@@ -110,6 +110,7 @@ GRANT SELECT (id, email_verified_at, created_at, updated_at, is_admin, banned_at
 -- kept out: route_switch_events
 -- kept out: route_sync_runs
 -- kept out: route_tile_sets
+-- kept out: route_tile_labels
 -- kept out: route_tiles
 -- kept out: route_tombstones
 -- kept out: route_traversals

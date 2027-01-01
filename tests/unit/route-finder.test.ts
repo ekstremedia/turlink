@@ -8,6 +8,7 @@ import nb from '../../lang/nb.json';
 import nn from '../../lang/nn.json';
 import { createI18n } from '../../resources/js/i18n';
 import type { Box } from '../../resources/js/trips/geometry';
+import { walkingMinutes } from '../../resources/js/routes/describe';
 import { createRouteClient } from '../../resources/js/routes/client';
 import type { SearchResult } from '../../resources/js/routes/contract';
 import { watch } from 'vue';
@@ -169,6 +170,7 @@ function setup({
         released: undefined as Promise<void> | undefined,
         /** The map follows the position. */
         walked: false,
+        addressChecks: 0,
     };
     const sent: Sent[] = [];
     const queue: Array<Answer | Promise<Answer>> = [];
@@ -193,6 +195,7 @@ function setup({
         client,
         asked,
         map: {
+            admitted: () => world.addressChecks++,
             view: () => world.view,
             before: () => world.before,
             keep: (place) => void world.kept.push(place),
@@ -273,6 +276,7 @@ describe('the first search', () => {
         expect(sent).toHaveLength(1);
         expect(sent[0]!.body).toEqual({
             box: [10.06, 60, 10.13, 60.02],
+            paths: true,
             activities: ['walking'],
             source: 'all',
             limit: 50,
@@ -2346,6 +2350,18 @@ describe('the words for a result', () => {
     const texts = (more: object, position: Place | null = null) =>
         factsOf(result(more), position, i18n).map((fact) => fact.text.replace(/\u00a0/g, ' '));
 
+    it('keeps even a very short connector above zero in the list', () => {
+        for (const [length_m, expected] of [
+            [3, '3 m'],
+            [24, '24 m'],
+            [589, '590 m'],
+            [995, '1 km'],
+        ] as const) {
+            const row = rowOf(result({ length_m, total_m: undefined }), null, i18n);
+            expect(row.facts[0]?.text.replace(/\u00a0/g, ' ')).toBe(expected);
+        }
+    });
+
     it('give a title by the label: the name, else the number, else what kind of path it is', () => {
         expect(titleOf(result({ name: '<b>Ola</b>' }), i18n)).toBe('<b>Ola</b>');
         const numbered = result({ label: 'numbered', name: undefined, number: '12a' });
@@ -2635,4 +2651,45 @@ describe('opening an exact id from a view link (selectExact)', () => {
         expect(state.status).toBe('ready');
         expect(sent.some((req) => req.url.includes('/search'))).toBe(true);
     });
+});
+
+describe('a card at a pressed point', () => {
+    it('does not seed a fresh group with a preview from the previous press', async () => {
+        const { model, state, queue } = setup();
+        queue.push({ body: previewOf(1) }, { body: wholeOf(1) });
+        model.turnPage(uuid(1));
+        await settle();
+        expect(state.full).toEqual(wholeOf(1).lines);
+        model.clearPages();
+        model.turnPage(uuid(1));
+        expect(state.preview).toBeNull();
+    });
+
+    it('turns a page and comes back without a search or another read of a completed line', async () => {
+        const { model, state, queue, sent, world } = setup();
+        queue.push({ body: previewOf(1) }, { body: wholeOf(1) }, { body: previewOf(2) }, { body: wholeOf(2) });
+        model.turnPage(uuid(1));
+        await settle();
+        expect(state.full).toEqual(wholeOf(1).lines);
+        model.turnPage(uuid(2));
+        await settle();
+        expect(state.preview?.result.id).toBe(uuid(2));
+        model.turnPage(uuid(1));
+        expect(state.preview?.result.id).toBe(uuid(1));
+        expect(state.full).toEqual(wholeOf(1).lines);
+        expect(sent).toHaveLength(4);
+        expect(world.addressChecks).toBe(0);
+        model.turnPage();
+        expect(state.selected).toBeNull();
+        model.clearPages();
+        model.turnPage(uuid(1));
+        expect(state.preview).toBeNull();
+    });
+});
+
+it('combines distance and climb before rounding a walking estimate to ten minutes', () => {
+    expect(walkingMinutes(4000, 0)).toBe(60);
+    expect(walkingMinutes(7600, 260)).toBe(140);
+    expect(walkingMinutes(1000, 0)).toBe(20);
+    expect(walkingMinutes(20, 0)).toBe(10);
 });

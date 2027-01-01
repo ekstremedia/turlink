@@ -103,6 +103,14 @@ export function fakeMap({ width = 800, height = 600, installed = true } = {}) {
     if (installed) ring();
 
     const map = {
+        fire,
+        once(type: string, listener: Listener) {
+            const run: Listener = (event) => {
+                map.off(type, run);
+                listener(event);
+            };
+            map.on(type, run);
+        },
         on: (type: string, listener: Listener) =>
             void (listeners.get(type) ?? listeners.set(type, new Set()).get(type)!).add(listener),
         off: (type: string, listener: Listener) => void listeners.get(type)?.delete(listener),
@@ -112,6 +120,10 @@ export function fakeMap({ width = 800, height = 600, installed = true } = {}) {
         project: ([lon, lat]: [number, number]) => ({
             x: width / 2 + (lon - camera.lng) * state.perDegree,
             y: height / 2 - (lat - camera.lat) * state.perDegree,
+        }),
+        unproject: ([x, y]: [number, number]) => ({
+            lng: camera.lng + (x - width / 2) / state.perDegree,
+            lat: camera.lat - (y - height / 2) / state.perDegree,
         }),
         getCenter: () => ({ lng: camera.lng, lat: camera.lat }),
         getZoom: () => camera.zoom,
@@ -228,7 +240,14 @@ export function fakeMap({ width = 800, height = 600, installed = true } = {}) {
 
     return {
         /** One of the person's own tracks has the pointer (`state.trackUnder`): the finder's paths under it yield. */
-        live: { map, Marker, setCourse, scaleWidth: 92, trackUnder: () => state.trackUnder } as never,
+        live: {
+            map,
+            Marker,
+            setCourse,
+            scaleWidth: 92,
+            trackUnder: () => state.trackUnder,
+            walksAt: () => [],
+        } as never,
         map,
         images,
         courses,

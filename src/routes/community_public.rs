@@ -6,6 +6,10 @@ use crate::http::handlers::api::{community_routes, contributed_routes, report_ph
 
 /// The public part of the API, read without an account or session.
 pub fn routes(route: &mut Router) {
+    route.get("/routes/walkers", community_routes::index).middleware((
+        Throttle::per_minute(120).bucket("api-route-walkers"),
+        CacheHeaders::new().private().no_store(),
+    ));
     let photos = || {
         (
             Throttle::per_minute(240).bucket("api-route-photos"),

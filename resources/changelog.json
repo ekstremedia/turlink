@@ -1,5 +1,7 @@
 {
     "web": [
+        "changelog.note.map_routes",
+        "changelog.note.heat_colours",
         "changelog.note.dialog_drafts",
         "changelog.note.route_pages",
         "changelog.note.gpx_help",

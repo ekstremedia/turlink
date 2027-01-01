@@ -34,10 +34,14 @@ export async function stopFollowing(page: Page) {
     await expect(bar(page)).toHaveCount(0);
 }
 
-/** Opens the finder, also where the bar of a followed route has the place of its button: it is in the menu then. */
+/** Open the list. During a follow the dock and menu offer no discovery. A direct #find link can still open Mine. */
 export async function openFinder(page: Page) {
-    const following = (await bar(page).count()) > 0;
-    if (following) await page.getByTestId('map-menu').click();
-    // The dock's own button may still be on its way out.
-    await (following ? page.getByTestId('map-menu-dialog') : page).getByTestId('map-find').click();
+    if (await bar(page).count()) {
+        await page.evaluate(() => {
+            location.hash = 'find';
+        });
+        await expect(page.getByTestId('map-finder')).toBeVisible();
+        return;
+    }
+    await page.getByTestId('map-find').click();
 }

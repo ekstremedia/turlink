@@ -265,8 +265,9 @@ fn features(tile: &[u8]) -> Vec<Feature> {
                 .flatten()
                 .map(|(key, value)| match value {
                     Property::String(text) => (key.clone(), text.clone()),
-                    // `part` and `boat` are flags.
-                    Property::Bool(flag) if key == "part" || key == "boat" => (key.clone(), format!("flag {flag}")),
+                    Property::UInt(n) => (key.clone(), n.to_string()),
+                    Property::Int(n) | Property::SInt(n) => (key.clone(), n.to_string()),
+                    Property::Bool(flag) if key == "boat" => (key.clone(), format!("flag {flag}")),
                     other => panic!("{key} is not {other:?}"),
                 })
                 .collect(),
@@ -306,11 +307,12 @@ async fn tiles_with(generation: i64, zoom: u8, route: Uuid) -> usize {
 // ---------------------------------------------------------------------------------------------
 
 #[laravel::test]
-async fn each_route_on_a_trail_is_its_own_feature_with_three_things_said(app: Application) {
+async fn the_parts_on_a_trail_keep_their_geometry_ids_and_get_numbers_along_the_trail(app: Application) {
     let scratch = Scratch::new();
     let course = [[0, 0], [1_000, 40], [2_000, 0]];
     let shared = Trail {
         name: "",
+        grade: "B",
         ..through("b", "2", &course)
     };
     let ski = Trail {
@@ -318,7 +320,7 @@ async fn each_route_on_a_trail_is_its_own_feature_with_three_things_said(app: Ap
         ..through("c", "3", &course)
     };
     // The first route has a piece of its own besides.
-    let apart = through("d", "1", &[[800, 200], [1_200, 200]]);
+    let apart = through("d", "1", &[[100, 200], [500, 200]]);
     let generation = scratch
         .publish(&with_others(vec![through("a", "1", &course), apart, shared, ski]))
         .await;
@@ -330,39 +332,57 @@ async fn each_route_on_a_trail_is_its_own_feature_with_three_things_said(app: Ap
 
     let tile = stored(generation, 12, tile_of(12, 1_000, 20)).await.expect("a tile");
     let drawn = features(&tile);
-    let pieces: BTreeMap<&str, usize> = drawn
-        .iter()
-        .map(|feature| (feature.says["route"].as_str(), feature.lines))
-        .collect();
-    assert_eq!(
-        pieces,
-        BTreeMap::from([(first.as_str(), 2), (second.as_str(), 1), (third.as_str(), 1)]),
-        "one feature each, of all its lines"
-    );
-    let said: BTreeMap<String, BTreeMap<String, String>> = drawn
-        .into_iter()
-        .map(|feature| (feature.says["route"].clone(), feature.says))
-        .collect();
+    assert_eq!(drawn.len(), 4);
+    assert!(drawn.iter().all(|feature| feature.lines == 1));
+    let preview = app.get(format!("/api/routes/{first}")).await.json();
+    assert_eq!(preview["result"]["axis"], "we");
+    let parts = preview["sections"].as_array().expect("a route in two parts");
+    assert_eq!(parts.len(), 2);
     let says = |pairs: &[(&str, &str)]| -> BTreeMap<String, String> {
         pairs
             .iter()
             .map(|(key, value)| (key.to_string(), value.to_string()))
             .collect()
     };
-
-    assert_eq!(
-        said[&first],
-        says(&[("route", &first), ("activity", "walking"), ("name", "Testløypa")])
-    );
-    // A route without a name says the number it is called by.
-    assert_eq!(
-        said[&second],
-        says(&[("route", &second), ("activity", "walking"), ("number", "2")])
-    );
-    assert_eq!(
-        said[&third],
-        says(&[("route", &third), ("activity", "skiing"), ("name", "Testløypa")])
-    );
+    // The shorter, western part comes first on the strip, and second in the stored preview.
+    for (section, position) in [(0, 2), (1, 1)] {
+        assert_eq!(parts[section]["section"], section);
+        assert_eq!(parts[section]["position"], position);
+        let facts = &drawn
+            .iter()
+            .find(|f| f.says["route"] == first && f.says["part"] == section.to_string())
+            .expect("its own line")
+            .says;
+        assert_eq!(
+            *facts,
+            says(&[
+                ("route", &first),
+                ("activity", "walking"),
+                ("name", "Testløypa"),
+                ("position", &position.to_string()),
+                ("part", &section.to_string()),
+                ("parts", "2"),
+                ("length_m", &parts[section]["length_m"].to_string()),
+            ])
+        );
+    }
+    let said: BTreeMap<String, BTreeMap<String, String>> = drawn
+        .into_iter()
+        .map(|feature| (feature.says["route"].clone(), feature.says))
+        .collect();
+    for (id, mut wanted) in [
+        (
+            &second,
+            says(&[("activity", "walking"), ("number", "2"), ("grade", "medium")]),
+        ),
+        (&third, says(&[("activity", "skiing"), ("name", "Testløypa")])),
+    ] {
+        let preview = app.get(format!("/api/routes/{id}")).await.json();
+        wanted.insert("route".to_owned(), id.clone());
+        wanted.insert("length_m".to_owned(), preview["result"]["length_m"].to_string());
+        wanted.insert("parts".to_owned(), "1".to_owned());
+        assert_eq!(said[id], wanted);
+    }
 
     // What a search says of the same ground is what the tile says.
     let [longitude, latitude] = to_longitude_latitude([f64::from(EAST + 1_000), f64::from(NORTH)]);
@@ -395,8 +415,37 @@ async fn each_route_on_a_trail_is_its_own_feature_with_three_things_said(app: Ap
     assert_eq!(rows, drawn);
 }
 
-/// What a row or a preview calls a route goes by its label, which a tile does not carry: it has the name, or the number
-/// of a route that is called by it, and neither for a path that no list holds.
+#[laravel::test]
+async fn only_a_route_with_a_clear_direction_gets_a_strip(app: Application) {
+    let generation = Scratch::new()
+        .publish(&with_others(vec![
+            through("a", "1", &[[100, 0], [100, 100]]),
+            through("b", "1", &[[100, 300], [100, 600]]),
+            through("c", "1", &[[100, 1000], [100, 1200]]),
+            // Two sides of a square have no clear order along a trail.
+            through("d", "2", &[[500, 0], [500, 1000]]),
+            through("e", "2", &[[1500, 0], [1500, 1000]]),
+        ]))
+        .await;
+    let trail = identity(generation, "1").await;
+    let square = identity(generation, "2").await;
+    let preview = app.get(format!("/api/routes/{trail}")).await.json();
+    assert_eq!(preview["result"]["axis"], "ns");
+    let parts = preview["sections"].as_array().unwrap();
+    assert_eq!(
+        parts
+            .iter()
+            .map(|part| part["position"].as_u64().unwrap())
+            .collect::<Vec<_>>(),
+        [2, 3, 1]
+    );
+    let unclear = app.get(format!("/api/routes/{square}")).await.json();
+    assert_eq!(unclear["result"]["sections"], 2);
+    assert!(unclear["result"].get("axis").is_none());
+    assert!(unclear["sections"][0].get("position").is_none());
+}
+
+/// A tile contains the name or the number it goes by. An unnamed path has neither.
 #[laravel::test]
 async fn a_tile_says_the_name_or_the_number_a_route_is_called_by_and_neither_of_a_path(app: Application) {
     let scratch = Scratch::new();
@@ -440,11 +489,13 @@ async fn a_tile_says_the_name_or_the_number_a_route_is_called_by_and_neither_of_
             ("route".to_owned(), id.to_string()),
             ("activity".to_owned(), "walking".to_owned()),
         ]);
+        wanted.insert("parts".to_owned(), "1".to_owned());
+        wanted.insert("length_m".to_owned(), preview["result"]["length_m"].to_string());
         wanted.extend(name.map(|name| ("name".to_owned(), name.to_owned())));
         wanted.extend(number.map(|number| ("number".to_owned(), number.to_owned())));
 
         // Two kilometres are left out of the tiles of the lowest zooms.
-        for zoom in [9, tiles::MAX_ZOOM] {
+        for zoom in [9, 10, tiles::MAX_ZOOM] {
             let said: Vec<BTreeMap<String, String>> = at_zoom(generation, zoom)
                 .await
                 .iter()
@@ -452,10 +503,126 @@ async fn a_tile_says_the_name_or_the_number_a_route_is_called_by_and_neither_of_
                 .map(|feature| feature.says)
                 .filter(|says| says["route"] == id.to_string())
                 .collect();
+            if label == "unnamed" && zoom < 10 {
+                assert!(said.is_empty());
+                continue;
+            }
             assert!(!said.is_empty(), "{value} at {zoom}");
             assert!(said.iter().all(|says| *says == wanted), "{said:?} is not {wanted:?}");
         }
     }
+}
+
+/// An unnamed path past the peak in the test basemap, a shorter unnamed one, and a named route.
+#[laravel::test]
+async fn a_path_gets_its_place_when_the_tiles_are_made_and_only_a_search_that_asks_for_paths_lists_it(
+    app: Application,
+) {
+    let scratch = Scratch::new();
+    let ground = |id: &str, number: &str, length: u32, offset: u32| Trail {
+        name: "",
+        course: vec![[166_300, 6_835_000 + offset], [166_300 + length, 6_835_000 + offset]],
+        ..through(id, number, &[[0, 0], [length, 0]])
+    };
+    let generation = scratch
+        .publish(&with_others(vec![
+            ground("a", "F_19920701", 900, 0),
+            ground("b", "F_19920702", 200, 100),
+            Trail {
+                name: "Testløypa",
+                ..ground("c", "1", 150, 200)
+            },
+        ]))
+        .await;
+    let id = identity(generation, "F_19920701").await;
+    let tile = at_zoom(generation, 12)
+        .await
+        .into_iter()
+        .flat_map(|tile| features(&tile))
+        .find(|f| f.says["route"] == id.to_string())
+        .expect("the path");
+    assert_eq!(tile.says["place"], "Besseggen");
+    assert!(!tile.says.contains_key("name"));
+    let answer = app.get(format!("/api/routes/{id}")).await.json();
+    assert_eq!(answer["result"]["place"], "Besseggen");
+    let ask = async |body: Value| app.post("/api/routes/search").header("origin", "null").json(body).await;
+    let area = [8.70, 61.49, 8.76, 61.52];
+    let old = ask(json!({"box": area})).await;
+    assert_eq!(old.json()["total"], 1);
+    let first = ask(json!({"box": area, "paths": true, "limit": 1})).await.json();
+    assert_eq!(first["total"], 3);
+    assert_eq!(first["results"][0]["name"], "Testløypa");
+    let cursor = &first["next_cursor"];
+    let rest = ask(json!({"box": area, "paths": true, "cursor": cursor})).await.json();
+    assert_eq!(rest["results"][0]["id"], id.to_string());
+    assert_eq!(rest["results"][0]["place"], "Besseggen");
+    assert_eq!(rest["results"][1]["label"], "unnamed");
+    let named = ask(json!({"box": area, "paths": true, "text": "besseg"})).await.json();
+    assert_eq!(named["results"][0]["id"], id.to_string());
+    ask(json!({"box": area, "cursor": cursor})).await.assert_status(409);
+    ask(json!({"box": area, "paths": "yes"})).await.assert_status(422);
+}
+
+#[laravel::test]
+async fn an_outing_keeps_its_unnamed_paths_place_from_search_to_preview(app: Application) {
+    let path = Trail {
+        name: "",
+        number: "F_19920701".to_owned(),
+        east: 166_730,
+        north: 6_835_000,
+        ..on(FOOT, 1)
+    };
+    let scratch = Scratch::new();
+    let trails = with_others(vec![path.clone()]);
+    let generation = scratch.publish(&trails).await;
+    let route = identity(generation, &path.number).await;
+    let review = walk(&path, route, None, None);
+    let outing = store(&review, generation, &Ceilings::default(), laravel::now().timestamp())
+        .await
+        .expect("a reviewed walk")
+        .outing;
+    assert!(matches!(
+        scratch.sync(&trails).await,
+        Outcome::Unchanged | Outcome::Published { .. }
+    ));
+    let list = app
+        .post("/api/routes/search")
+        .header("origin", "null")
+        .json(json!({"box": [8.70, 61.49, 8.76, 61.52], "paths": true}))
+        .await
+        .json();
+    let row = &list["results"][0];
+    assert_eq!(row["id"], outing.to_string());
+    assert_eq!(row["place"], "Besseggen");
+
+    let preview = app.get(format!("/api/routes/{outing}")).await.json();
+    assert_eq!(preview["result"]["label"], "unnamed");
+    assert_eq!(preview["result"]["place"], row["place"]);
+}
+
+#[laravel::test]
+async fn parts_after_the_fiftieth_keep_a_line_without_a_section(_app: Application) {
+    let trails = (0..51)
+        .map(|i| through(&format!("piece{i}"), "1", &[[0, i * 70], [100 + 5 * i, i * 70]]))
+        .collect();
+    let generation = Scratch::new().publish(&with_others(trails)).await;
+    let id = identity(generation, "1").await.to_string();
+    let mut numbered = std::collections::BTreeSet::new();
+    let mut extra = false;
+    for feature in at_zoom(generation, 12).await.iter().flat_map(|t| features(t)) {
+        if feature.says["route"] != id {
+            continue;
+        }
+        assert_eq!(feature.says["parts"], "51");
+        if let Some(part) = feature.says.get("part") {
+            numbered.insert(part.parse::<usize>().unwrap());
+        } else {
+            extra = true;
+            assert!(!feature.says.contains_key("position"));
+        }
+    }
+    assert_eq!(numbered, (0..50).collect());
+    assert!(extra);
 }
 
 #[laravel::test]
@@ -482,6 +649,11 @@ async fn a_boat_crossing_is_drawn_as_a_path_is_and_says_that_it_is_a_boat(app: A
             .collect();
         wanted.insert("route".to_owned(), id.to_string());
         wanted.insert("activity".to_owned(), "walking".to_owned());
+        wanted.insert("parts".to_owned(), "1".to_owned());
+        let answer = app.get(format!("/api/routes/{id}")).await.json();
+        let length = answer["result"]["length_m"].as_i64().unwrap();
+        let boat = answer["result"]["crossing_m"].as_i64().unwrap();
+        wanted.insert("length_m".to_owned(), (length - boat).to_string());
         let said: Vec<BTreeMap<String, String>> = at_zoom(generation, tiles::MAX_ZOOM)
             .await
             .iter()
@@ -928,7 +1100,7 @@ async fn a_stopped_first_run_takes_its_tables_with_it(app: Application) {
     let candidate = scratch.candidate(&app, &catalogue("Stien")).await;
     let tables = async || {
         number(
-            "SELECT count(*) FROM unnest(ARRAY['route_tile_lines', 'route_tile_boxes', 'route_tile_zoom']) AS t
+            "SELECT count(*) FROM unnest(ARRAY['route_tile_lines', 'route_tile_sections', 'route_tile_boxes', 'route_tile_zoom']) AS t
               WHERE to_regclass('pg_temp.' || t) IS NOT NULL"
                 .to_owned(),
         )

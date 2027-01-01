@@ -73,6 +73,8 @@ export interface MapView {
     tilesFailed: boolean;
     /** Asks for the tiles again ("Try again"). */
     reload(): void;
+    /** Rejoin the finder's current text request if the map's own try failed or stalled. */
+    ensureRoutes(): void;
     /** Who made what is drawn, as an element the map keeps current (`MapCredits.vue` shows it); `null` while there is no map. */
     credits: HTMLElement | null;
     /** The scale bar, the same way. */
@@ -107,6 +109,7 @@ const noMap = (): MapView => ({
     atMaxZoom: false,
     tilesFailed: false,
     reload: () => {},
+    ensureRoutes: () => {},
     credits: null,
     scale: null,
     sourceDay: '',

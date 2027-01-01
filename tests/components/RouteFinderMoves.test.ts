@@ -74,8 +74,8 @@ describe('a new answer', () => {
 
     it('guesses a block out of sight by the rows as they are drawn', async () => {
         const { host } = await mountFinder();
-        // Two one-line titles with a source badge and one line of facts each.
-        expect(host.querySelector<HTMLElement>('.route-block')!.style.getPropertyValue('--high')).toBe('172px');
+        // Two 62 px rows with one line of facts each. The source belongs to the full details.
+        expect(host.querySelector<HTMLElement>('.route-block')!.style.getPropertyValue('--high')).toBe('124px');
     });
 });
 

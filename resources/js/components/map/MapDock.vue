@@ -1,10 +1,11 @@
 <script setup vapor lang="ts">
-// The three actions (`map-dock`): Find routes (opens the finder and closes it again, a double press being one, is tinted while it
+// The three actions (`map-dock`): Find routes (always opens the list, a double press being one, is tinted while it
 // is open, and carries the number of trips friends have shared, R7), Record trip (the main button: amber, a record mark, the same
 // in both themes) and Create route, which on the web opens the `/rediger-kart` tool with a new route to draw (`#draw`, in the page's
 // language: a link, so it asks first while a walk is kept, R34). It is one half of the bar; the walk (`MapController.vue`) is the
 // other, in the same place, and the two trade places (R43). `on` is whether it is the actions' turn: not while a walk is recorded
 // or paused, in the review, or while a zone is being placed.
+import { routeSelection } from '../../routes/selection';
 import { computed, useTemplateRef } from 'vue';
 import { useI18n } from '../../i18n';
 import { useLeaving } from '../../motion';
@@ -21,7 +22,7 @@ const { t, path } = i18n;
 
 const root = useTemplateRef<HTMLElement>('root');
 const { shown, leaving } = useLeaving(() => props.on, root);
-/** The finder is open: the button is tinted, and a press on it closes it. */
+/** The finder is open: the button is tinted, and always leads to the list. */
 const finding = computed(() => props.ctl.state.panel === 'finder');
 const shared = computed(() => {
     const account = props.ctl.state.account;
@@ -37,8 +38,9 @@ function second(event: MouseEvent) {
 }
 function find(event: MouseEvent) {
     if (repeated(event)) return;
-    acted = { at: event.timeStamp, opened: !finding.value };
-    props.ctl.openPanel(finding.value ? 'none' : 'finder');
+    acted = { at: event.timeStamp, opened: true };
+    routeSelection(props.ctl).find();
+    props.ctl.openPanel('finder');
 }
 </script>
 

@@ -26,16 +26,18 @@ export function keepFromMap(first: MouseEvent) {
 /** Protect the control that appeared under the finger without delaying a press elsewhere. */
 export function keepSecondPressFrom(first: MouseEvent, target: Element | null) {
     if (!target) return;
+    const forget = () => {
+        for (const type of PRESS) target.removeEventListener(type, stop, { capture: true });
+    };
     const stop = (event: Event) => {
         const { clientX, clientY } = (event as TouchEvent).touches?.[0] ?? (event as MouseEvent);
         const near = Math.hypot(clientX - first.clientX, clientY - first.clientY) < SAME_PLACE;
-        if (!near || !secondPress(event as MouseEvent, first.timeStamp)) return;
+        // An intervening press can open another route with Back in exactly the same place.
+        if (!near || !secondPress(event as MouseEvent, first.timeStamp)) return forget();
         event.stopPropagation();
         event.preventDefault();
     };
     for (const type of PRESS) target.addEventListener(type, stop, { capture: true, passive: false });
     // Twice as long: the events of one press come one after another, and its `dblclick` last.
-    setTimeout(() => {
-        for (const type of PRESS) target.removeEventListener(type, stop, { capture: true });
-    }, 2 * SAME_PRESS_MS);
+    setTimeout(forget, 2 * SAME_PRESS_MS);
 }

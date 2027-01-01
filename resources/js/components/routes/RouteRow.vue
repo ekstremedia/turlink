@@ -11,12 +11,15 @@ defineProps<{
         title: string;
         facts: Fact[];
         path: string;
+        walk?: boolean;
         source?: string;
         contributed?: boolean;
         waiting?: boolean;
     };
     testid: string;
-    lifted: boolean;
+    lifted?: boolean;
+    /** The current page in the chooser, independent of which item has focus. */
+    current?: boolean;
     /** What the small star of a favourite is read out as; a row of another has no star. */
     starred?: string;
 }>();
@@ -33,30 +36,37 @@ function focused({ target }: FocusEvent) {
         <button
             type="button"
             class="map-trip"
-            :class="{ 'trip-lifted': lifted, arrives: row.waiting }"
+            :class="{ 'trip-lifted': lifted || current, arrives: row.waiting }"
+            :aria-current="current || undefined"
             :data-testid="testid"
             @click="emit('press')"
             @pointerenter="emit('point', true)"
             @pointerleave="emit('point', false)"
+            @pointercancel="emit('point', false)"
             @focus="focused"
             @blur="emit('point', false)"
         >
-            <svg v-if="row.path" class="map-trip-drawing route-drawing" viewBox="-30 -30 300 300" aria-hidden="true">
+            <svg
+                v-if="row.path"
+                class="map-trip-drawing"
+                :class="{ 'route-drawing': !row.walk }"
+                :viewBox="row.walk ? '0 0 48 48' : '-30 -30 300 300'"
+                aria-hidden="true"
+            >
                 <path :d="row.path" />
             </svg>
             <span v-else class="map-trip-drawing route-symbol"><AppIcon name="route" :size="24" /></span>
             <span class="map-trip-text">
                 <strong>{{ row.title }}</strong>
                 <span
-                    v-if="row.source"
+                    v-if="row.source && (row.contributed || row.waiting)"
                     class="route-source"
                     :class="{ 'from-walkers': row.contributed, 'in-review': row.waiting }"
                     >{{ row.source }}</span
                 >
                 <RouteFacts :facts="row.facts" />
-                <span v-if="starred" class="sr-only">{{ starred }}</span>
+                <span v-if="starred" class="sr-only route-starred">{{ starred }}</span>
             </span>
-            <AppIcon v-if="starred" name="star" :size="16" class="route-starred" />
         </button>
     </li>
 </template>

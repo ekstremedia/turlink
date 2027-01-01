@@ -74,6 +74,8 @@ pub struct User {
     pub shared_seen_at: Option<Timestamp>,
     /// What the person chose in the map's layers panel ([`MapChoices`]), each `None` until it is chosen.
     pub map_layer: Option<MapLayer>,
+    /// Catalogue and walker routes, independent of the base map's paths.
+    pub map_routes: Option<bool>,
     pub map_tracks: Option<bool>,
     pub map_heat: Option<bool>,
     pub map_heat_friends: Option<bool>,
@@ -140,6 +142,9 @@ pub struct Settings {
 pub struct MapChoices {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub layer: Option<MapLayer>,
+    /// Whether to draw public routes. Omitted until the first choice.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub routes: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tracks: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -220,6 +225,7 @@ impl User {
     pub fn all_settings(&self) -> AllSettings {
         let map = MapChoices {
             layer: self.map_layer,
+            routes: self.map_routes,
             tracks: self.map_tracks,
             heat: self.map_heat,
             heat_friends: self.map_heat_friends,

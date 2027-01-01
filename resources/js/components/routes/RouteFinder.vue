@@ -3,27 +3,13 @@
 export { default as Favourites } from './RouteFavourites.vue';
 // The followed route keeps its interactive chart after this finder closes, including offline.
 export { default as Profile } from './RouteProfile.vue';
-
-// Which activities were chosen, per map screen, so that closing the finder does not forget them while the page lives.
-import type { Activity } from '../../routes/contract';
-import type { Controller } from '../../record/controller';
-
-const chosen = new WeakMap<Controller, Activity[]>();
 </script>
 
 <script setup vapor lang="ts">
-// The finder's public view, "Routes" (R39 of `docs/map-screen.md`). A chunk of its own with
-// the route client and the model (`routes/finder.ts`), no part of what `/kart` loads to start: brought by
-// `map/RouteHost.vue`, and fetched ahead of that (`map/route-finder-source.ts`). The tabs that choose between it and
-// "Mine and shared" are `map/MapFinder.vue`'s, as that view is.
-//
-// Top down: one field with the name and, after a thin line, the activities, which open as a small sheet over the list; one line
-// that says how many routes are in the area on show, or the sentence of the state, with its button (`routes/line.ts`); the
-// list, which alone scrolls and follows the map (`routes/finder.ts`), under at most one quiet button where there is no list;
-// and whose data it is. A row or a marker selects a result, whose preview stands in the list's place until Back; a marker for
-// several results lists them there first, to choose one by name. The markers, the drawn line and the camera are
-// `map/route-layer.ts`'s. A favourite pressed in "Mine and shared" shows its preview from here, over that view, with no
-// search: the list and what belongs to it stay the public tab's alone.
+// Public search, favourite previews and the selected trail. The map owns the lines independently.
+// This chunk mounts only when somebody asks for a list, a card or a route link.
+import type { Controller } from '../../record/controller';
+import { routeSelection, type RouteTab } from '../../routes/selection';
 import {
     computed,
     inject,
@@ -40,22 +26,34 @@ import {
 } from 'vue';
 import '../../../css/route-finder.css';
 import { useI18n } from '../../i18n';
-import { routeLayer, type RouteLayer, type Spot } from '../../map/route-layer';
+import type { Spot } from '../../map/route-layer';
 import type { MapView } from '../../map/view';
 import { PANE_MS, reducedMotion, REST_MS, useLeaving } from '../../motion';
-import { hasLines, isFollowReason, type SearchResult } from '../../routes/contract';
+import { hasLines, isFollowReason, type SearchResult, type Activity } from '../../routes/contract';
 import { creditOf, mapCredit } from '../../routes/credit';
-import { askedText, followFacts, numberTitle, pathTitle, rowOf, titleOf, wayOf, whyNot } from '../../routes/describe';
+import {
+    durationText,
+    walkingMinutes,
+    askedText,
+    followFacts,
+    pathTitle,
+    routeMetres,
+    rowOf,
+    titleOf,
+    wayOf,
+    whyNot,
+} from '../../routes/describe';
 import { GUEST } from '../../record/types';
 import { openRouteClient } from '../../routes/discovery';
 import { favouritesOf, openers, type Trouble } from '../../routes/favourites';
-import { linesOf, marksOf, outingOf, routeCourse, routeOf } from '../../routes/follow';
+import { linesOf, marksOf, outingOf, routeOf } from '../../routes/follow';
 import { ACTIVITIES, createRouteFinder, isListed, TEXT_MAX, type Block, type Problem } from '../../routes/finder';
 import { lineOf, type Line } from '../../routes/line';
 import { closeWhenLeft } from '../map/dismiss';
-import { PANEL_SHEET, type PanelStar } from '../map/panel-head';
+import { PANEL_BACK, type PanelStar } from '../map/panel-head';
 import { ROUTE_PREVIEW, type LinkedRoute } from '../map/screen';
 import AppIcon from '../ui/AppIcon.vue';
+import RouteCard from './RouteCard.vue';
 import RouteCredit from './RouteCredit.vue';
 import RouteHead from './RouteHead.vue';
 import RoutePreview from './RoutePreview.vue';
@@ -70,7 +68,7 @@ import type { RouteSource } from '../../routes/client';
 const props = defineProps<{
     ctl: Controller;
     view: MapView;
-    tab: 'public' | 'mine';
+    tab: RouteTab;
     /** The finder is before the person (open, and not behind full screen). */
     open: boolean;
     /** A public route or outing id requested by a `/kart` view link (`r=`), or `{ id: null, seq }` to clear an open
@@ -86,10 +84,13 @@ const i18n = useI18n();
 const { t, number, date } = i18n;
 const app = props.ctl.state;
 
-// Closing the list disposes the client. A collapsed preview keeps the same selection and search.
+// The list and the card share a client. Only the list may start a search.
 const client = openRouteClient(props.ctl);
-// The finder's marks on the map, once there is a map; a map that cannot draw leaves the list as it is.
-let layer: RouteLayer | null = null;
+const selection = routeSelection(props.ctl);
+const routes = selection.state;
+const publicList = () => props.open && routes.list && props.tab === 'public' && !props.ctl.trips.state.follow;
+const opened = computed(() => routes.step === 'open');
+const hit = computed(selection.current);
 /**
  * The map stands still while the panel slides in beside it or under it, so what it showed before is what it shows now with
  * the panel's share put back.
@@ -112,10 +113,10 @@ const model = createRouteFinder({
     map: {
         view: () => props.view.box,
         before,
-        keep: (place) => layer?.centre(place),
-        coming: (keep) => layer?.coming(keep) ?? null,
+        keep: (place) => routes.layer?.centre(place),
+        coming: (keep) => routes.layer?.coming(keep) ?? null,
         // A search has passed the gate: the paths are asked about again. It does nothing while there are none.
-        admitted: () => layer?.searched(),
+        admitted: () => routes.layer?.searched(),
         moving: () => props.view.staging || !!props.view.live()?.map?.isMoving?.(),
     },
     released: () => up,
@@ -125,7 +126,7 @@ const model = createRouteFinder({
     follow: {
         start: props.ctl.trips.startFollowOuting,
         // The panel may be on its way out already, with this still in the page.
-        wanted: () => app.panel === 'finder' && inView.value,
+        wanted: () => app.panel === 'finder' && props.open && opened.value && inView.value,
         outing: async (core, line, preview) => {
             const { part } = state;
             const told = {
@@ -148,15 +149,86 @@ const model = createRouteFinder({
     },
 });
 const state = model.state;
+routes.singleWalker = () => {
+    const preview = state.preview;
+    if (!opened.value || hit.value || preview?.waiting || !preview?.result.community_revision) return;
+    return preview.result;
+};
 /** This view is before the person: its list on the public tab, or a preview, which a favourite opens from the other. */
-const inView = computed(() => props.tab === 'public' || !!state.selected);
+const inView = computed(
+    () => props.tab === 'public' || (routes.step !== 'list' && routes.step !== 'map') || !!state.selected,
+);
+/** A list can stand beside a card. Selecting its row leaves the group at the previous map press. */
+function selectRow(id: string, title?: string) {
+    if (hit.value) selection.openSingle();
+    model.select(id, title, title !== undefined);
+}
 /** A favourite opens what its row shows. */
-const opener = (id: string, title: string) => model.select(id, title, true);
+const opener = (id: string, title: string) => selectRow(id, title);
 openers.set(props.ctl, opener);
 onBeforeUnmount(() => openers.get(props.ctl) === opener && openers.delete(props.ctl));
 /** What is looked at: the route or outing that is chosen, or the part of it that is (`routes/parts.ts`). */
 const looked = computed(() => state.preview && lookedAt(state.preview, state.part));
-state.activities = chosen.get(props.ctl) ?? state.activities;
+// The card and details use one sample, even after paging away and back. A replaced preview naturally
+// drops its sample. Branches, ferries and published walks with their own figures need no terrain reads.
+type Terrain = { heights: number[]; climb?: number };
+const samples = new WeakMap<object, Terrain>();
+const ground = shallowRef<Terrain>();
+const estimate = computed(() => {
+    const route = looked.value?.result;
+    const metres = route?.total_m ?? route?.length_m;
+    const climb = ground.value?.climb;
+    if (!metres || climb == null || route?.activity !== 'walking') return;
+    return durationText(walkingMinutes(metres, climb), number);
+});
+watch(
+    [looked, () => props.open, () => app.recorder.phase],
+    async ([preview, visible, phase], _, cleanup) => {
+        ground.value = undefined;
+        if (
+            !visible ||
+            phase !== 'idle' ||
+            !preview ||
+            preview.community ||
+            preview.waiting ||
+            preview.result.crossing ||
+            !['line', 'loop'].includes(preview.result.shape)
+        )
+            return;
+        const tile = props.view.live()?.fetchTerrain;
+        const lines = preview.preview.lines;
+        if (!tile || lines.length !== 1) return;
+        const cached = samples.get(lines);
+        if (cached) {
+            ground.value = cached;
+            return;
+        }
+        let stopped = false;
+        cleanup(() => {
+            stopped = true;
+        });
+        try {
+            const { terrainProfile } = await import('../../routes/follow-profile');
+            const heights = await terrainProfile(
+                lines,
+                preview.result.finish === 'return_same_way',
+                () => stopped,
+                tile,
+            );
+            if (stopped || heights.length < 2) return;
+            const { recordCore } = await import('../../record/core');
+            const core = await recordCore();
+            if (stopped) return;
+            const terrain = { heights, climb: core.ascent([heights]) ?? undefined };
+            samples.set(lines, terrain);
+            ground.value = terrain;
+        } catch {
+            // Missing terrain or a disabled WebAssembly runtime leaves the known length and actions available.
+        }
+    },
+    { immediate: true },
+);
+state.activities = routes.activities;
 let gone = false;
 let handledLinkSeq = 0;
 watch(
@@ -164,6 +236,11 @@ watch(
     ([link, ready, open, tab, idle]) => {
         if (!link || link.seq === handledLinkSeq) return;
         if (link.id === null) {
+            // A camera alone returns to the map or the existing list. Only an explicit list sends the view.
+            if (routes.step !== 'list' && routes.step !== 'map') {
+                if (routes.list) selection.find();
+                else selection.close();
+            }
             handledLinkSeq = link.seq;
             if (state.selected) model.back();
             return;
@@ -171,13 +248,14 @@ watch(
         if (!ready || !open || tab !== 'public' || !idle) return;
         handledLinkSeq = link.seq;
         if (link.frame) props.ctl.releaseFollow();
+        selection.openSingle();
         model.selectExact(link.id);
     },
     { immediate: true },
 );
 const waitingRow = () => !!state.selected && isListed(state.selected) && !!state.selected.waiting;
 const shownPreviewId = computed(() => {
-    if (!inView.value) return null;
+    if (!inView.value || !opened.value) return null;
     if (state.preview) return state.preview.result.id;
     // Hold a view link's `r=` id while its preview is still loading so an early `moveend` does not drop `r=`.
     if (state.selected && !state.framePreview && state.previewStatus === 'loading') return state.selected.id;
@@ -205,10 +283,24 @@ onBeforeUnmount(
 const readReviews = () =>
     reviews.load(async (decided) => {
         const { selected, preview } = state;
+        // Remove private map pages as soon as the queue excludes them, before waiting for a public search.
+        if (routes.hits.some((hit) => hit.waiting && decided.some(({ id }) => id === hit.id)))
+            return selection.withdraw();
         if (preview?.waiting && decided.some(({ id }) => id === selected?.id)) await model.refresh();
         await model.renew();
     });
-watch(reviews.rows, (rows) => (state.inReview = rows));
+watch(reviews.rows, (rows) => {
+    state.inReview = rows;
+    // A private page, including one behind another page, cannot outlive its row in the review queue.
+    if (
+        routes.hits.some(
+            (hit) =>
+                hit.waiting &&
+                !rows.some((row) => row.id === hit.id && row.community_revision === hit.community_revision),
+        )
+    )
+        selection.withdraw();
+});
 /** An admin decided on the one on show. Where the sender has sent another version since, that is what is to be read. */
 async function decidedHere(stale: boolean) {
     await readReviews();
@@ -219,11 +311,20 @@ watch(
     () => {
         const { account } = app;
         if (!app.ready || account.kind !== 'account') return null;
-        const asks = props.open && props.tab === 'public' && app.recorder.phase === 'idle';
-        return [account.owner, asks, account.me.admin === true && account.me.badges?.pending_reviews] as const;
+        const asks = publicList() && app.recorder.phase === 'idle';
+        return [
+            account.owner,
+            asks,
+            account.me.admin === true && account.me.badges?.pending_reviews,
+            account.me.admin === true,
+        ] as const;
     },
     (now, before) => {
-        if (now?.[0] !== before?.[0]) reviews.forget();
+        if (now?.[0] !== before?.[0] || now?.[3] !== before?.[3]) {
+            reviews.forget();
+            if (routes.hits.some((item) => item.waiting) || state.preview?.waiting || waitingRow())
+                selection.withdraw();
+        }
         if (now?.[1] && now.join() !== before?.join()) void readReviews();
     },
     { immediate: true },
@@ -272,7 +373,7 @@ function addAuthor(username: string) {
  */
 const routeLine = computed(() => {
     const preview = looked.value;
-    if (!props.open || !beside?.warnings || !preview) return null;
+    if (!props.open || !opened.value || !beside?.warnings || !preview) return null;
     const { full, fullCounts, part } = state;
     const whole = full && (part === null ? full : fullCounts && cut(full, fullCounts)[part]);
     // Raw, so that the tens of thousands of points are not read through the screen's reactive state.
@@ -289,8 +390,12 @@ onBeforeUnmount(() => {
     app.openRoute = undefined;
     emit('preview', null);
     if (beside) beside.routeLine = beside.startAt = null;
-    chosen.set(props.ctl, [...state.activities]);
-    layer?.dispose();
+    routes.filters = null;
+    routes.onPart = null;
+    routes.singleWalker = null;
+    routes.layer?.spots([]);
+    routes.layer?.lift([]);
+    routes.layer?.hush(false);
     model.dispose();
     client.dispose();
 });
@@ -344,7 +449,7 @@ watch(
         if (!preview.waiting) favourites.renew(preview);
         // Only where the favourite was pressed: an outing chosen in a list or named by a link is meant itself.
         const { selected } = state;
-        if (!selected || !('itself' in selected) || !selected.itself || linked()) return;
+        if (hit.value || !selected || !('itself' in selected) || !selected.itself || linked()) return;
         const instead = favourites.outlived(preview.result);
         if (instead) opener(instead, selected.name ?? '');
     },
@@ -354,7 +459,7 @@ watch(
     () => (state.previewStatus === 'not_found' ? state.selected?.id : undefined),
     (id) => {
         const instead = id && favourites.lost(id);
-        if (instead && !linked()) opener(instead, state.selected!.name ?? '');
+        if (instead && !hit.value && !linked()) opener(instead, state.selected!.name ?? '');
     },
 );
 const unsaved = (why: Trouble) => (why === 'full' ? t('routes.favourite.full') : t('routes.favourite.failed'));
@@ -383,7 +488,7 @@ const starred = (result: Parameters<typeof favourites.has>[0]) =>
  * which an address that opens the finder would run into.
  */
 watch(
-    () => (props.open && props.tab === 'public' ? (app.ready ? 'ask' : 'shown') : ''),
+    () => (publicList() ? (app.ready ? 'ask' : 'shown') : ''),
     async (now, before) => {
         if (!now) return;
         // Where the map stood when the view was opened, before the panel takes its room.
@@ -391,16 +496,14 @@ watch(
         if (now !== 'ask') return;
         // All of this script stands, and the view is in the page.
         await nextTick();
-        if (gone || !props.open || props.tab !== 'public') return;
-        attach();
+        if (gone || !publicList()) return;
         const ahead = model.openAhead();
         // A little past the screen's own timer: the map has its new size by then.
         await new Promise((resolve) => setTimeout(resolve, reducedMotion() ? 0 : PANE_MS + 100));
         if (gone) return;
-        const there = props.open && props.tab === 'public';
+        const there = publicList();
         if (ahead) return model.stands(there);
         if (!there) return;
-        attach();
         model.open();
     },
     { immediate: true },
@@ -408,7 +511,6 @@ watch(
 watch(
     () => props.view.box,
     () => {
-        attach();
         // A gesture back to the previous area may not need a search, so there would be no answer to stop us.
         if (widening.value && !atWiderView()) stopWidening();
         model.viewChanged();
@@ -430,7 +532,7 @@ document.addEventListener('visibilitychange', seen);
 window.addEventListener('offline', lost);
 window.addEventListener('online', found);
 watch(
-    () => props.tab !== 'public' || !props.open || app.recorder.phase !== 'idle' || away.value || offline.value,
+    () => !publicList() || app.recorder.phase !== 'idle' || away.value || offline.value,
     (held) => model.hold(held),
     { immediate: true },
 );
@@ -469,7 +571,15 @@ onBeforeUnmount(() => {
     window.removeEventListener('online', found);
 });
 // From 920 px the field has the focus when the panel opens; on a phone it has not (the keyboard would cover the list).
-onMounted(() => void (props.tab === 'public' && matchMedia('(min-width: 920px)').matches && field.value?.focus()));
+onMounted(
+    () =>
+        void (
+            publicList() &&
+            routes.step === 'list' &&
+            matchMedia('(min-width: 920px)').matches &&
+            field.value?.focus()
+        ),
+);
 
 const filtering = ref(false);
 const picker = useTemplateRef<HTMLElement>('picker');
@@ -486,14 +596,16 @@ function closeSheet() {
     filtering.value = false;
     filter.value?.focus({ preventScroll: true });
 }
-// While the sheet is open it is a step the screen's own Escape knows of, wherever the focus is (`MapFinder.vue`).
-const step = inject(PANEL_SHEET)!;
-watchEffect(() => (step.value = filtering.value && props.tab === 'public' ? closeSheet : null));
-onBeforeUnmount(() => (step.value = null));
 /** None chosen is all of them (`routes/finder.ts`). */
 const all = computed(() => state.activities.length === ACTIVITIES.length);
 /** Several, but not all: the eye sees how many, a screen reader is told which. */
 const several = computed(() => !all.value && state.activities.length > 1);
+const searchPrompt = computed(() => {
+    if (!routes.count) return t('routes.search');
+    return routes.count === 1
+        ? t('routes.search_count_one')
+        : t('routes.search_count', { count: number(routes.count) });
+});
 const chosenNames = computed(() => state.activities.map((activity) => t(`routes.activity.${activity}`)).join(', '));
 const chosenText = computed(() => {
     if (all.value) return t('routes.activities.all');
@@ -578,13 +690,22 @@ const count = computed(() => state.results?.length ?? 0);
 /**
  * A block's height before it has been drawn, after which the screen remembers the true one. By the row's measures (`map.css`):
  * the lines of its name (21 px, about 29 characters each on a phone) and of its facts (19 px, about 38),
- * the 20 px source badge, two 3 px gaps and 10 px over and under.
+ * the gap and padding, and a source badge only for walkers and pending reviews.
  */
 function high({ results }: Block): number {
     return results.reduce((sum, result) => {
         const { title, facts } = listed(result);
         const facing = facts.map(({ text }) => text).join(' · ').length > 38 ? 38 : 19;
-        return sum + Math.max(86, 46 + 21 * Math.ceil(title.length / 29) + facing);
+        return (
+            sum +
+            Math.max(
+                62,
+                19 +
+                    (result.waiting || result.community_revision ? 23 : 0) +
+                    21 * Math.min(2, Math.ceil(title.length / 29)) +
+                    facing,
+            )
+        );
     }, 0);
 }
 // A route that is not in the list has no more than what the map called it, until its preview.
@@ -620,24 +741,37 @@ const lights = (id: string) => {
 };
 
 // What the map shows of the finder. The row under the pointer or with the focus lifts its marker, and the other way round.
-const row = ref<string | null>(null);
-const marker = ref<string[]>([]);
+const row = shallowRef<string[] | null>(null);
+const marker = computed(() => routes.pointed);
 // The rows a marker lifts, kept apart so that pointing at one redraws those rows alone.
 const pointed = shallowReactive(new Set<string>());
 // The map is told of the row that what points at it rests on (`REST_MS`), and not of those passing.
 let resting: ReturnType<typeof setTimeout> | undefined;
-function point(id: string | null) {
+function point(id: string | null, route?: string) {
     clearTimeout(resting);
-    resting = setTimeout(() => (row.value = id), REST_MS);
+    resting = setTimeout(() => {
+        row.value = id ? (route && route !== id ? [id, route] : [id]) : null;
+    }, REST_MS);
 }
+watch(
+    () => routes.pointedFavourite,
+    (item) => point(item?.opens ?? null, item?.id),
+);
+watch(
+    () => props.tab,
+    () => {
+        clearTimeout(resting);
+        row.value = null;
+    },
+);
 onBeforeUnmount(() => clearTimeout(resting));
 watch(marker, (now) => {
     pointed.clear();
     for (const id of now) pointed.add(id);
 });
-const lifted = computed(() => (row.value ? [row.value] : marker.value));
+const lifted = computed(() => row.value ?? marker.value);
 // What the map is given, while the public view is before the person: each route of the list, and which paths to draw.
-const onShow = () => props.open && props.tab === 'public';
+const onShow = publicList;
 const spots = computed(() => (onShow() ? [...inReview.value, ...(state.results ?? [])].map(spot) : []));
 /** No more rows are coming for what is on show: until then, what a name has found only grows on the map. */
 const whole = computed(() => state.status !== 'loading' && state.rest !== 'coming');
@@ -665,21 +799,39 @@ function spot(result: SearchResult): Spot {
                       },
                   }
                 : { route: result.route_id, covers: result.covers_route };
-        spotted.set(result, (made = { id, lon: lon!, lat: lat!, kind, bounds, name: title, facts: told, ...outing }));
+        spotted.set(
+            result,
+            (made = {
+                id,
+                lon: lon!,
+                lat: lat!,
+                kind,
+                bounds,
+                name: title,
+                facts: told,
+                length_m: routeMetres(result),
+                grade: result.grade,
+                ...outing,
+            }),
+        );
     }
     return made;
 }
-const paths = computed(() =>
-    onShow() && state.allowed && app.recorder.phase === 'idle'
-        ? { activities: state.activities, named: state.named, source: state.source }
-        : null,
-);
+watchEffect(() => {
+    routes.activities = state.activities;
+    routes.activity = chosenText.value;
+    routes.count = state.total ?? count.value;
+    routes.filters = onShow()
+        ? {
+              activities: state.activities,
+              named: state.named,
+              source: state.source,
+              matches: state.named ? spots.value.flatMap(({ id, route }) => (route ? [id, route] : [id])) : undefined,
+          }
+        : null;
+});
 /** The review may have lapsed since the preview was fetched: a press was told so. */
 const followable = computed(() => !!looked.value?.result.follow && !isFollowReason(state.following));
-/** The ends of a marked route that is looked at; none while it is the one that is followed, whose ends the map already has. */
-const routeWay = computed(() =>
-    looked.value && followable.value && !isFollowed.value ? routeCourse(looked.value, t) : undefined,
-);
 const chosenLine = computed(() => {
     const preview = state.preview;
     if (!preview) return null;
@@ -691,7 +843,7 @@ const chosenLine = computed(() => {
         ? undefined
         : outing
           ? { way: lines, marks: marksOf(preview.result, t) }
-          : routeWay.value;
+          : undefined;
     return {
         lines,
         bounds: preview.result.bounds,
@@ -704,14 +856,14 @@ const chosenLine = computed(() => {
 // The parts of a route that is in parts: their lines, the one pointed at on the list or on the map, and the one that
 // stands in front, which is that one or else the chosen one.
 const rowPart = ref<number | null>(null);
-const mapPart = ref<number | null>(null);
+
 let restingPart: ReturnType<typeof setTimeout> | undefined;
 function pointPart(part: number | null) {
     clearTimeout(restingPart);
     restingPart = setTimeout(() => (rowPart.value = part), REST_MS);
 }
 onBeforeUnmount(() => clearTimeout(restingPart));
-const pointedPart = computed(() => mapPart.value ?? rowPart.value);
+const pointedPart = computed(() => routes.part ?? rowPart.value);
 const partLines = computed(() => {
     const sections = state.preview?.sections;
     if (!sections) return undefined;
@@ -719,92 +871,126 @@ const partLines = computed(() => {
     return state.full && state.fullCounts ? cut(state.full, state.fullCounts) : sections.map(({ lines }) => lines);
 });
 const frontPart = computed(() => pointedPart.value ?? state.part);
-function attach() {
-    const live = props.view.live();
-    if (layer || !live?.map?.on) return;
-    layer = routeLayer(live, {
-        press,
-        point: (ids) => (marker.value = ids),
-        words: {
-            processed: t('routes.credit.processed'),
-            numbered: (route) => numberTitle(route, i18n),
-            path: (activity) => pathTitle(activity, i18n),
-            zoomIn: t('routes.zoom_in'),
-        },
-        may: () => client.may(),
-        unfollow: () => props.ctl.releaseFollow(),
-        pointPart: (part) => (mapPart.value = props.open ? part : null),
-        pressPart: (part) => props.open && model.choosePart(part),
-    });
-    layer.spots(spots.value, state.of, whole.value);
-    layer.paths(paths.value);
-    layer.hush(!!at.value);
-    // A favourite or a link may have opened one before there was a map to draw it on.
-    if (state.selected) {
-        layer.choose(state.selected.id, isListed(state.selected) ? undefined : state.selected.path, {
-            frame: state.framePreview || !!props.linkRoute?.frame,
-        });
-    }
-    if (chosenLine.value) layer.draw(chosenLine.value);
-    if (partLines.value) layer.parts(partLines.value, frontPart.value);
-}
-/** A marker or a path was pressed: one route opens, several are listed to choose among. */
-function press(ids: string[]) {
-    const nameOf = layer!.nameOf;
-    if (ids.length > 1) return model.choose(ids, nameOf);
-    // A press on the map is no step within the chooser.
-    model.unchoose();
-    model.select(ids[0]!, nameOf(ids[0]!));
-}
-watch([spots, whole], ([now, all]) => layer?.spots(now, state.of, all));
-watch(paths, (now) => layer?.paths(now));
+routes.onPart = (part) => model.choosePart(part);
+watchEffect(() => routes.layer?.spots(spots.value, state.of, whole.value));
+watchEffect(() => routes.layer?.lift(lifted.value));
 watch(
     () => app.panel,
-    (panel) => {
-        if (panel === 'finder') return model.resume();
-        clearTimeout(restingPart);
-        rowPart.value = mapPart.value = null;
-        model.collapse();
-    },
+    (panel) => (panel === 'finder' ? model.resume() : model.collapse()),
 );
-watch(lifted, (now) => layer?.lift(now));
+// Returning to the card preserves the preview, but invalidates a pending Follow even if the card reopens at once.
+watch(opened, (now) => !now && model.cancelFollow(), { flush: 'sync' });
 watch(
     () => state.selected,
     (selected) => {
-        const id = selected?.id;
-        if (id) {
-            // Looking at one ends following the position: the next fix would take the line off the screen. Not while a walk
-            // is recorded: nothing is drawn then, and the map would stop following the walker with nothing to show for it.
-            if (app.recorder.phase === 'idle') props.ctl.releaseFollow();
-            // Opened from the other view, no search or move of the map may have brought the marks yet.
-            attach();
-        }
-        layer?.choose(id ?? null, selected ? (isListed(selected) ? undefined : selected.path) : chosenFrom.value, {
-            frame: state.framePreview || !!props.linkRoute?.frame,
-        });
+        if (!selected || hit.value) return;
+        selection.open();
+        if (app.recorder.phase === 'idle') props.ctl.releaseFollow();
     },
 );
-watch(chosenLine, (now) => layer?.draw(now));
-watch([partLines, frontPart], ([lines, front]) => layer?.parts(lines, front));
+// Moving between pages never searches the surrounding area.
+watch(
+    () => routes.hits,
+    () => model.clearPages(),
+);
+watch(
+    hit,
+    (item) => {
+        if (!item) return;
+        if (item.waiting) model.select(item.id);
+        else model.turnPage(item.walk ? undefined : item.id, item.name);
+    },
+    { immediate: true },
+);
+// Browsing the whole route or a different section in details leaves the original map press in place.
+watch(
+    [() => state.preview, () => routes.step],
+    ([preview, step], [before]) => {
+        if (!preview || (preview === before && step !== 'card')) return;
+        const item = hit.value;
+        if (item?.id === preview.result.id) model.choosePart(item.part ?? null);
+    },
+    { flush: 'sync' },
+);
+// A row can bring its line forward without changing the page, moving the map or requesting a preview.
+const pointedChoice = ref<string | null>(null);
+watch(
+    () => routes.step,
+    () => (pointedChoice.value = null),
+    { flush: 'sync' },
+);
+watchEffect(
+    () => {
+        const item = hit.value;
+        if (!item || opened.value) return routes.layer?.card(null);
+        if (routes.step === 'pick') {
+            const compare = pointedChoice.value && routes.hits.find((hit) => hit.id === pointedChoice.value);
+            return routes.layer?.card(compare || item, routes.at);
+        }
+        const section = frontPart.value === null ? undefined : partLines.value?.[frontPart.value];
+        const lines = section ?? looked.value?.preview.lines;
+        const card = lines ? { ...item, lines, part: frontPart.value ?? item.part } : item;
+        routes.layer?.card(card, routes.at, looked.value?.result.bounds);
+    },
+    { flush: 'post' },
+);
+watch(
+    [() => routes.layer, opened, () => state.selected],
+    ([layer, open, selected]) => {
+        if (!layer) return;
+        if (!open || !selected) {
+            layer.choose(null, chosenFrom.value);
+            layer.draw(null);
+            layer.parts(undefined, null);
+            return;
+        }
+        layer.choose(selected.id, isListed(selected) ? undefined : selected.path, {
+            frame: !hit.value && (state.framePreview || !!props.linkRoute?.frame),
+        });
+    },
+    { immediate: true },
+);
+watchEffect(() => {
+    if (!opened.value) return;
+    routes.layer?.draw(chosenLine.value);
+    routes.layer?.parts(partLines.value, frontPart.value);
+});
+watch(
+    [opened, looked, () => routes.layer],
+    ([open, preview, layer]) => {
+        if (open && preview && (hit.value || props.linkRoute?.frame)) layer?.fit(preview.result.bounds, state.part);
+    },
+    { flush: 'post' },
+);
+watch(
+    [() => routes.full, () => props.view.staging],
+    () => {
+        if (opened.value && !props.view.staging) routes.layer?.reframe();
+    },
+    { flush: 'post' },
+);
 watch(
     () => state.part,
     () => {
         clearTimeout(restingPart);
-        rowPart.value = mapPart.value = null;
-        // The part is framed, and the whole route again when it is left.
-        if (looked.value) layer?.fit(looked.value.result.bounds);
+        rowPart.value = routes.part = null;
+        if (!hit.value && opened.value && looked.value) routes.layer?.fit(looked.value.result.bounds, state.part);
     },
 );
-
-/** Back from a preview, or from the chooser: the camera returns with it, unless the person has moved the map. */
 function back() {
-    // From a part, one step back is the whole route: the panel stays.
-    if (state.part !== null) return model.choosePart(null);
-    if (state.selected) model.back();
-    else model.unchoose();
-    layer?.restore();
+    if (state.part !== null && !hit.value) return model.choosePart(null);
+    if (state.choices) {
+        if (state.selected) model.back();
+        else model.unchoose();
+    }
+    selection.back();
 }
-
+watch(
+    () => routes.step,
+    (step) => {
+        if (step === 'list' && state.selected) model.back();
+    },
+);
 /** An answer is on its way over another, and not for long yet. */
 const soon = computed(() => state.status === 'loading' && !state.late && state.results !== null);
 const widening = shallowRef<ReturnType<MapView['camera']>>(null);
@@ -815,6 +1001,8 @@ const sentence = computed<string>((last) => {
     const status = state.status;
     if (status === 'idle' || status === 'loading') return t('routes.state.searching');
     if (status === 'waiting') return props.view.failed ? t('routes.state.no_map') : t('routes.state.waiting');
+    if (app.settings.routes && routes.layer && ['no_network', 'unavailable', 'bad_answer'].includes(status))
+        return t('routes.list_failed');
     if (status !== 'ready') return problem(status);
     // Of the search that was answered, not of what is being typed: `inArea` is told where the whole catalogue was looked in.
     if (!count.value) {
@@ -1081,7 +1269,7 @@ const otherFollowed = computed(() => (isFollowed.value ? undefined : props.ctl.t
  */
 const outingStart = computed(() => {
     const result = state.preview?.result;
-    if (!props.open || !inView.value || !followable.value || isFollowed.value) return null;
+    if (!props.open || !opened.value || !inView.value || !followable.value || isFollowed.value) return null;
     return result?.kind === 'outing' ? (result.start ?? null) : null;
 });
 watch(outingStart, (at) => beside && (beside.startAt = at), { immediate: true });
@@ -1175,19 +1363,26 @@ function scrolling() {
     const box = list.value;
     if (state.rest === 'coming' && box && box.scrollTop + 2 * box.clientHeight >= box.scrollHeight) model.more();
 }
+// Capture before the parent switches the panel layout. Once hidden even a scrolled list measures zero.
+watch(
+    at,
+    (now, before) => {
+        if (!now || before) return;
+        scrolled = [list.value?.scrollTop ?? 0, panel()?.scrollTop ?? 0];
+        const selected = now === 'choices' ? state.choices?.[0]?.id : now;
+        stood = offset(`route-row-${selected}`);
+    },
+    { flush: 'sync' },
+);
 // Before the screen draws the change: the scroll is still the list's. `nextTick` then comes after the drawing.
 watch(at, async (now, before) => {
-    layer?.hush(!!now);
+    routes.layer?.hush(!!now);
     // A row that leaves the screen from under the pointer says nothing about it.
     clearTimeout(resting);
     row.value = null;
-    if (!now) layer?.forget();
+    if (!now) routes.layer?.forget();
     if (now === 'choices') firstChoice = state.choices![0]!.id;
     if (now) filtering.value = false;
-    if (now && !before) {
-        scrolled = [list.value?.scrollTop ?? 0, panel()?.scrollTop ?? 0];
-        stood = offset(`route-row-${now === 'choices' ? firstChoice : now}`);
-    }
     // The head, with its ✕, is the panel's and not this view's.
     const inside = panel()?.contains(document.activeElement) || document.activeElement === document.body;
     await nextTick();
@@ -1205,32 +1400,25 @@ watch(at, async (now, before) => {
     else {
         const left = `route-row-${before === 'choices' ? firstChoice : before}`;
         if (inside) (inRoot(left) ?? filter.value)?.focus(still);
-        await restand(left);
+        if (!around?.classList.contains('route-beside')) await restand(left);
     }
 });
 
-/** Escape is one step back here: from a preview to the list, from the sheet of activities to its button. */
-function onKey(event: KeyboardEvent) {
-    // The person's own view has no step of ours to take.
-    if (event.key !== 'Escape' || !inView.value) return;
-    // An open menu is drawn inside this view, and has the step itself.
-    if ((event.target as Element | null)?.closest?.('dialog[open]')) return;
-    if (state.selected || state.choices) back();
-    else if (filtering.value) closeSheet();
-    else return;
-    event.preventDefault();
-}
-// Listened on the panel, whose head is part of this view while something stands in the list's place, so that it is heard
-// before the screen's own Escape on the document.
-let heard: HTMLElement | undefined;
-onMounted(() => (heard = panel() ?? undefined)?.addEventListener('keydown', onKey));
-onBeforeUnmount(() => heard?.removeEventListener('keydown', onKey));
+// Only the screen handles Escape, so layers and dialogs come first wherever the focus is.
+// On a wide screen the activities can open beside a card. Close them before leaving the card.
+const step = inject(PANEL_BACK)!;
+watchEffect(() => {
+    if (filtering.value && props.tab === 'public') step.value = closeSheet;
+    else step.value = inView.value && (state.selected || state.choices || hit.value) ? back : null;
+});
+onBeforeUnmount(() => (step.value = null));
 </script>
 
 <template>
     <div ref="root" class="route-root" :hidden="!inView" data-testid="route-finder">
         <div class="route-public comes" :hidden="!inView" data-testid="route-public">
-            <div class="route-list comes from-left" :hidden="!!at">
+            <!-- The panel's route-only class hides the list. Keep it drawn while the finder slides out. -->
+            <div class="route-list comes from-left" :hidden="props.tab !== 'public' || !!state.choices">
                 <div class="map-finder-top">
                     <div ref="picker" @focusout="focusOut">
                         <div class="control map-finder-field">
@@ -1243,7 +1431,7 @@ onBeforeUnmount(() => heard?.removeEventListener('keydown', onKey));
                                     data-testid="route-search"
                                     :value="state.text"
                                     :maxlength="TEXT_MAX"
-                                    :placeholder="t('routes.search')"
+                                    :placeholder="searchPrompt"
                                     autocomplete="off"
                                     class="keeper-ignore"
                                     data-1p-ignore="true"
@@ -1331,7 +1519,11 @@ onBeforeUnmount(() => heard?.removeEventListener('keydown', onKey));
                 <div
                     ref="line"
                     class="route-line"
-                    :class="{ 'route-free': !offered }"
+                    :class="{
+                        'route-free': !offered,
+                        'route-empty': !count && !listedReviews.length && !offered,
+                        'sr-only': (!offered && told.words === 'count') || (!count && state.status === 'loading'),
+                    }"
                     tabindex="-1"
                     data-testid="route-line"
                 >
@@ -1393,6 +1585,14 @@ onBeforeUnmount(() => heard?.removeEventListener('keydown', onKey));
                     @pointerdown="pressOn"
                     @touchstart.passive="pressOn"
                 >
+                    <div
+                        v-if="!count && state.status === 'loading'"
+                        class="route-skeleton"
+                        data-testid="route-loading"
+                        aria-hidden="true"
+                    >
+                        <div v-for="n in 5" :key="n"></div>
+                    </div>
                     <button
                         v-if="under"
                         ref="belowButton"
@@ -1420,7 +1620,7 @@ onBeforeUnmount(() => heard?.removeEventListener('keydown', onKey));
                             :row="listed(result)"
                             :testid="`route-row-${result.id}`"
                             :lifted="pointed.has(result.id)"
-                            @press="model.select(result.id)"
+                            @press="selectRow(result.id)"
                             @point="(on: boolean) => point(on ? result.id : null)"
                         />
                     </div>
@@ -1457,7 +1657,7 @@ onBeforeUnmount(() => heard?.removeEventListener('keydown', onKey));
                                         :testid="`route-row-${result.id}`"
                                         :lifted="pointed.has(result.id)"
                                         :starred="starred(result)"
-                                        @press="model.select(result.id)"
+                                        @press="selectRow(result.id)"
                                         @point="(on: boolean) => point(on ? result.id : null)"
                                     />
                                 </div>
@@ -1524,32 +1724,50 @@ onBeforeUnmount(() => heard?.removeEventListener('keydown', onKey));
                 <RouteCredit v-if="state.credit" :credit="state.credit" />
             </section>
 
-            <RoutePreview
-                v-if="state.selected"
+            <RouteCard
+                v-if="opened || hit"
+                :ctl="ctl"
                 :model="model"
-                :position="app.position"
-                :sentence="previewSentence"
-                :view="props.view"
-                :zones-now="props.ctl.zonesNow"
-                :visible="props.open && inView && state.allowed && app.recorder.phase === 'idle'"
-                :viewer="app.account.kind === 'account' ? app.account.me.user.id : undefined"
-                :viewer-name="app.account.kind === 'account' ? app.account.me.user.username : undefined"
-                :admin="app.account.kind === 'account' && app.account.me.admin === true"
-                :may="client.may"
-                :followable="followable"
-                :followed="isFollowed"
-                :said="pressed"
-                :mine="props.tab === 'mine'"
-                :pointed="pointedPart"
                 :star="star"
-                :warned="beside?.warnedAlong"
-                :wait="beside?.startWait"
-                :decided="decidedHere"
-                @reveal="!props.open && ctl.openPanel('finder')"
-                @friend="addAuthor"
-                @point="pointPart"
+                :estimate="estimate"
+                :pointed="pointedPart"
+                @point-part="pointPart"
+                @point="pointedChoice = $event"
                 @back="back"
-            />
+                @say="beside?.say($event)"
+            >
+                <RoutePreview
+                    v-if="opened && state.selected"
+                    embedded
+                    :heights="ground?.heights"
+                    :climb="ground?.climb"
+                    :estimate="estimate"
+                    :model="model"
+                    :position="app.position"
+                    :sentence="previewSentence"
+                    :view="props.view"
+                    :zones-now="props.ctl.zonesNow"
+                    :visible="props.open && inView && state.allowed && app.recorder.phase === 'idle'"
+                    :viewer="app.account.kind === 'account' ? app.account.me.user.id : undefined"
+                    :viewer-name="app.account.kind === 'account' ? app.account.me.user.username : undefined"
+                    :admin="app.account.kind === 'account' && app.account.me.admin === true"
+                    :may="client.may"
+                    :followable="followable"
+                    :followed="isFollowed"
+                    :said="pressed"
+                    :mine="props.tab === 'mine'"
+                    :pointed="pointedPart"
+                    :star="star"
+                    :warned="beside?.warnedAlong"
+                    :wait="beside?.startWait"
+                    :decided="decidedHere"
+                    @reveal="!props.open && ctl.openPanel('finder')"
+                    @friend="addAuthor"
+                    @point="pointPart"
+                    @point-route="point"
+                    @back="back"
+                />
+            </RouteCard>
         </div>
     </div>
 </template>

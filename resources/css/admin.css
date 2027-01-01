@@ -228,6 +228,7 @@
     cursor: pointer;
 }
 .admin-main [data-select] input {
+    flex-shrink: 0;
     width: 20px;
     height: 20px;
     accent-color: var(--accent);
@@ -471,6 +472,8 @@
     }
     .admin-main thead [data-select] label {
         justify-content: flex-start;
+        /* The full-width selection label can wrap, unlike the sort buttons. */
+        white-space: normal;
     }
     /* Nothing to sort by (the log): no header row at all, not an empty one, which a screen reader trips on. */
     .admin-main thead:not(:has([data-sortable])) {

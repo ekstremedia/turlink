@@ -165,7 +165,8 @@ Everything goes to our own server, maps and fonts too, except satellite photogra
 | Map and trails | The pieces of map on the screen, and so the area. The web map requests archive ranges without account cookies. |
 | Own and friends' trips | A large view, rounded out to 0.25 degrees. A small one as it is, or nothing if a hidden zone reaches in. The same goes for the 10 km around the position |
 | Heatmap | Always a region on that grid |
-| Route finder | The view, rounded out to three decimals. Hidden zones do not change the request. Searches and route tile requests stop during recording, across tabs |
+| Routes on the map | National route tiles reveal the area in view, even with the finder closed. The separate overview of walkers' routes is the same everywhere and sends no account, view or referring URL |
+| Route finder | Only a public list search sends the view rounded out to three decimals, the search text and activities. Hidden zones do not change this. Opening a route sends its public id |
 | A saved or suggested route | Its line. Through a hidden zone it is not saved, and suggested only after a warning |
 | Route photos | On request, the route or photo ID. On upload, a resized JPEG, any camera position and capture time, and the chosen pin |
 | Rain radar, danger warnings | No place. Answers cover the country |
@@ -174,7 +175,13 @@ Everything goes to our own server, maps and fonts too, except satellite photogra
 | Profile picture | Gravatar gets a hash of a verified email from our server, when its owner asks for a picture |
 
 The last four are off by default. Trips, heat and the route finder ask for nothing while a walk is recorded.
-The walker can still open **Photos** on the route being followed.
+The web map stops route discovery, including tiles and the walkers' overview, during recording and pauses across
+tabs, and while following. The walker can still open **Photos** on the route being followed.
+
+The overview contains approved public lines and card details. It has no account or private trip details. The map
+keeps these lines in memory and refreshes them every minute while the layer is visible. A withdrawal or ban
+removes a line from the next answer. A failed refresh clears the old lines. The account remembers an explicit
+choice to show or hide routes, independently of the paths on the base map.
 
 On the web, Layers explains what Esri receives before the person chooses a map. Selecting **Satellite** gives
 permission and shows the imagery immediately. The browser remembers permission for later visits and shared links.

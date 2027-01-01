@@ -12,6 +12,11 @@ export const DIM = 0.5;
 export const AERIAL_DIM = 0.34;
 /** What is this near the nearest one, in px, is not clearly farther: what is in front stays in front. */
 export const SHARE_PX = 3;
+/** Widths of the light edge and centre of any selected trail, including a person's own walk. */
+export const WIDE = [
+    ['interpolate', ['linear'], ['zoom'], 7, 6, 10, 8, 13, 10, 16, 12],
+    ['interpolate', ['linear'], ['zoom'], 7, 3.2, 10, 4.6, 13, 5.6, 16, 6.6],
+] as unknown as [number, number];
 /** What is in front stays this long after the pointer has left it, so that nothing blinks from one line to the next. */
 export const LEAVE_MS = 90;
 /** A label nearer the top than this stands under the pointer. */

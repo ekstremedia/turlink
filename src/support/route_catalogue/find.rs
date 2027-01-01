@@ -62,6 +62,7 @@ pub async fn find(words: &str, area: Area, moment: Timestamp) -> laravel::Result
         };
         let closed = publish::head().await?.is_some_and(|head| head.is_closed());
         let asked = Search {
+            paths: false,
             area,
             text: Some(fold(words)),
             activities: Activity::ALL.to_vec(),

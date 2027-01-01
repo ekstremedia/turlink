@@ -1,12 +1,13 @@
 // Read the same response bodies that the HTTP tests in tests/fixtures/api/README.md check against the server.
 import { expect, it } from 'vite-plus/test';
-import { previewAnswer, searchAnswer } from '../../resources/js/routes/contract';
+import { previewAnswer, searchAnswer, walkerMap } from '../../resources/js/routes/contract';
 import { parseHeat, parseSharedListed } from '../../resources/js/trips/api';
 import { parseServerTrip } from '../../resources/js/trips/server-trip';
 import heat from '../fixtures/api/heat-lines.json';
 import sharedLink from '../fixtures/api/shared-link-empty.json';
 import sharedList from '../fixtures/api/shared-list-empty.json';
 import uploadConflict from '../fixtures/api/upload-conflict.json';
+import map from '../fixtures/api/walker-map.json';
 import preview from '../fixtures/api/walker-preview.json';
 import search from '../fixtures/api/walker-search.json';
 import { T0, fakeServer, fixAt } from './record-support';
@@ -43,10 +44,12 @@ it('opens the same empty trip by link without exposing a date, a line or a GPX d
     expect(trip).not.toHaveProperty('startedAtMs');
 });
 
-it('reads a walker’s route in the finder and recognises its preview as the whole route', () => {
+it('shows the same approved route on the map, in the finder and in the whole preview', () => {
+    expect(walkerMap(map)).toBe(true);
     expect(searchAnswer(search)).toBe(true);
     expect(previewAnswer(preview)).toBe(true);
     const row = search.results[0]!;
+    expect(row).toMatchObject(map.routes[0]!);
     expect(row.id).toBe(row.route_id);
     expect(preview.result).toMatchObject({ id: row.id, route_id: row.route_id, covers_route: true });
     expect(preview.revision).toBe(row.community_revision);

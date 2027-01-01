@@ -21,6 +21,7 @@
 //
 // At the foot are Full screen (R38) and, on a touch screen, whose pinch needs two fingers, minus and plus (WCAG 2.5.1; the
 // stylesheet decides who sees them). While a route is followed on a phone (`bare`, R27) 3D and Share this view are here too.
+import { routeSelection } from '../../routes/selection';
 import { computed, ref, useTemplateRef, watch } from 'vue';
 import { useI18n } from '../../i18n';
 import type { MapView } from '../../map/view';
@@ -52,6 +53,7 @@ watch(
     },
 );
 
+const routes = routeSelection(props.ctl).state;
 const settings = computed(() => props.ctl.state.settings);
 const shownLayer = computed(() => visibleLayer(props.ctl.state));
 const shownDetails = computed(() => ({
@@ -160,6 +162,20 @@ function full() {
                 type="button"
                 class="map-layer"
                 role="switch"
+                data-testid="map-routes"
+                :data-state="settings.routes ? 'on' : 'off'"
+                :aria-checked="settings.routes"
+                @click="ctl.setSetting('routes', !settings.routes)"
+            >
+                <AppIcon name="signpost" /><span
+                    >{{ t('map.finder.tab_public')
+                    }}<small v-if="routes.activity"> · {{ routes.activity }}</small></span
+                ><i aria-hidden="true"></i>
+            </button>
+            <button
+                type="button"
+                class="map-layer"
+                role="switch"
                 data-testid="map-tracks"
                 :data-state="settings.tracks ? 'on' : 'off'"
                 :aria-checked="settings.tracks"
@@ -184,6 +200,9 @@ function full() {
             >
                 <AppIcon name="flame" /><span>{{ t('map.layers.heatmap') }}</span><i aria-hidden="true"></i>
             </button>
+            <div v-if="heatOn" class="heat-legend" data-testid="map-heat-legend">
+                <span>{{ t('map.layers.heat_one') }}</span><span>{{ t('map.layers.heat_many') }}</span>
+            </div>
             <button
                 v-if="signedIn"
                 type="button"

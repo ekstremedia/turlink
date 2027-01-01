@@ -26,7 +26,7 @@ const USABLE_PX = 160;
 const MARGINS_MOST = 1 / 2;
 
 /** The two margins of one side, smaller where they leave nothing between them. */
-function within(before: number, after: number, size: number): [number, number] {
+export function fitMargins(before: number, after: number, size: number): [number, number] {
     const most = Math.max(0, size - LEAST_PX);
     const by = before + after > most ? most / (before + after) : 1;
     return [before * by, after * by];
@@ -50,8 +50,8 @@ export function freeGround(host: Place, card: Place | null, pane: Place | null, 
     const area = ({ left, right, top, bottom }: Padding) =>
         Math.max(0, width - left - right) * Math.max(0, height - top - bottom);
     const free = [over, beside].reduce((most, next) => (area(next) > area(most) ? next : most), between);
-    const [left, right] = within(free.left, free.right, width);
-    const [top, bottom] = within(free.top, free.bottom, height);
+    const [left, right] = fitMargins(free.left, free.right, width);
+    const [top, bottom] = fitMargins(free.top, free.bottom, height);
     return { left, right, top, bottom };
 }
 
@@ -78,7 +78,7 @@ export function clearOf({ host, card, forecast, pane }: Panes, margin: Padding):
  * An element's box from the layout alone: a pane on its way in has not arrived, and
  * `getBoundingClientRect` says where it is seen.
  */
-function placeOf(element: HTMLElement): Place {
+export function placeOf(element: HTMLElement): Place {
     let [left, top] = [0, 0];
     for (let at: HTMLElement | null = element; at; at = at.offsetParent as HTMLElement | null) {
         left += at.offsetLeft;

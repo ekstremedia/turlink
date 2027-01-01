@@ -1,8 +1,8 @@
 <script setup vapor lang="ts">
-// "More" in the trip panel's head (`route-more-menu`): what one does with a route now and then, out of the way of what one reads.
-// A signed-in walker can propose changes to this route, save a separate copy or report a route. An administrator opens it in the review, and the
+// "More" in the trip panel (`route-more-menu`): what one does with a route now and then, out of the way of what one reads.
+// A signed-in walker can propose changes to this route or save a separate copy. An administrator opens it in the review, and the
 // author can be asked to be a friend, where that is offered. A guest has the one way in. It is the screen's small pane
-// (`AppDialog`), under the button that opened it (`at`).
+// (`AppDialog`), beside the button that opened it (`at`).
 //
 // Saving a copy leaves the page when it is there. Until then the menu stays, and says why where it could not be saved, also to
 // somebody who had closed it: that stands there the next time it opens, once.
@@ -26,7 +26,7 @@ const props = defineProps<{
     friend: string | null;
     may: () => Promise<boolean>;
 }>();
-const emit = defineEmits<{ close: []; photos: []; report: []; friend: [username: string] }>();
+const emit = defineEmits<{ close: []; photos: []; friend: [username: string] }>();
 const i18n = useI18n();
 const { t, path } = i18n;
 
@@ -38,8 +38,15 @@ watch(
     () => props.at,
     (at) => {
         if (!at) return void (error.value = '');
-        const top = `${at.bottom + 2}px`;
-        place.value = { top, right: `${innerWidth - at.right}px`, maxHeight: `calc(100dvh - ${top} - 8px)` };
+        const above = at.top > innerHeight - at.bottom;
+        const gap = `${(above ? innerHeight - at.top : at.bottom) + 2}px`;
+        place.value = {
+            top: above ? 'auto' : gap,
+            bottom: above ? gap : 'auto',
+            right: `${innerWidth - at.right}px`,
+            maxHeight: `calc(100dvh - ${gap} - 8px)`,
+            transformOrigin: above ? 'bottom right' : 'top right',
+        };
     },
 );
 const lifetime = new AbortController();
@@ -118,9 +125,6 @@ const amend = computed(
                 >
                     <AppIcon name="copy" :size="19" />{{ t('routes.community.copy') }}
                 </button>
-                <button type="button" class="map-menu-row" data-testid="route-more-report" @click="emit('report')">
-                    <AppIcon name="message-square" :size="19" />{{ t('routes.community.report') }}
-                </button>
                 <button
                     v-if="props.friend"
                     type="button"
@@ -144,9 +148,7 @@ const amend = computed(
                 </a>
             </template>
             <a v-else class="map-menu-row" data-testid="route-more-login" :href="path('/logg-inn')">
-                <AppIcon name="log-in" :size="19" />{{
-                    props.walk ? t('routes.community.login') : t('routes.community.signin')
-                }}
+                <AppIcon name="log-in" :size="19" />{{ t('nav.login') }}
             </a>
             <SaidLine :text="error" role="alert" />
         </div>

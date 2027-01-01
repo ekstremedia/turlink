@@ -1,17 +1,19 @@
 //! The routes' paths as vector tiles (`docs/route-catalogue.md`, "Map tiles"): drawn once from a derived generation,
 //! as the base map's tiles are, and served as they are stored.
 //!
-//! One layer, [`LAYER`], with one multi-line for each marked route and tile, so that routes on the same trail are
+//! One layer, [`LAYER`], with one multi-line per selectable part of a marked route, so that routes on the same trail are
 //! drawn apart. **Only marked routes are in them**: an outing can be suspended or withdrawn at any moment, and a tile
 //! stays in browsers for a year.
 //!
-//! What a tile holds follows from its generation and [`TILES_VERSION`] alone. Each set of tiles has a random token
+//! The local basemap can also give unnamed paths a nearby place. Each set of tiles has a random token
 //! that is in every tile's address, so the address changes whenever what is at it can, and says nothing of which
 //! generation that is. They are not part of the derivation: a change to how they are drawn makes new tiles for a
 //! published generation without touching what is read from it.
 //!
 //! **Making them is one transaction**: a reader sees the whole of a set or none of it, and a run that dies leaves
 //! nothing behind. It holds no lock that a reader waits for, and this process holds one batch of tiles at a time.
+
+mod labels;
 
 use std::fmt::{self, Display, Formatter};
 use std::io::Write;
@@ -27,7 +29,7 @@ use super::stage::failure;
 use super::{Failure, Reason, SOURCE, blocking};
 
 /// Changes when the same generation would be drawn into other tiles.
-pub const TILES_VERSION: i32 = 6;
+pub const TILES_VERSION: i32 = 7;
 
 /// The zooms there are tiles for. A map stretches those of the last one when it is zoomed further in, and draws no
 /// routes further out than the first: **the web map stops where its scale bar says 20 km**, which at the
@@ -64,8 +66,8 @@ struct Drawn {
 }
 
 /// The finest zoom follows the source to about a step, the others to about half a pixel. Far out, where one tile holds
-/// thousands of routes, lines are coarser and those of a few pixels are left out: the largest tile is 183 KB as it is
-/// sent, and 135 KB from zoom 7 (measured on the national file).
+/// thousands of routes, lines are coarser and those of a few pixels are left out. On the national file the largest
+/// compressed tile is 179 KB at zoom 6 and 128 KB from zoom 7.
 fn drawn(zoom: u8) -> Drawn {
     let (tolerance, smallest) = match zoom {
         MAX_ZOOM => (1.0, 0.0),
@@ -199,9 +201,8 @@ async fn make_alone(generation: i64, started: Instant) -> laravel::Result<Made> 
     })
 }
 
-/// Puts aside what every zoom is drawn from: each route that may be found as one line, joined where exactly two of its
-/// stored pieces meet, with what a tile says of it; and where its pieces lie, so that no tile is asked about a route
-/// that is nowhere near it.
+/// Puts aside the lines and the boxes of their pieces for all zooms. The boxes keep a tile from clipping distant
+/// lines, particularly the other parts of a long route.
 async fn gather(generation: i64) -> laravel::Result<()> {
     // **Made once in an outermost transaction and used again there, never dropped before it ends**: PostgreSQL keeps
     // the locks of a dropped table until then, so several sets inside one transaction would fill the server's lock
@@ -209,15 +210,22 @@ async fn gather(generation: i64) -> laravel::Result<()> {
     // met by a later version that defines it otherwise.
     db::query!(
         "CREATE TEMPORARY TABLE IF NOT EXISTS route_tile_lines (
-             group_id integer PRIMARY KEY, route text NOT NULL, activity text NOT NULL, name text, number text,
-             boat boolean, line geometry NOT NULL) ON COMMIT DROP"
+             group_id integer NOT NULL, part integer, parts integer, position integer, route text NOT NULL, activity text NOT NULL,
+             name text, number text, place text, boat boolean, grade text, length_m bigint, line geometry NOT NULL) ON COMMIT DROP"
+    )
+    .statement()
+    .await?;
+    db::query!(
+        "CREATE TEMPORARY TABLE IF NOT EXISTS route_tile_sections (
+             group_id integer NOT NULL, feature_id integer NOT NULL, part integer NOT NULL,
+             PRIMARY KEY (group_id, feature_id)) ON COMMIT DROP"
     )
     .statement()
     .await?;
     // In parts of the world's side, from its north-west corner: times 2 to the zoom is a tile's number.
     db::query!(
         "CREATE TEMPORARY TABLE IF NOT EXISTS route_tile_boxes (
-             group_id integer NOT NULL, west float8 NOT NULL, north float8 NOT NULL, east float8 NOT NULL,
+             group_id integer NOT NULL, part integer, west float8 NOT NULL, north float8 NOT NULL, east float8 NOT NULL,
              south float8 NOT NULL) ON COMMIT DROP"
     )
     .statement()
@@ -229,46 +237,74 @@ async fn gather(generation: i64) -> laravel::Result<()> {
     .statement()
     .await?;
     // `route_tile_zoom` is emptied before each zoom is drawn.
-    db::query!("TRUNCATE route_tile_lines, route_tile_boxes")
+    db::query!("TRUNCATE route_tile_lines, route_tile_boxes, route_tile_sections")
         .statement()
         .await?;
-    // The name, or the number, is the one a search would call the route by. A property that is null is left out of a
-    // tile, so a path with neither is one a search does not list. A boat crossing is no walk and no search lists it, so
-    // it is drawn as a path is, and says that it is a boat (`boat`).
+    // `section` in the preview and geometry API is zero based. Anything past the fifty told parts stays drawn
+    // with its route but has no section that could be asked for.
     db::query!(
-        "INSERT INTO route_tile_lines (group_id, route, activity, name, number, boat, line)
+        "INSERT INTO route_tile_sections (group_id, feature_id, part)
+         SELECT p.group_id, f.id::int, s.nth::int - 1 FROM route_previews p
+          CROSS JOIN LATERAL jsonb_array_elements(p.sections) WITH ORDINALITY AS s (part, nth)
+          CROSS JOIN LATERAL jsonb_array_elements_text(s.part -> 'feature_ids') AS f (id)
+          WHERE p.generation_id = {generation}"
+    )
+    .insert()
+    .await?;
+    db::query!("ANALYZE route_tile_sections").statement().await?;
+    // A boat crossing is drawn as a path. Distance on foot excludes the crossing, as in the preview.
+    db::query!(
+        "INSERT INTO route_tile_lines (group_id, route, activity, name, number, boat, grade, part, parts, length_m, line)
          SELECT s.group_id, i.public_id::text, s.activity,
                 CASE WHEN s.crossing IS DISTINCT FROM 'all' THEN s.name END,
                 CASE WHEN s.crossing IS DISTINCT FROM 'all' THEN s.number END,
                 CASE WHEN s.crossing = 'all' THEN true END,
+                s.grade, l.part, s.section_count,
+                CASE WHEN l.part IS NOT NULL
+                       THEN round((p.sections -> l.part ->> 'length_m')::float8)::bigint
+                            - coalesce(round((p.sections -> l.part ->> 'crossing_m')::float8)::bigint, 0)
+                     WHEN s.line_length_m IS NOT NULL
+                       THEN round(s.line_length_m)::bigint - coalesce(round(s.crossing_m)::bigint, 0)
+                     ELSE round((p.measurements ->> 'mapped_m')::float8)::bigint END,
                 l.line
            FROM route_summaries s
            JOIN route_groups g ON g.generation_id = s.generation_id AND g.id = s.group_id
            JOIN route_identities i ON i.id = g.identity_id
+           JOIN route_previews p ON p.generation_id = s.generation_id AND p.group_id = s.group_id
           CROSS JOIN LATERAL (
-                SELECT ST_LineMerge(ST_Collect(ST_Transform(p.line, 3857) ORDER BY p.feature_id, p.part)) AS line
+                SELECT t.part, ST_LineMerge(ST_Collect(ST_Transform(q.line, 3857) ORDER BY q.feature_id, q.part)) AS line
                   FROM route_edges e
-                  JOIN route_parts p ON p.generation_id = e.generation_id AND p.feature_id = e.feature_id
-                 WHERE e.generation_id = s.generation_id AND e.group_id = s.group_id) l
+                  JOIN route_parts q ON q.generation_id = e.generation_id AND q.feature_id = e.feature_id
+                  LEFT JOIN route_tile_sections t ON t.group_id = e.group_id AND t.feature_id = e.feature_id
+                 WHERE e.generation_id = s.generation_id AND e.group_id = s.group_id GROUP BY t.part) l
           WHERE s.generation_id = {generation} AND NOT ST_IsEmpty(l.line)"
     )
     .insert()
     .await?;
+    labels::order(generation).await?;
+    labels::places(generation).await?;
+    db::query!(
+        "UPDATE route_tile_lines l SET position = a.positions[l.part + 1], place = a.place
+           FROM route_tile_labels a WHERE a.generation_id = {generation} AND a.group_id = l.group_id"
+    )
+    .update()
+    .await?;
     let (world, half) = (WORLD_M, WORLD_M / 2.0);
     db::query!(
-        "INSERT INTO route_tile_boxes (group_id, west, north, east, south)
-         SELECT e.group_id, (ST_XMin(t.line) + {half}::float8) / {world}::float8,
+        "INSERT INTO route_tile_boxes (group_id, part, west, north, east, south)
+         SELECT e.group_id, a.part, (ST_XMin(t.line) + {half}::float8) / {world}::float8,
                 ({half}::float8 - ST_YMax(t.line)) / {world}::float8,
                 (ST_XMax(t.line) + {half}::float8) / {world}::float8,
                 ({half}::float8 - ST_YMin(t.line)) / {world}::float8
            FROM route_edges e
            JOIN route_parts p ON p.generation_id = e.generation_id AND p.feature_id = e.feature_id
+           LEFT JOIN route_tile_sections a ON a.group_id = e.group_id AND a.feature_id = e.feature_id
           CROSS JOIN LATERAL (SELECT ST_Transform(p.line, 3857) AS line OFFSET 0) t
           WHERE e.generation_id = {generation}"
     )
     .insert()
     .await?;
-    db::query!("ANALYZE route_tile_lines, route_tile_boxes")
+    db::query!("ANALYZE route_tile_lines, route_tile_boxes, route_tile_labels")
         .statement()
         .await?;
 
@@ -288,12 +324,13 @@ async fn draw_zoom(zoom: u8) -> laravel::Result<()> {
     db::query!(
         "INSERT INTO route_tile_zoom (n, x, y, tile)
          WITH kept AS MATERIALIZED (
-             SELECT group_id, route, activity, name, number, boat,
+             SELECT group_id, route, activity, name, number, place, boat, grade, part, parts, position, length_m,
                     ST_Simplify(line, {tolerance}::float8, true) AS line
                FROM route_tile_lines
-              WHERE greatest(ST_XMax(line) - ST_XMin(line), ST_YMax(line) - ST_YMin(line)) >= {smallest}::float8),
+              WHERE ({zoom}::int >= 10 OR name IS NOT NULL OR number IS NOT NULL)
+                AND greatest(ST_XMax(line) - ST_XMin(line), ST_YMax(line) - ST_YMin(line)) >= {smallest}::float8),
          reach AS MATERIALIZED (
-             SELECT DISTINCT b.group_id, x, y
+             SELECT DISTINCT b.group_id, b.part, x, y
                FROM route_tile_boxes b
               CROSS JOIN LATERAL generate_series(
                     greatest(0, floor(b.west * {across}::int - {margin}::float8)::int),
@@ -302,11 +339,12 @@ async fn draw_zoom(zoom: u8) -> laravel::Result<()> {
                     greatest(0, floor(b.north * {across}::int - {margin}::float8)::int),
                     least({across}::int - 1, floor(b.south * {across}::int + {margin}::float8)::int)) y)
          SELECT row_number() OVER (), r.x, r.y,
-                ST_AsMVT(f.*, {LAYER}::text, {EXTENT}::int, 'geom' ORDER BY r.group_id)
+                ST_AsMVT(f.*, {LAYER}::text, {EXTENT}::int, 'geom' ORDER BY r.group_id, r.part)
            FROM reach r
-           JOIN kept k ON k.group_id = r.group_id
+           JOIN kept k ON k.group_id = r.group_id AND coalesce(k.part, -1) = coalesce(r.part, -1)
           CROSS JOIN LATERAL (
-                SELECT k.route, k.activity, k.name, k.number, k.boat,
+                SELECT k.route, k.activity, k.name, k.number, k.place, k.boat, k.grade, k.part, k.parts,
+                       coalesce(k.position, k.part + 1) AS position, k.length_m,
                        ST_AsMVTGeom(k.line, ST_TileEnvelope({zoom}::int, r.x, r.y), {EXTENT}::int, {BUFFER}::int,
                                     true) AS geom
                 OFFSET 0) f

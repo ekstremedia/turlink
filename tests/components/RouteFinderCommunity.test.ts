@@ -14,6 +14,7 @@ import {
     searches,
 } from './route-finder-support';
 import { previewAnswer } from '../../resources/js/routes/contract';
+import { backdrop } from './dialog';
 import { nextTick } from './mount';
 import { accountWith, setupMap } from './map-support';
 import { shareSheetSource } from '../../resources/js/components/map/share-sheet-source';
@@ -93,7 +94,7 @@ async function open(account: boolean | 'admin' = false, details: object = {}) {
     );
     const { host } = await mountFinder({ harness });
     const names = [...host.querySelectorAll('.route-rows .route-source')].map((badge) => badge.textContent);
-    expect(names).toEqual([nb['routes.community.walkers'], nb['routes.community.catalogue']]);
+    expect(names).toEqual([nb['routes.community.walkers']]);
     server.queue.push(reply({ ...route, community: { ...route.community, ...details } }));
     await press(id(host, 'route-row-' + uuid(1)));
     await vi.waitFor(() => expect(host.querySelector('.walker-details')).not.toBeNull());
@@ -114,11 +115,18 @@ describe('walker routes', () => {
         expect(id(await open(), 'route-page')).toBeNull();
     });
 
-    it('reserves the source badge in each short row before a result block is drawn', async () => {
+    it('reserves room for a source badge only on the walker’s short row before drawing the block', async () => {
+        server.queue.push(reply(page([row(1), row(2, { community_revision: '93' })])));
         const { host } = await mountFinder();
-        const block = host.querySelector<HTMLElement>('.route-block')!;
-        expect(block.querySelectorAll('.route-source')).toHaveLength(2);
-        expect(block.style.getPropertyValue('--high')).toBe('172px');
+        expect(host.querySelectorAll('.route-source')).toHaveLength(1);
+        expect(id(host, 'route-row-' + uuid(1))!.querySelector('.route-source')).toBeNull();
+        expect(id(host, 'route-row-' + uuid(2))!.querySelector('.route-source')?.textContent).toBe(
+            nb['routes.community.walkers'],
+        );
+        const blockHeights = [...host.querySelectorAll<HTMLElement>('.route-block')].map((block) =>
+            block.style.getPropertyValue('--high'),
+        );
+        expect(blockHeights).toEqual(['82px', '62px']);
     });
 
     it('credits the walker and dates the walk just below the title, before the figures and description', async () => {
@@ -137,7 +145,7 @@ describe('walker routes', () => {
         expect(text(stats, 'route-details-length')).toContain('640 m');
         expect(text(stats, 'route-details-ascent')).toContain('35 m');
         expect(text(stats, 'route-details-time')).toContain('1 t 5 min');
-        const order = ['title', 'author', 'details', 'description', 'places', 'messages'].map((what) =>
+        const order = ['title', 'author', 'details', 'messages', 'description', 'places'].map((what) =>
             id(host, what === 'title' ? 'route-preview-title' : `route-${what}`)!,
         );
         for (const [at, part] of order.slice(1).entries())
@@ -388,7 +396,19 @@ describe('walker routes', () => {
         expect(id(host, 'route-more-menu')!.querySelector('[role="alert"]')!.textContent).toBe(
             nb['routes.community.changed'],
         );
-        await press(id(host, 'route-more-report'));
+        expect(id(host, 'route-more-report')).toBeNull();
+        const menu = id(host, 'route-more-menu')!.closest('dialog')!;
+        // A click without a press and release on the backdrop must leave the menu open.
+        menu.dispatchEvent(new MouseEvent('click'));
+        await nextTick();
+        expect(menu.open).toBe(true);
+        expect(id(host, 'route-more')!.getAttribute('aria-expanded')).toBe('true');
+        backdrop(menu);
+        await nextTick();
+        expect(menu.open).toBe(false);
+        expect(id(host, 'route-more')!.getAttribute('aria-expanded')).toBe('false');
+        const messages = id(host, 'route-messages')!;
+        await press(id(messages, 'route-report-open'));
         await vi.waitFor(() => expect(id(host, 'route-report-message')).not.toBeNull());
         expect(id(host, 'route-messages-toggle')).toBeNull();
         expect(id(host, 'route-report-dialog')!.hasAttribute('open')).toBe(true);
@@ -463,6 +483,13 @@ describe('walker routes', () => {
         await nextTick();
         // The browser closes the dialog by it, which it does only where nobody has taken the key.
         expect([pressed.defaultPrevented, !!id(host, 'route-preview')]).toEqual([false, true]);
+        const menu = id(host, 'route-more-menu')!.closest('dialog')!;
+        menu.close();
+        menu.dispatchEvent(new Event('close'));
+        await nextTick();
+        expect(menu.open).toBe(false);
+        expect(id(host, 'route-more')!.getAttribute('aria-expanded')).toBe('false');
+        expect(id(host, 'route-preview')).not.toBeNull();
     });
 
     it('closes the menu when the window changes, as its button is then somewhere else', async () => {
@@ -504,8 +531,7 @@ describe('walker routes', () => {
     it('returns focus to the report button on cancellation and submission', async () => {
         const host = await open(true);
         const write = async () => {
-            await press(id(host, 'route-more'));
-            await press(id(host, 'route-more-report'));
+            await press(id(host, 'route-report-open'));
             await vi.waitFor(() => expect(document.activeElement).toBe(id(host, 'route-report-category')));
         };
         await write();

@@ -1,5 +1,5 @@
 // Where the parts of the map screen stand (docs/map-screen.md, "The layout"): one row of controls on one line in the navbar, the
-// bar under the map on a phone and in the navbar from 744 px, and nothing over anything else, from 320 to 1920 px and in every language.
+// bar under the map on a portrait phone and in the navbar on its side or from 744 px, and nothing over anything else.
 // The components' tests (MapScreen.test.ts) know what is there; only a browser knows where.
 import { expect, test, type Page } from '@playwright/test';
 import { nextFix, steadyGeolocation, walkingClock } from './geolocation';
@@ -21,6 +21,7 @@ const WIDTHS = [
     [360, 740],
     [390, 844],
     [430, 932],
+    [600, 360],
     [667, 375],
     [740, 360],
     [800, 360],
@@ -126,9 +127,11 @@ for (const [language, path] of LANGUAGES)
         await page.getByTestId('route-tab-mine').click();
         await page.locator('[data-testid^="map-trip-"]').first().click();
         await expect(page.getByTestId('map-review-controller')).toBeVisible();
-        // What is said meanwhile stands beside the review's card, and not over it.
+        await expect(page.getByTestId('map-review-date')).toBeVisible();
+        // Notifications leave the card, playback controls and tools clear.
         for (const [width, height] of [
             [390, 844],
+            [600, 360],
             [667, 375],
             [740, 360],
             [844, 390],
@@ -139,30 +142,34 @@ for (const [language, path] of LANGUAGES)
                 const toast = Object.assign(document.createElement('p'), { className: 'app-toast' });
                 toast.textContent = document.querySelector('.map-review h2')!.textContent!.padEnd(44, ' og');
                 document.querySelector('.map-toast-region')!.append(toast);
-                const [said, card, tools] = [toast, ...document.querySelectorAll('.map-review, .map-tools')].map(
-                    (part) => part!.getBoundingClientRect(),
-                );
+                const said = toast.getBoundingClientRect();
                 toast.remove();
-                return [card!, tools!].some(
-                    (part) =>
-                        said!.left < part.right &&
-                        part.left < said!.right &&
-                        said!.top < part.bottom &&
-                        part.top < said!.bottom,
-                );
+                return [...document.querySelectorAll('.map-review, .map-review-controller, .map-tools')]
+                    .map((part) => part.getBoundingClientRect())
+                    .some(
+                        (part) =>
+                            said.left < part.right &&
+                            part.left < said.right &&
+                            said.top < part.bottom &&
+                            part.top < said.bottom,
+                    );
             });
-            if (over) found[`a toast in review ${width}x${height}`] = ['over the card or the tools'];
+            if (over)
+                found[`a toast in review ${width}x${height}`] = ['over the card, the playback controls or the tools'];
         }
         await look('in review');
         // Beside the pane of a phone on its side there is little room for the credits' words, open too.
         await page.getByTestId('map-credits-button').press('Enter');
         for (const [width, height] of [
+            [600, 360],
             [640, 360],
             [667, 375],
             [740, 360],
             [844, 390],
         ] as const) {
             await page.setViewportSize({ width, height });
+            // On a low map the save notification temporarily hides the open credits.
+            await expect(page.locator('.map-credits-box')).toBeVisible({ timeout: 10_000 });
             await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
             const over = await page.evaluate(() => {
                 const box = document.querySelector('.map-credits-box')!.getBoundingClientRect();
@@ -209,6 +216,9 @@ test('the controls of the navbar stand on one line, and the bar is one, under th
         const inBar = recording ? ['map-pause', 'map-finish'] : ['map-find', 'map-record', 'map-draw'];
         for (const [width, height] of [
             [390, 844],
+            [600, 360],
+            [667, 375],
+            [720, 400],
             [744, 1133],
             [820, 1180],
             [1440, 900],
@@ -216,7 +226,7 @@ test('the controls of the navbar stand on one line, and the bar is one, under th
             await page.setViewportSize({ width: width!, height: height! });
             await expect(page.locator('.map-bar')).toHaveCount(1);
             const where = `${width} px, ${recording ? 'recording' : 'idle'}`;
-            if (width! < 744) {
+            if (width! < 744 && height! > 510) {
                 expect(await line('map-locate', 'map-menu'), where).toEqual(['4 44']);
                 // Docked, edge to edge, with buttons of 48 px.
                 const bar = (await page.locator('.map-bar').boundingBox())!;
@@ -224,6 +234,13 @@ test('the controls of the navbar stand on one line, and the bar is one, under th
                 expect(await line(...inBar), where).toEqual([`${height! - 56} 48`]);
             } else {
                 expect(await line('map-locate', 'map-menu', ...inBar), where).toEqual(['6 44']);
+                if (!recording && width! < 744) {
+                    for (const id of ['map-find', 'map-draw']) {
+                        const action = page.getByTestId(id);
+                        await expect(action.locator('svg')).toBeVisible();
+                        await expect(action).toHaveAccessibleName(/\S/);
+                    }
+                }
             }
         }
     }
@@ -307,8 +324,8 @@ test('the layers panel has the tools’ upper edge, and both it and the menu are
                     ),
                 ),
             );
-        // My tracks and Heatmap, then Contour lines, Huts and Peaks.
-        expect(ends.map((group) => group.length)).toEqual([2, 3]);
+        // Public routes, My tracks and Heatmap, then Contour lines, Huts and Peaks.
+        expect(ends.map((group) => group.length)).toEqual([3, 3]);
         for (const group of ends) expect(new Set(group).size, `the switches end at ${group.join(', ')}`).toBe(1);
         await page.keyboard.press('Escape');
 

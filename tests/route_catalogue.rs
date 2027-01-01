@@ -83,7 +83,7 @@ struct Route {
     activity: &'static str,
     /// One at most: a route is told apart by its name.
     names: Vec<Name>,
-    /// Its number is made up, so that without a name it is a path on the map and no row of a list.
+    /// Its number is made up, so without a name it is a path omitted by the default search.
     made_up: bool,
     segments: Vec<Segment>,
     /// How it is graded, as a catalogue holds it: the state, and the grade when there is one.
@@ -1148,6 +1148,7 @@ fn a_query(dice: &mut Dice) -> Query {
 /// Every result of a query as [`search`] itself answers it, looking a text up as `few_segments` says.
 async fn searched(query: &Query, few_segments: i64, nationwide: i64) -> Vec<Value> {
     let criteria = Search {
+        paths: false,
         area: Area::new(query.area).expect("an area"),
         text: query.text.map(|(_, folded)| folded.to_owned()),
         activities: query
@@ -2627,7 +2628,7 @@ async fn an_outing_is_found_by_and_called_by_its_routes_name_also_where_its_segm
 /// A list holds a named route and one that is called by its number, and not a path that has neither: that one is on the
 /// map and opens. A maintainer is never told, and a number only where it names a route.
 #[laravel::test]
-async fn a_path_without_name_or_number_is_in_no_list_and_opens(app: Application) {
+async fn a_path_without_name_or_number_is_left_out_by_default_and_opens(app: Application) {
     let generation = from_the_source(&[
         trail(1, "1", "Testløypa"),
         trail(3, "12a", ""),
@@ -2881,6 +2882,7 @@ async fn a_cursor_made_before_results_elsewhere_is_stale(app: Application) {
 /// What [`search`] makes of an area under bounds, asked as the handler asks it.
 async fn under(bounds: Bounds, text: Option<&str>) -> laravel::Result<Outcome> {
     let criteria = Search {
+        paths: false,
         area: Area::new([9.96, 59.99, 10.04, 60.01]).expect("an area"),
         text: text.map(str::to_owned),
         activities: vec![Activity::Walking],
@@ -3189,6 +3191,7 @@ async fn at_the_catalogues_size_a_search_answers_or_refuses(app: Application) {
         ..Bounds::default()
     };
     let criteria = Search {
+        paths: false,
         area: Area::new([9.9, 59.9, 10.2, 60.2]).expect("an area"),
         text: None,
         activities: vec![Activity::Walking],
@@ -6955,7 +6958,8 @@ async fn the_preview_measures_a_network_once_without_boats_and_only_reports_road
     ])
     .await;
     let [row, network] = told_twice(&app, numbered(generation, "1").await, &["walking"]).await;
-    for key in ["added_on", "segment_count", "mapped_m", "road_m"] {
+    assert_eq!(row["mapped_m"], network["mapped_m"]);
+    for key in ["added_on", "segment_count", "road_m"] {
         assert!(row.get(key).is_none(), "{row}");
     }
     assert_eq!(network["shape"], "network");

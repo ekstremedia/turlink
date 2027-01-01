@@ -10,7 +10,8 @@ import { createConnection, createServer } from 'node:net';
 import { promisify } from 'node:util';
 import { expect, type Browser, type BrowserContext, type Page, type Request } from '@playwright/test';
 import { BASE_URL, databaseMissing, databaseName, readMarker } from './database';
-import { openFinder } from './follow-support';
+import { openFinder, openHalf } from './follow-support';
+import { withoutForecast } from './outings-support';
 import { own, stop, test } from './owned';
 import { grant } from './administrator';
 import { submit } from './review-support';
@@ -145,6 +146,7 @@ function people(browser: Browser, origin: string) {
     return {
         async person() {
             const page = await browser.newPage({ baseURL: origin, reducedMotion: 'reduce' });
+            await withoutForecast(page.context());
             const username = 'ws_' + random().slice(0, 16);
             const password = random();
             const email = username + '@example.com';
@@ -185,6 +187,7 @@ function people(browser: Browser, origin: string) {
             await login(page);
             async function anotherSession() {
                 const other = await browser.newPage({ baseURL: origin });
+                await withoutForecast(other.context());
                 cleanup.push(() => other.close());
                 await login(other);
                 return other;
@@ -490,7 +493,7 @@ test('an approved photo turns green on every open map of its route, and an appro
         await expect(bench(mine)).not.toHaveClass(/approv/);
         for (const page of [own, other]) await expect(bench(page)).toBeVisible();
         for (const page of [own, other]) {
-            await expect(page.locator('h2[data-testid="route-preview-title"]')).toHaveText('Synthetic summit');
+            await expect(page.getByTestId('route-preview-title')).toHaveText('Synthetic summit');
         }
     });
 });
@@ -541,7 +544,7 @@ test('a new route in review is on the map of its sender and of an administrator,
         await expect(sender.page.getByTestId('route-follow')).toBeVisible();
         await expect(review).toHaveCount(0);
         // Back in the list it is one of the public ones, once.
-        await sender.page.getByTestId('route-back').click();
+        await sender.page.keyboard.press('Escape');
         await expect(row(sender.page).locator('.route-source')).toHaveText(nb['routes.community.walkers']);
     });
 });
@@ -2141,9 +2144,8 @@ test('losing the broker during a received withdrawal hides the shared review and
         await expect(review).toHaveText(name);
         await page.getByTestId('map-review-follow').click();
         await expect(follow).toBeVisible();
-        await openFinder(page);
-        await page.getByTestId('route-tab-mine').click();
-        await row.click();
+        await openHalf(page, 'route');
+        await page.getByTestId('map-follow-about').click();
         await expect(review).toHaveText(name);
         const reviewStart = async () => (await sourceData(page, 'review-line'))?.geometry?.coordinates?.[0]?.[0]?.[1];
         const followStart = async () => (await sourceData(page, 'follow-route'))?.geometry?.coordinates?.[0]?.[0]?.[1];

@@ -1,8 +1,16 @@
 // A stand-in for the route catalogue with reviewed outings to follow (`docs/app-api.md`, "The route catalogue"), all of them made up:
 // a round trip, a way out and back, and a way through that begins 2 km from where the person is; and two marked routes nobody has
 // reviewed, a line and a loop. What is asked is counted, and a test says when an answer comes and what it is. The server's own answers are `tests/route_catalogue.rs`'s.
-import type { Page, Route } from '@playwright/test';
+import type { BrowserContext, Page, Route } from '@playwright/test';
 import { pathTile } from './path-tiles';
+
+/** Route tests only use weather supplied by the page's own forecast fixture. */
+export async function withoutForecast(context: BrowserContext) {
+    await context.route(
+        (url) => /^\/api\/(weather|radar)(\/|$)/.test(url.pathname),
+        (route) => route.fulfill({ status: 204 }),
+    );
+}
 
 /** Where the person stands: 10 m to the side of the round trip's last stretch, and as far from its start. */
 export const HERE = { latitude: 61.6365, longitude: 8.3135, accuracy: 8 };
@@ -280,6 +288,7 @@ export async function outings(page: Page, made: readonly Made[] = [ROUND, BACK, 
         const url = new URL(route.request().url());
         asked.all.push(url.pathname + url.search);
         const json = (body: object) => route.fulfill({ json: { revision: asked.revision, ...body } });
+        if (url.pathname === '/api/routes/walkers') return route.fulfill({ json: { routes: [] } });
         if (url.pathname.endsWith('/reports')) return route.fulfill({ json: { reports: [] } });
         if (url.pathname.endsWith('/photos')) return route.fulfill({ json: { photos: [] } });
         if (url.pathname === '/api/routes/search') {
@@ -307,6 +316,8 @@ export async function outings(page: Page, made: readonly Made[] = [ROUND, BACK, 
         }
         const its = made.find(({ n }) => uuid(n + 100) === id);
         if (its) {
+            const lines = [its.line.map(rounded)];
+            if (what === 'line') return json({ id, exact: true, lines, notice });
             asked.previews.push(id!);
             const { id: outing, covers_route, finish, total_m, name, bounds } = summary(its);
             const result = {
@@ -325,7 +336,7 @@ export async function outings(page: Page, made: readonly Made[] = [ROUND, BACK, 
                 follow_reason: 'catalogue.follow.too_long',
                 outings: [{ id: outing, covers_route, finish, total_m }],
             };
-            return json({ result, preview: { lines: [its.line.slice(0, 2)], partial: false }, notice });
+            return json({ result, preview: { lines, partial: false }, notice });
         }
         const one = made.find(({ n }) => uuid(n) === id)!;
         const revision = url.searchParams.get('revision');

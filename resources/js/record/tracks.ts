@@ -1,4 +1,4 @@
-// The lines of "My tracks" (R41): the trips this device holds for the owner, drawn on the map as stippled lines. Made from a
+// The lines of "My tracks" (R41): the trips this device holds for the owner, drawn on the map as solid lines. Made from a
 // walk's originals, and only as far as the hidden flag goes: a fix that was inside a zone when it was recorded carries
 // `hidden: true` and is left out, with a break in the line where it was (the picture must not show where a zone is). That is
 // all this does. A zone made AFTER a walk was recorded does not reach the device's originals (R21 cuts what is queued, and the

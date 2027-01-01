@@ -43,7 +43,9 @@ const moveTo = (context: BrowserContext, place: Place) =>
     context.setGeolocation({ latitude: place.lat, longitude: place.lon, accuracy: 8 });
 
 async function follow(page: Page, uuid: string) {
-    await page.getByTestId(`map-marker-${uuid}`).click();
+    await page.getByTestId('map-find').click();
+    await page.getByTestId('route-tab-mine').click();
+    await page.getByTestId(`map-trip-${uuid}`).click();
     await page.getByTestId('map-review-follow').click();
     await expect(bar(page)).toBeVisible();
 }

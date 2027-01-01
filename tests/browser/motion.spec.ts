@@ -1,15 +1,21 @@
 // The one motion (R43 of docs/map-screen.md): what comes and goes eases both ways. Every other spec runs with reduced motion
 // (playwright.config.ts), where everything switches at once; this one has the motion on, and looks halfway.
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { encodeRouteId } from '../../resources/js/map/view-link';
 import { steadyGeolocation } from './geolocation';
 import { halfway, pressAndHold, release } from './motion-support';
+import { outings, ROUND, uuid, withoutForecast } from './outings-support';
 import { emptyCatalogue, jumpTo, liveMapReady, mapReady, openPage, openTrip } from './support';
 import { weather, week } from './weather-support';
 
 test.use({ reducedMotion: 'no-preference' });
+test.beforeEach(({ context }) => withoutForecast(context));
 
 /** How far a part has come, read in one go: 0 is away and 1 is there. */
 const progress = (part: Locator) => part.evaluate((element) => Number(getComputedStyle(element).opacity));
+/** Nothing on the page moves any more. */
+const settled = (page: Page) =>
+    expect.poll(() => page.evaluate(() => document.getAnimations().length), { timeout: 5000 }).toBe(0);
 
 test('the route profile slides over the map and reverses without a gap', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 820 });
@@ -163,6 +169,7 @@ test.describe('the weather chip and its panel are one thing', () => {
             expect(Math.abs(seen![side] - wanted![side]), `${what}: ${side}`).toBeLessThanOrEqual(within);
     }
     async function open(page: Page, baseURL: string, width: number, height: number, path = '/kart') {
+        await emptyCatalogue(page);
         await weather(page, baseURL, { full: true });
         await page.setViewportSize({ width, height });
         await page.goto(path);
@@ -439,6 +446,7 @@ test.describe('the weather chip and its panel are one thing', () => {
 });
 
 test('the forecast pane and its chip glide aside for the finder, and back', async ({ page, baseURL }) => {
+    await emptyCatalogue(page);
     await weather(page, baseURL!, { full: true });
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto('/kart#14/61.6365/8.3135');
@@ -450,7 +458,7 @@ test('the forecast pane and its chip glide aside for the finder, and back', asyn
         await expect(page.getByTestId(part)).toBeVisible();
         await still();
         const alone = await left(part);
-        // The finder's column is 392 px wide from 920.
+        // The finder's column is 392 px wide from a tablet on.
         for (const [press, from, to] of [
             ['map-find', alone, alone + 392],
             ['map-finder-close', alone + 392, alone],
@@ -631,8 +639,6 @@ test.describe('the map screen', () => {
             return { x: box.left + point.x, y: box.top + point.y };
         });
     const box = async (part: Locator) => (await part.boundingBox())!;
-    const settled = (page: Page) =>
-        expect.poll(() => page.evaluate(() => document.getAnimations().length), { timeout: 5000 }).toBe(0);
     async function open(page: Page) {
         await page.goto('/kart');
         await liveMapReady(page);
@@ -694,6 +700,7 @@ test.describe('the map screen', () => {
         });
 
     test('the credits stand still at the right while the finder comes and goes at the left', async ({ page }) => {
+        await emptyCatalogue(page);
         await page.setViewportSize({ width: 1280, height: 800 });
         await open(page);
         const right = async () => {
@@ -712,6 +719,7 @@ test.describe('the map screen', () => {
     test('the finder slides in from its edge over a map that stands still, and out again with its rows', async ({
         page,
     }) => {
+        await emptyCatalogue(page);
         await page.setViewportSize({ width: 1280, height: 800 });
         await open(page);
         const still = await ground(page);
@@ -728,6 +736,8 @@ test.describe('the map screen', () => {
 
         await pressAndHold(page.getByTestId('map-finder-close'));
         await expect(finder.locator('h2')).toBeVisible();
+        await expect(page.getByTestId('route-tabs')).toBeVisible();
+        await expect(page.getByTestId('route-search')).toBeVisible();
         expect(await finder.evaluate((element) => (element as HTMLElement).inert)).toBe(true);
         await release(page);
         await expect(finder).toHaveCount(0);
@@ -778,7 +788,7 @@ test.describe('the map screen', () => {
         expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
     });
 
-    test('the finder’s line eases between its count and the state’s sentence, both ways', async ({ page }) => {
+    test('the finder’s error eases in and out while the result count stays in the search field', async ({ page }) => {
         await emptyCatalogue(page);
         let fails = false;
         await page.route('**/api/routes/search', (route) =>
@@ -820,6 +830,9 @@ test.describe('the map screen', () => {
         await open(page);
         await page.getByTestId('map-find').click();
         await expect(page.getByTestId('route-area')).toBeVisible();
+        const field = page.getByTestId('route-search');
+        await expect(field).toHaveAttribute('placeholder', 'Søk i 1 rute');
+        await expect(page.getByTestId('route-line')).toHaveClass(/sr-only/);
         await settled(page);
         const [count, said] = [page.locator('.route-count'), page.getByTestId('route-line-state')];
         const between = async (part: Locator) => {
@@ -861,6 +874,8 @@ test.describe('the map screen', () => {
         await release(page);
         await settled(page);
         expect([await progress(count), await progress(said)]).toEqual([0, 1]);
+        await expect(field).toHaveAttribute('placeholder', 'Søk i 1 rute');
+        await expect(page.getByTestId('route-line')).not.toHaveClass(/sr-only/);
 
         fails = false;
         const goes = fading(true);
@@ -871,6 +886,8 @@ test.describe('the map screen', () => {
         await between(said);
         await release(page);
         await expect(said).toHaveCount(0);
+        await expect(field).toHaveAttribute('placeholder', 'Søk i 1 rute');
+        await expect(page.getByTestId('route-line')).toHaveClass(/sr-only/);
     });
 
     test('the actions and the walk trade places in the bar, and the menu and the layers panel grow out of their buttons', async ({
@@ -900,5 +917,221 @@ test.describe('the map screen', () => {
         const [walk, bar] = [await box(page.getByTestId('map-controller')), await box(page.locator('.map-bar'))];
         expect(walk.y).toBeGreaterThanOrEqual(bar.y);
         expect(walk.y + walk.height).toBeLessThanOrEqual(bar.y + bar.height);
+    });
+});
+
+test.describe('a route’s card slides out as it stood, with what it says', () => {
+    const LINK = `/kart#14/61.6365/8.3135&r=${encodeRouteId(uuid(ROUND.n))}`;
+    /** The panel and the card in it: where they are on the screen, and the card's words. */
+    const look = (page: Page) =>
+        page.getByTestId('map-finder').evaluate((panel) => {
+            const card = [...panel.querySelectorAll('.route-panel')].find((one) =>
+                one.checkVisibility({ visibilityProperty: true }),
+            )!;
+            const [around, own] = [panel, card].map((element) => {
+                const { x, y, width, height } = element.getBoundingClientRect();
+                return { x, y, width, height };
+            });
+            return { panel: around!, card: own!, corner: getComputedStyle(panel).borderRadius, says: card.textContent };
+        });
+    /** The last frame of what `pressAndHold` holds. */
+    const toTheEnd = (page: Page) =>
+        page.evaluate(() => {
+            for (const animation of document.getAnimations())
+                animation.currentTime = Number(animation.effect!.getComputedTiming().duration) * 0.999;
+        });
+    async function shownBehind(page: Page) {
+        await expect(page.getByTestId('route-details')).toBeVisible();
+        await settled(page);
+        return look(page);
+    }
+    async function shown(page: Page) {
+        await expect(page.getByTestId('route-preview-title')).toBeFocused();
+        return shownBehind(page);
+    }
+
+    for (const [name, size, to] of [
+        ['to the left in a wide window', { width: 1280, height: 800 }, 'left'],
+        ['to the left on a phone on its side', { width: 844, height: 390 }, 'left'],
+        ['down on a phone', { width: 390, height: 844 }, 'down'],
+    ] as const) {
+        test(name, async ({ page }) => {
+            await outings(page);
+            await page.setViewportSize(size);
+            await page.goto(LINK);
+            await liveMapReady(page);
+            const still = await shown(page);
+
+            await pressAndHold(page.getByTestId('map-finder-close'));
+            const half = await look(page);
+            const [x, y] = to === 'left' ? [half.card.x, still.card.y] : [still.card.x, half.card.y];
+            expect(half).toEqual({
+                ...still,
+                panel: { ...still.panel, ...(to === 'left' ? { x: half.panel.x } : { y: half.panel.y }) },
+                card: { ...still.card, x, y },
+            });
+            if (to === 'left') expect(half.card.x).toBeLessThan(still.card.x);
+            else expect(half.card.y).toBeGreaterThan(still.card.y);
+            // What it drew on the map has gone with the card itself: this is its picture, out of reach.
+            await expect(page.getByTestId('route-open')).toHaveCount(0);
+
+            await toTheEnd(page);
+            const { card } = await look(page);
+            if (to === 'left') expect(card.x + card.width).toBeLessThanOrEqual(0);
+            else expect(card.y).toBeGreaterThanOrEqual(size.height - 1);
+            await release(page);
+            await expect(page.getByTestId('map-finder')).toHaveCount(0);
+        });
+    }
+
+    test('together with the list it stands beside', async ({ page }) => {
+        await outings(page);
+        await page.setViewportSize({ width: 1280, height: 800 });
+        await page.goto('/kart#find');
+        await liveMapReady(page);
+        await page.getByTestId(`route-row-${uuid(ROUND.n)}`).click();
+        const still = await shown(page);
+        expect(still.card.x).toBeGreaterThan(still.panel.width);
+
+        await pressAndHold(page.getByTestId('route-open').getByTestId('map-finder-close'));
+        const half = await look(page);
+        const gone = still.panel.x - half.panel.x;
+        expect(gone).toBeGreaterThan(0);
+        expect(half.card.x).toBeCloseTo(still.card.x - gone, 0);
+        expect({ ...half.card, x: 0 }).toEqual({ ...still.card, x: 0 });
+        expect({ ...half.panel, x: 0 }).toEqual({ ...still.panel, x: 0 });
+        expect(half.says).toBe(still.says);
+        await expect(page.getByTestId(`route-row-${uuid(ROUND.n)}`)).toBeVisible();
+
+        await toTheEnd(page);
+        const { card } = await look(page);
+        expect(card.x + card.width).toBeLessThanOrEqual(0);
+        await release(page);
+        await expect(page.getByTestId('map-finder')).toHaveCount(0);
+    });
+
+    test('in full screen too, where the weather above it leaves as well', async ({ page, baseURL }) => {
+        await weather(page, baseURL!, { full: true });
+        await outings(page);
+        await page.setViewportSize({ width: 1280, height: 800 });
+        await page.goto(LINK);
+        await liveMapReady(page);
+        await expect(page.getByTestId('map-weather')).toBeVisible();
+        await page.getByTestId('map-layers').click();
+        const still = await shownBehind(page);
+
+        await pressAndHold(page.getByTestId('map-fullscreen'));
+        const half = await look(page);
+        expect(half.card.x).toBeLessThan(still.card.x);
+        expect({ ...half.card, x: 0 }).toEqual({ ...still.card, x: 0 });
+        expect(half.says).toBe(still.says);
+        await release(page);
+        await settled(page);
+
+        await page.keyboard.press('Escape');
+        await settled(page);
+        expect(await look(page)).toEqual(still);
+    });
+
+    test('and comes back from full screen whole, over a map that stood still', async ({ page }) => {
+        await outings(page);
+        await page.setViewportSize({ width: 1280, height: 800 });
+        await page.goto('/kart#find');
+        await liveMapReady(page);
+        // Opened from the list, so that the map has framed the route itself, clear of the card.
+        await page.getByTestId(`route-row-${uuid(ROUND.n)}`).click();
+        await shown(page);
+        /** How near the map is, and where on the screen a place on the route stands. */
+        const ground = () =>
+            page.getByTestId('map-canvas').evaluate((host) => {
+                const { map } = (host as unknown as Record<symbol, { map: import('maplibre-gl').Map }>)[
+                    Symbol.for('turlink.live-map')
+                ]!;
+                const [canvas, at] = [map.getCanvas().getBoundingClientRect(), map.project([8.3135, 61.6365])];
+                return {
+                    zoom: map.getZoom().toFixed(3),
+                    x: Math.round(canvas.x + at.x),
+                    y: Math.round(canvas.y + at.y),
+                };
+            });
+        // A new frame is asked for when the card has settled, and takes a moment.
+        const rested = async () => {
+            await settled(page);
+            await page.waitForTimeout(900);
+            return ground();
+        };
+        const before = await rested();
+        await page.getByTestId('map-layers').click();
+        await page.getByTestId('map-fullscreen').click();
+        // The header's height is all the room it gets, and the route stays in the middle of it.
+        const full = await rested();
+        expect(full).toEqual({ ...before, y: full.y });
+        expect(before.y - full.y).toBeGreaterThanOrEqual(0);
+        expect(before.y - full.y).toBeLessThanOrEqual(28);
+
+        await pressAndHold(page.getByTestId('map-fullscreen'));
+        const faint = await page
+            .getByTestId('route-open')
+            .evaluate((card) =>
+                [...card.querySelectorAll('.comes')]
+                    .filter((part) => part.getClientRects().length && getComputedStyle(part).opacity !== '1')
+                    .map((part) => part.className),
+            );
+        expect(faint).toEqual([]);
+        await release(page);
+        expect(await rested()).toEqual(before);
+    });
+
+    // The forecast's stylesheet comes with its first opening, after the card's, and may not move the card.
+    test('straight down on a phone when the forecast takes its place', async ({ page, baseURL }) => {
+        await weather(page, baseURL!, { full: true });
+        await outings(page);
+        await page.setViewportSize({ width: 390, height: 844 });
+        await page.goto('/kart#find');
+        await liveMapReady(page);
+        const finder = page.getByTestId('map-finder');
+        const handle = page.getByTestId('route-handle');
+        await expect(page.getByTestId(`route-row-${uuid(ROUND.n)}`)).toBeVisible();
+        const grip = (await handle.boundingBox())!;
+        await page.mouse.move(grip.x + grip.width / 2, grip.y + grip.height / 2);
+        await page.mouse.down();
+        await page.mouse.move(grip.x + grip.width / 2, grip.y + 160, { steps: 6 });
+        await page.mouse.up();
+        await expect(finder).toHaveAttribute('data-small');
+        await settled(page);
+        const still = (await finder.boundingBox())!;
+        expect(still.x).toBeGreaterThan(0);
+
+        const seen = finder.evaluate(async (panel) => {
+            while (!(panel as HTMLElement).inert) await new Promise(requestAnimationFrame);
+            const boxes: { x: number; y: number; width: number }[] = [];
+            for (; panel.isConnected; await new Promise(requestAnimationFrame)) {
+                const { x, y, width } = panel.getBoundingClientRect();
+                boxes.push({ x, y, width });
+            }
+            return boxes;
+        });
+        await page.getByTestId('map-weather').click();
+        const boxes = await seen;
+        expect(boxes.length).toBeGreaterThan(2);
+        for (const { x, width } of boxes) expect({ x, width }).toEqual({ x: still.x, width: still.width });
+        expect(boxes[0]!.y - still.y).toBeLessThan(40);
+        expect(boxes.map(({ y }) => y)).toEqual(boxes.map(({ y }) => y).sort((a, b) => a - b));
+    });
+
+    test('and is gone at once when the finder is wanted again on its way out', async ({ page }) => {
+        await outings(page);
+        await page.setViewportSize({ width: 1280, height: 800 });
+        await page.goto(LINK);
+        await liveMapReady(page);
+        await shown(page);
+        await pressAndHold(page.getByTestId('map-finder-close'));
+        await expect(page.locator('.route-still')).toBeVisible();
+        await pressAndHold(page.getByTestId('map-find'));
+        await expect(page.locator('.route-still')).toHaveCount(0);
+        await release(page);
+        await settled(page);
+        await expect(page.getByTestId(`route-row-${uuid(ROUND.n)}`)).toBeVisible();
+        expect((await page.getByTestId('map-finder').boundingBox())!.x).toBe(0);
     });
 });

@@ -72,6 +72,10 @@ export interface ReviewTrip {
     uuid: string;
     name: string;
     startedAtMs: number;
+    /** The recorded end includes pauses. A walk still in progress has no end. */
+    endedAtMs: number | null;
+    /** Local clock offset where the walk started, in seconds east of UTC. */
+    utcOffsetS: number;
     distanceM: number | null;
     ascentM: number | null;
     durationS: number | null;

@@ -13,6 +13,8 @@ import { useDialogDraft } from '../../dialog-draft';
 import { useLeaving } from '../../motion';
 import { editOffer } from './review-actions';
 import type { Controller } from '../../record/controller';
+import type { ReviewTrip } from '../../trips/types';
+import { routeSelection } from '../../routes/selection';
 import { distanceKmText, metresText, runningTimeText, tidyName } from '../../record/format';
 import AppDialog from '../ui/AppDialog.vue';
 import AppIcon from '../ui/AppIcon.vue';
@@ -20,14 +22,31 @@ import { closeWhenLeft } from './dismiss';
 import { focusTestId, type ScreenUi } from './screen';
 
 const props = defineProps<{ ctl: Controller; ui: ScreenUi }>();
-const { t, number, path } = useI18n();
+const { t, number, path, date } = useI18n();
 
 const review = computed(() => props.ctl.trips.state.review);
+const routes = routeSelection(props.ctl).state;
 const trip = computed(() => (review.value?.status === 'ready' ? review.value.trip : null));
+
+/** Use the clock at the start of the walk even when the reader has since changed time zones. */
+function recorded({ startedAtMs, endedAtMs, utcOffsetS }: ReviewTrip) {
+    if (!startedAtMs) return '';
+    const offset = utcOffsetS * 1000;
+    const day = (ms: number) => date(ms + offset, { timeZone: 'UTC', dateStyle: 'medium' });
+    const clock = (ms: number) => date(ms + offset, { timeZone: 'UTC', timeStyle: 'short' });
+    const start = day(startedAtMs);
+    const from = clock(startedAtMs);
+    if (endedAtMs === null || endedAtMs <= startedAtMs) return `${start} · ${from}`;
+    const end = day(endedAtMs);
+    const to = clock(endedAtMs);
+    if (start !== end) return `${start} ${from} – ${end} ${to}`;
+    return from === to ? `${start} · ${from}` : `${start} · ${from}–${to}`;
+}
 
 const numbers = computed(() =>
     trip.value
         ? {
+              when: recorded(trip.value),
               distance: trip.value.distanceM === null ? '–' : distanceKmText(trip.value.distanceM, number),
               ascent: metresText(trip.value.ascentM, number),
               time: trip.value.durationS === null ? '–' : runningTimeText(trip.value.durationS * 1000),
@@ -209,7 +228,21 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
             :aria-label="card.trip.name"
         >
             <div class="map-review-head">
-                <h2 tabindex="-1" data-testid="map-review-title">{{ card.trip.name }}</h2>
+                <h2 tabindex="-1" data-testid="map-review-title" :title="card.trip.name">
+                    <span>{{ card.trip.name }}</span>
+                </h2>
+                <button
+                    v-if="routes.reviewChoices"
+                    class="map-review-choices"
+                    type="button"
+                    data-testid="map-review-choices"
+                    :aria-label="routes.reviewChoices.label"
+                    :title="routes.reviewChoices.label"
+                    @click="routes.reviewChoices.show()"
+                >
+                    <AppIcon name="list" :size="18" />
+                    {{ number(routes.reviewChoices.count) }}
+                </button>
                 <div v-if="hasMenu" ref="menuRoot" class="map-review-menu" @focusout="focusOut">
                     <button
                         type="button"
@@ -319,6 +352,9 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
             </div>
             <p v-if="card.trip.shared" class="map-review-owner" data-testid="map-review-owner">
                 {{ t('map.review.shared_by', { name: card.trip.shared.owner }) }}
+            </p>
+            <p v-else-if="counts && card.numbers.when" class="map-review-date" data-testid="map-review-date">
+                {{ card.numbers.when }}
             </p>
             <dl v-if="counts" ref="counts" class="map-stats comes" :inert="countsLeave">
                 <div>

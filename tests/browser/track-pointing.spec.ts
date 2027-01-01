@@ -7,7 +7,8 @@ import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { register } from './accounts-support';
 import { databaseMissing } from './database';
-import { jumpTo, liveMapReady, showOwnWalks, sourceData, watchForProblems } from './support';
+import { withoutForecast } from './outings-support';
+import { emptyCatalogue, jumpTo, liveMapReady, showOwnWalks, sourceData, watchForProblems } from './support';
 import { START, projectOnScreen, routeFrom, seedTrip } from './trips-support';
 
 test.setTimeout(120_000);
@@ -41,12 +42,15 @@ const look = (page: Page) =>
         };
     });
 const AT_REST = { others: 1, front: [] as number[] };
+const IN_REVIEW = { others: 0.32, front: [] as number[] };
 const inFront = (trip: { lon: number }) => ({ others: 0.5, front: [Number(trip.lon.toFixed(3))] });
 
 /** Signs in, puts the two walks on the account, opens the map with both of them in the middle of it. */
 async function open(page: Page) {
     const missing = databaseMissing();
     test.skip(missing !== null, missing ?? '');
+    await withoutForecast(page.context());
+    await emptyCatalogue(page);
     await register(page, (key) => texts[key]!);
     const west = randomUUID();
     const east = randomUUID();
@@ -54,7 +58,7 @@ async function open(page: Page) {
     await seedTrip(page, east, 'Østrunden', routeFrom(EAST));
     await page.goto('/kart');
     await liveMapReady(page);
-    await expect(page.getByTestId(`map-marker-${west}`)).toBeAttached();
+    await expect(page.locator('.map-marker')).toHaveCount(0);
     await jumpTo(page, BETWEEN, 14);
     await expect
         .poll(async () => ((await sourceData(page, 'my-tracks'))?.geometry?.coordinates?.length ?? 0) as number)
@@ -86,19 +90,17 @@ test('a row brings its walk forward and the other steps back, with the pointer a
     await openOwn(page);
     await expect(row(page, west).locator('.map-trip-drawing path')).toHaveCount(1);
     await expect.poll(() => look(page)).toEqual(AT_REST);
-    const marker = (uuid: string) => page.getByTestId(`map-marker-${uuid}`).locator('.map-marker-mark');
     const camera = () => projectOnScreen(page, BETWEEN);
     const before = await camera();
 
     await row(page, west).hover();
     await expect.poll(() => look(page)).toEqual(inFront(WEST));
-    await expect(marker(east)).toHaveCSS('opacity', '0.5');
-    await expect(marker(west)).toHaveCSS('opacity', '1');
+    await expect(page.locator('.map-marker')).toHaveCount(0);
     await row(page, east).hover();
     await expect.poll(() => look(page)).toEqual(inFront(EAST));
     await page.getByTestId('map-finder-search').hover();
     await expect.poll(() => look(page)).toEqual(AT_REST);
-    await expect(marker(east)).toHaveCSS('opacity', '1');
+    await expect(page.locator('.map-marker')).toHaveCount(0);
     // The map did not move for it.
     expect(await camera()).toEqual(before);
 
@@ -111,7 +113,7 @@ test('a row brings its walk forward and the other steps back, with the pointer a
     await expect.poll(() => look(page)).toEqual(inFront(WEST));
     await page.keyboard.press('Enter');
     await expect(page.getByTestId('map-review')).toBeVisible();
-    await expect.poll(() => look(page)).toEqual(AT_REST);
+    await expect.poll(() => look(page)).toEqual(IN_REVIEW);
     expect(problems.filter((problem) => !/Failed to load resource/.test(problem))).toEqual([]);
 });
 
@@ -178,23 +180,30 @@ test('a line and its footprints under the pointer come forward, name the walk an
     await expect(label(page)).toHaveCount(0);
     await expect(row(page, east)).not.toHaveClass(/trip-lifted/);
 
-    await page.getByTestId(`map-marker-${west}`).hover();
+    await pointAt(page, ON_WEST);
     await expect.poll(() => look(page)).toEqual(inFront(WEST));
     await expect(label(page).locator('strong')).toHaveText('Vestrunden');
     await expect(row(page, west)).toHaveClass(/trip-lifted/);
 
-    // With the finder closed, too; and a press on the line opens the review, with nothing left in front.
+    // A press opens the review and leaves the underlying tracks quiet.
     await pointAt(page, BETWEEN);
     await page.getByTestId('map-finder-close').click();
     await pointAt(page, ON_EAST);
     await expect(label(page).locator('strong')).toHaveText('Østrunden');
     await page.mouse.down();
     await page.mouse.up();
+    await expect(page.getByTestId('map-review-title')).toHaveText('Østrunden');
+    await expect(page.getByTestId('route-card')).toHaveCount(0);
+    await expect(page.getByTestId(`map-marker-${west}`)).toHaveCount(0);
     await expect(page.getByTestId('map-review')).toBeVisible();
-    await expect.poll(() => look(page)).toEqual(AT_REST);
+    await expect.poll(() => look(page)).toEqual(IN_REVIEW);
     await expect(label(page)).toHaveCount(0);
     // And nothing comes forward while the walk is reviewed.
     await pointAt(page, BETWEEN);
     await pointAt(page, ON_WEST);
+    await expect.poll(() => look(page)).toEqual(IN_REVIEW);
+    const empty = await projectOnScreen(page, BETWEEN);
+    await page.mouse.click(empty.x, empty.y);
+    await expect(page.getByTestId('map-review')).toBeHidden();
     await expect.poll(() => look(page)).toEqual(AT_REST);
 });

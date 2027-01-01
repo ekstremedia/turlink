@@ -154,7 +154,12 @@ export function routeTiles(host: Host) {
                 about = null;
                 host.lost();
             }
-            const answer = response.ok ? ((await response.json()) as Partial<About>) : null;
+            // A catalogue with no tiles returns a 404. Release its body too, so the request can finish.
+            if (!response.ok) {
+                await response.body?.cancel();
+                return;
+            }
+            const answer = (await response.json()) as Partial<About>;
             if (request.signal.aborted) return;
             const { tiles, minzoom, maxzoom } = answer ?? {};
             if (typeof tiles === 'string' && tiles.startsWith(ABOUT + '/') && Number.isInteger(minzoom)) {

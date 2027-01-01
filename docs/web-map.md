@@ -45,7 +45,7 @@ The first load has the controller and the screen, but no map and no WebAssembly.
 | --- | --- |
 | The map (`map/live.ts`: MapLibre, kart3d, contours) | The page has mounted |
 | The core (`record/core.ts` and the WebAssembly file) | A recording starts or is recovered, a trip is opened, exported or followed, a zone is made or judges what is sent, or the finder has a trip to open |
-| The route finder | The pointer or the focus reaches "Find routes", or the map has come to rest and the browser is idle |
+| The route finder | The pointer or focus reaches "Find routes", a trail is pressed or a link requests a preview |
 | Route photos | **Photos** opens the gallery. Thumbnails load as needed, the larger AVIF image on selection, and the EXIF reader when adding a file |
 | The share sheet, the trimmer | "Share" is pressed, a trip is about to be cut |
 | Weather, warnings, radar | The site has them switched on, and the map is close enough or the layer is on. Warnings also for a previewed or followed route and a walk, the radar also for the forecast |
@@ -132,19 +132,35 @@ checked once a minute, except while a walk is recorded (`share-watch.ts`). The r
 `FollowDetails.vue` opens beside the map or as a phone sheet. The title brings up the facts kept for that line,
 including a walker's published profile and places, without opening the finder or fetching the trip again.
 Only a public catalogue path can use terrain tiles for an estimated profile. The separate **About the trip**
-action opens the full preview or review while the recorder is idle.
+action opens the full preview or review while the recorder is idle. Set the route id before opening the
+finder so its synchronous panel watcher skips the list and Back returns to guidance.
 
-The finder (`MapFinder.vue`) has two views. One is the person's own and shared trips, from the trips model. The other
-is the route catalogue, with a model of its own (`routes/finder.ts`) that knows nothing of the screen. The routes on the
-map are vector tiles from our server (`map/route-paths.ts`), described in [route-catalogue.md](route-catalogue.md).
-Walkers' routes come from the search results instead. Pressing a current byline opens `AuthorRoutes.vue`, which
+After the base map draws, `routes/on-map.ts` starts the public layer independently of the finder. Marked routes
+use [vector tiles](route-catalogue.md). All visitors get the same short-lived public set of walkers’ lines.
+See [map lines](map-lines.md) for each layer’s limits and when to fetch more detail.
+The map alone sends no search rectangle. `routes/selection.ts` holds the pressed point, nearby pages and step.
+A single route opens straight into details, fitting the pressed section. My tracks opens the trip review directly,
+even over a public route. The review count reopens the choices at the original press. Recheck public walker
+editions before restoring their names and lines. Pressing empty ground outside the reviewed line closes it.
+Shared walks, grouped heatmap visits and multiple public routes retain the card. Above five choices the list
+opens first. Choosing your own walk there opens the review directly, even on the heatmap. Restore shared
+walks from the current heatmap when returning to the list. Back returns to a card only when one was shown.
+Paging brings an offscreen path into view unless the person has moved the map again. On an ordered route,
+the strip displays parts by position and selects each by section id. When the results and details sit side by side,
+closing the results discards the search camera and keeps the selected route framed as the map widens.
+Only the public tab starts an area search. Mine reads the person's trips and the shared list. Favourites uses the
+saved list. For a guest, join saved walker route ids to the current public overview for their names, distances,
+grades and drawings. The tab can request the overview while the route layer is hidden. Keep those details in
+memory only and drop them with the overview. Neither tab starts an area search.
+
+Pressing a current byline opens `AuthorRoutes.vue`, which
 asks for the latest four publications. A selection opens that exact route even if the search already holds an
 older result. **See all** opens `RouteAuthor.vue` through the selected route's UUID. The URL keeps the title
 search, sort and independent page numbers for routes and edits, so Back restores both lists.
 
 ### Route reports
 
-The panel button and menu open one draft in `ReportDialog.vue`, loaded with the photo tools. The placement map
+The report button beside messages opens a draft in `ReportDialog.vue`, loaded with the photo tools. The placement map
 uses the preview line. Press, drag, or pan with the keyboard and press Enter to mark its centre. The optional
 pin and camera locations are checked at dispatch. Only the pin is sent. `RouteMessages.vue` lists published
 observations and opens the same photos from a dated map button. See [the API](app-api.md#report-a-route-and-read-observations).
@@ -157,8 +173,7 @@ photo first so it remains the cover of its group while zooming. Other groups sta
 editor uses the approved line for photo edits. New photos are reviewed separately. Signed-in uploaders see
 their pending photos alongside public pins, using their account URLs. Amendments start on Details and keep
 the previous cut unless the editor chooses Trim route beside the preview map. A selected public preview asks once for its published list by route ID and revision. Search
-results, recorded positions and private albums are never part of this request. The preview keeps the markers
-while collapsed and drops them on deselection. `PhotoCarousel.vue` reuses that list, including unplaced photos.
+results, recorded positions and private albums are never part of this request. Closing the details removes the markers. `PhotoCarousel.vue` reuses that list, including unplaced photos.
 A resize observer compares the thumbnail row with the space available before arrows are added. Selecting a
 thumbnail opens it in list order. A change in the gallery refreshes both the row and the markers.
 Before publishing, review one prepared image at a time locally and adjust each missing position with the
@@ -294,14 +309,19 @@ colour of each stretch are independent of zoom. The server softens bends after m
 the ends of each segment in place, including cuts. My tracks and the opened walk keep their own geometry.
 
 `trips/heat-trails.ts` keeps one drawing per distinct geometry. Only the lines, dots and counts reach MapLibre.
-`track-pointing.ts` uses the same local hit test as My tracks. On a line, the heatmap gets first choice,
-after an explicit goal or footprints press. One walk opens its review. Several open a chooser with names,
-dates and distances. Hover and keyboard focus use the existing highlight sources. The chooser closes when
-the answer changes, the layer goes away or the map stops accepting presses.
+`track-pointing.ts` and the public paths share a nearest-line hit test. Heatmap walks at a press use the same
+pages and short list as other walks. A new answer replaces each walk’s cut. A missing walk leaves the list,
+closing its card if selected. The heatmap draws each trail once in a thin stroke, from sky blue to red.
+Public routes use a deeper purple at their usual opacity to distinguish them from the four-walk colour.
+The ground keeps its original colours on both base maps. My tracks use solid green strokes with a white edge.
 
-In a public route preview, `MapCanvas` hides saved tracks, footprints and heat trails without changing the layer
-settings. The finder draws just the preview line until its full geometry arrives. `route-paths.ts` suspends the
-other paths and their pointer handling, keeping the results available for Back.
+While a trail is selected the other routes, walks and heat trails fade. They still answer presses.
+All lists bring the row’s line forward on hover, keyboard focus or touch, preserving the selection and camera.
+A saved outing can also highlight the catalogue route it covers. When the pointer leaves, restore all matching
+favourites. Pointing alone never requests a preview.
+A preview draws the coarse line first. The complete line replaces it and supplies the extent of a chosen part.
+A single continuous marked route can use terrain heights. The recording core computes ascent. Walking time
+assumes four kilometres per hour plus ten minutes per hundred metres climbed, rounded to ten minutes.
 
 A layer that is always there goes in `install()` in `live-map.ts`, through `added(source, data)`, with its data in a
 variable of that file. `install()` runs again when the graphics context has been lost.

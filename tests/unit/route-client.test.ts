@@ -183,6 +183,7 @@ describe('a request', () => {
         expect(init.signal).toBeInstanceOf(AbortSignal);
         expect(JSON.parse(init.body as string)).toEqual({
             box: [10.061, 60.001, 10.131, 60.019],
+            paths: true,
             text: 'prøve',
             activities: ['walking', 'skiing'],
             limit: 50,
@@ -197,6 +198,7 @@ describe('a request', () => {
         await it.client.search({ view: VIEW, text: '   ' });
         expect(JSON.parse(it.sent[0]!.init.body as string)).toEqual({
             box: [10.061, 60.001, 10.131, 60.019],
+            paths: true,
             limit: 50,
         });
     });
@@ -241,9 +243,9 @@ describe('a request', () => {
         expect(await it.client.next()).toEqual({ ok: false, why: 'no_more' });
         const bodies = it.sent.map(({ init }) => JSON.parse(init.body as string));
         expect(bodies).toEqual([
-            { box: [10.061, 60.001, 10.131, 60.019], text: 'prøve', limit: 50 },
-            { box: [10.061, 60.001, 10.131, 60.019], text: 'prøve', limit: 1000, cursor: 'c1' },
-            { box: [10.061, 60.001, 10.131, 60.019], text: 'prøve', limit: 1000, cursor: 'c2' },
+            { paths: true, box: [10.061, 60.001, 10.131, 60.019], text: 'prøve', limit: 50 },
+            { paths: true, box: [10.061, 60.001, 10.131, 60.019], text: 'prøve', limit: 1000, cursor: 'c1' },
+            { paths: true, box: [10.061, 60.001, 10.131, 60.019], text: 'prøve', limit: 1000, cursor: 'c2' },
         ]);
     });
 

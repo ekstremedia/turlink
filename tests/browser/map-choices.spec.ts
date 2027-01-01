@@ -18,6 +18,7 @@ const t = (key: string): string => {
 };
 
 const SWITCHES = {
+    routes: 'map-routes',
     tracks: 'map-tracks',
     contours: 'map-layer-contours',
     huts: 'map-layer-huts',
@@ -44,15 +45,15 @@ async function choose(page: Page, name: Switch) {
     expect((await saved).status()).toBe(200);
 }
 
-const DEFAULTS = { tracks: true, contours: true, huts: true, peaks: true };
+const DEFAULTS = { routes: true, tracks: true, contours: true, huts: true, peaks: true };
 
 test('what one device chooses, the account’s next device shows', async ({ page, browser, baseURL }) => {
     test.skip(databaseMissing() !== null, databaseMissing() ?? '');
     const username = await register(page, t);
     await openPanel(page);
     await stands(page, DEFAULTS);
-    for (const name of ['contours', 'huts', 'tracks'] as const) await choose(page, name);
-    const chosen = { ...DEFAULTS, contours: false, huts: false, tracks: false };
+    for (const name of ['contours', 'huts', 'tracks', 'routes'] as const) await choose(page, name);
+    const chosen = { ...DEFAULTS, contours: false, huts: false, tracks: false, routes: false };
     await stands(page, chosen);
 
     const context = await browser.newContext({ baseURL, reducedMotion: 'reduce' });

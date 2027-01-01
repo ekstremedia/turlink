@@ -24,6 +24,7 @@ const settle = async () => {
 function screen(layout: (state: { full: boolean; finding: boolean }) => Room, preview = false) {
     const full = ref(false);
     const finding = ref(false);
+    const selected = ref(preview);
     const room = () => layout({ full: full.value, finding: finding.value });
     const root = document.createElement('main');
     root.innerHTML = '<div class="map-terrain"><div class="map-canvas"></div></div>';
@@ -52,14 +53,14 @@ function screen(layout: (state: { full: boolean; finding: boolean }) => Room, pr
             view,
             () => full.value,
             () => [finding.value],
-            () => preview,
+            () => selected.value,
         );
     });
     const seen = () => {
         const { top, right, bottom, left } = canvas.getBoundingClientRect();
         return [top, right, bottom, left];
     };
-    return { root, canvas, full, finding, resize, seen };
+    return { root, canvas, full, finding, selected, resize, seen };
 }
 
 const WITH_BARS: Room = [52, 390, 780, 0];
@@ -115,6 +116,21 @@ describe('the map screen between two layouts', () => {
         finding.value = false;
         await settle();
         expect(resize.mock.calls).toEqual([[[0, 0]], [[0, 0]]]);
+    });
+
+    it('keeps the camera restored by Back as the list takes the place of an open route', async () => {
+        const { finding, resize, selected } = screen(
+            (now) => (now.finding ? [56, 1080, 720, 392] : [56, 1080, 720, 0]),
+            true,
+        );
+        selected.value = false;
+        finding.value = true;
+        await settle();
+        vi.advanceTimersByTime(250);
+        expect(resize.mock.calls).toEqual([[[0, 0]]]);
+        finding.value = false;
+        await settle();
+        expect(resize.mock.lastCall).toEqual([[-196, 0]]);
     });
 
     it('ends in the last layout when the person turns round on the way', async () => {

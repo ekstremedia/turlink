@@ -165,13 +165,18 @@ export function watchForProblems(page: Page, baseURL: string, expectedAbort?: (r
     // Nor the address of the finder's paths, which the page calls off itself when their view goes while it is on its way,
     // and nor a tile of those paths, which MapLibre calls off when the camera leaves it (a jump just after they were
     // asked for), nor the photos of a route whose preview closes before they have come, which the page calls off too.
-    // Nor what a page asks in the background, on its own, when a test leaves it before the answer: its private channel and
-    // the friends who are out.
+    // Nor what a page asks in the background before a test leaves it: its private channel, the friends who are out and
+    // the public route overview. The map also cancels that overview when hidden or when recording starts.
     // Only a cancelled request: a sprite, a tile or an address that cannot be had (404, refused) is still a problem.
     const origin = baseURL.replace(/\/$/, '');
     const pathTile = (url: string) => url.startsWith(`${origin}/api/routes/map/`) && /\/\d+\/\d+\/\d+$/.test(url);
     const photos = (url: string) => url.startsWith(`${origin}/api/routes/`) && /\/photos\?revision=\d+$/.test(url);
-    const background = [`${origin}/account/updates`, `${origin}/account/live`];
+    const background = [
+        `${origin}/account/updates`,
+        `${origin}/account/live`,
+        `${origin}/api/routes/map`,
+        `${origin}/api/routes/walkers`,
+    ];
     page.on('requestfailed', (request) => {
         const cancelled =
             request.failure()?.errorText.includes('ERR_ABORTED') &&
@@ -181,8 +186,7 @@ export function watchForProblems(page: Page, baseURL: string, expectedAbort?: (r
                 ) ||
                 pathTile(request.url()) ||
                 photos(request.url()) ||
-                (request.method() === 'GET' && background.includes(request.url())) ||
-                request.url() === `${origin}/api/routes/map`);
+                (request.method() === 'GET' && background.includes(request.url())));
         if (!cancelled)
             problems.push(`request failed: ${request.url()} (${request.failure()?.errorText ?? 'no reason'})`);
     });
@@ -561,11 +565,12 @@ export async function zoneMade(page: Page) {
 // The route finder (`docs/map-screen.md`). It opens on marked routes, and the person's own walks are its second view.
 
 /**
- * A published catalogue with nothing in it, for the specs that are not about it: the suite's own database has none
- * published, and every opening of the finder would log its refusal, the search's and the map's paths'.
+ * An empty map and search for specs about other features. There is no catalogue in the throwaway database,
+ * and a walk published by another test should not appear on this map.
  */
 export async function emptyCatalogue(page: Page) {
     await page.route('**/api/routes/map', (route) => route.fulfill({ json: {} }));
+    await page.route('**/api/routes/walkers', (route) => route.fulfill({ json: { routes: [] } }));
     await page.route('**/api/routes/search', (route) =>
         route.fulfill({
             json: {

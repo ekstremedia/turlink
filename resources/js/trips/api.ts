@@ -97,6 +97,8 @@ export interface TripMarker {
 /** A finished trip's line on the map, from `GET trips/lines`. */
 export interface Ghost {
     uuid: string;
+    /** Only a friend's cut on the heatmap. No owner details are needed for the card. */
+    shared?: boolean;
     name: string | null;
     startedAtMs: number;
     distanceM: number | null;
@@ -174,6 +176,7 @@ export function parseHeat(body: unknown): HeatTrail[] | null {
                 return null;
             walks.push({
                 uuid: walk.uuid,
+                shared: typeof walk.owner_username === 'string' || typeof walk.owner_name === 'string',
                 name: typeof walk.name === 'string' ? walk.name : null,
                 startedAtMs: walk.started_at_ms,
                 distanceM: walk.distance_m,
@@ -196,6 +199,7 @@ export interface ServerTrip {
     uuid: string;
     name: string | null;
     startedAtMs: number;
+    utcOffsetS: number;
     /** Not set while the trip is still being recorded (on another device). */
     endedAtMs: number | null;
     distanceM: number | null;
@@ -239,6 +243,7 @@ export function parseTrip(body: unknown): ServerTrip | null {
         uuid: trip.uuid,
         name: typeof trip.name === 'string' ? trip.name : null,
         startedAtMs: isNumber(trip.started_at_ms) ? trip.started_at_ms : 0,
+        utcOffsetS: isNumber(trip.utc_offset_s) ? trip.utc_offset_s : 0,
         endedAtMs: isNumber(trip.ended_at_ms) ? trip.ended_at_ms : null,
         distanceM: isNumber(totals.distance_m) ? totals.distance_m : null,
         ascentM: isNumber(totals.ascent_m) ? totals.ascent_m : null,

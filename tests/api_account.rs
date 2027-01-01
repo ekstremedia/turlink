@@ -2514,19 +2514,24 @@ async fn the_maps_choices_are_only_what_was_chosen_and_each_press_keeps_the_othe
     assert_eq!(first.json()["settings"]["map"], json!({ "paths": true }));
     assert_eq!(map(Mount::Api, &phone).await, json!({ "paths": true }));
 
-    choose(&app, Mount::Api, &phone, json!({ "layer": "satellite", "huts": false }))
-        .await
-        .assert_ok();
+    choose(
+        &app,
+        Mount::Api,
+        &phone,
+        json!({ "layer": "satellite", "huts": false, "routes": false }),
+    )
+    .await
+    .assert_ok();
     assert_eq!(
         map(Mount::Account, &browser).await,
-        json!({ "layer": "satellite", "paths": true, "huts": false })
+        json!({ "layer": "satellite", "paths": true, "huts": false, "routes": false })
     );
 
     // Every key, and then back: a `false` is a choice too and is not left out.
     let all = json!({
         "layer": "outdoor", "tracks": false, "heat": true, "heat_friends": true,
         "paths": false, "contours": false, "huts": true, "peaks": false, "avalanche": true, "flood": false,
-        "landslide": true
+        "landslide": true, "routes": true
     });
     choose(&app, Mount::Account, &browser, all.clone()).await.assert_ok();
     assert_eq!(map(Mount::Api, &phone).await, all);
@@ -2566,6 +2571,8 @@ async fn a_choice_the_map_does_not_have_is_refused_and_stores_nothing(app: Appli
             ("heat", json!(2), "api.error.invalid"),
             ("heat_friends", json!(null), "api.error.required"),
             ("paths", json!(null), "api.error.required"),
+            ("routes", json!(null), "api.error.required"),
+            ("routes", json!("banana"), "api.error.invalid"),
             ("contours", json!([true]), "api.error.invalid"),
             ("huts", json!({}), "api.error.invalid"),
             ("peaks", json!("banana"), "api.error.invalid"),

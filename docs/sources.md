@@ -145,7 +145,7 @@ We review routes suggested by walkers before they appear on the map. Each contri
 
 ### [My tracks](https://turlink.no/en/kilder#trips)
 
-Dashed green lines show where you walked on earlier trips. You keep the rights to your tracks and choose who you share them with.
+Green lines show where you walked on earlier trips. You keep the rights to your tracks and choose who you share them with.
 
 [Terms of service](https://turlink.no/en/vilkar)
 

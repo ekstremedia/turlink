@@ -158,7 +158,7 @@ pub enum Label {
     /// It has no name and its number is a real one: by the number. [`describe`] does not know the number, so deriving
     /// says it.
     Numbered,
-    /// It has neither: a path on the map, which no list holds.
+    /// A path with neither name nor number. The map may label it with a nearby place.
     Unnamed,
 }
 

@@ -13,7 +13,12 @@
 //     back, and a pointer or a press on a part is told (`parts`).
 //   * The dots and paths are hidden from a screen reader: the list is their equal.
 import type { GeoJSONSource, LngLatBoundsLike } from 'maplibre-gl';
-import { PANE_MS, reducedMotion } from '../motion';
+import { PANE_MS, reducedMotion, SCREEN_MS } from '../motion';
+import { lineDistance, type TrailHit, type TrailPicker } from './path-pointing';
+import { routeContact } from './route-contact';
+import { fitMargins, placeOf } from './room';
+import { boundsOf } from '../routes/parts';
+export type { TrailHit } from './path-pointing';
 import { mapCredit } from '../routes/credit';
 import type { Box } from '../trips/geometry';
 import type { Course } from './course';
@@ -41,6 +46,8 @@ export interface Spot {
     bounds?: Bounds;
     name?: string;
     facts?: string;
+    length_m?: number;
+    grade?: string;
 }
 
 /** What the map has of the chosen result. */
@@ -70,7 +77,7 @@ interface Camera {
 const SLICE = 500;
 /** No framing comes in closer than this: a short route keeps its surroundings. */
 const MAX_ZOOM = 15;
-const MOVE_MS = 600;
+const MOVE_MS = SCREEN_MS;
 /** How far inside the map's edges a place must stand to count as in sight. */
 const IN_SIGHT_PX = 44;
 const SOURCE = 'found-route';
@@ -84,7 +91,7 @@ const REACH = 'found-parts-reach';
 /** Two sets of casing and line that take turns, so that one part fades out while the next fades in. */
 const FRONT_PARTS = ['found-part-0', 'found-part-1'];
 /** How near a part a pointer and a finger reach it, in px. */
-const REACH_PX = [8, 16];
+const REACH_PX = [9, 18];
 const OURS = { turlinkRoute: true };
 /** Ours too, and what a press asked for: the map looks somewhere new, which `live-map.ts` takes note of for the weather. */
 const LOOKS = { ...OURS, looks: true };
@@ -97,6 +104,8 @@ export function routeLayer(
     live: Live,
     {
         press,
+        pick,
+        empty,
         point,
         words,
         may,
@@ -104,7 +113,9 @@ export function routeLayer(
         pointPart = () => {},
         pressPart = () => {},
     }: {
-        press: (ids: string[]) => void;
+        press?: (ids: string[]) => void;
+        pick?: TrailPicker['pick'];
+        empty?: () => void;
         point: (ids: string[]) => void;
         words: PathWords;
         /** Whether the gate lets the paths' address be asked for now (`client.ts`). */
@@ -117,6 +128,16 @@ export function routeLayer(
     },
 ) {
     const { map } = live;
+    const contact = routeContact(map);
+    let card: TrailHit | null = null;
+    let pageToReveal: string | undefined;
+    let ring: [number, number] | undefined;
+    let view: PathsView | null = null;
+    let framedBounds: Bounds | undefined;
+    let keepFrame = false;
+    let awaitingPart: number | null = null;
+    let refitting: ReturnType<typeof setTimeout> | undefined;
+    if (pick) live.pickTrails?.(true);
     let spots: ReadonlyArray<Spot> = [];
     let byId = new Map<string, Spot>();
     /** The dots as they were last gathered, each as the results it stands for, and what of the map they were gathered by. */
@@ -147,7 +168,7 @@ export function routeLayer(
     /** Where Back is taking the camera, while it is on its way. */
     let returning: Camera | null = null;
     let touched = false;
-    /** A move that is not ours has come since the layer was made, which is since the press that brought the finder. */
+    /** A move that is not ours has come since the press that brought the finder. */
     let strayed = false;
     /** `touched`, `unframed` and `strayed` as they stood before the last move, and whether a new size is being settled. */
     let was = [false, false, false] as [boolean, boolean, boolean];
@@ -172,14 +193,27 @@ export function routeLayer(
     function partAt({ x, y }: { x: number; y: number }, finger: boolean): number | null {
         if (!pieces.length || !map.getLayer(REACH)) return null;
         const reach = REACH_PX[finger ? 1 : 0]!;
-        const [hit] = map.queryRenderedFeatures(
+        const hits = map.queryRenderedFeatures(
             [
                 [x - reach, y - reach],
                 [x + reach, y + reach],
             ],
             { layers: [REACH] },
         );
-        return hit ? Number(hit.properties.part) : null;
+        const first = hits[0];
+        if (!first) return null;
+        if (hits.length === 1) return Number(first.properties.part);
+        // Nearby sections can share a hit box on a small screen. Drawing order only breaks a tie.
+        let closest = first;
+        let best = Infinity;
+        for (const hit of hits) {
+            const distance = lineDistance(map, hit.geometry, x, y);
+            if (distance < best) {
+                closest = hit;
+                best = distance;
+            }
+        }
+        return Number(closest.properties.part);
     }
     function overPart(next: number | null) {
         if (next === over) return;
@@ -208,8 +242,26 @@ export function routeLayer(
      * or an outing's way has words at its first and last points, half of them to each side, and they are clear of all that
      * too: they are not on the map yet when a list's extent is framed, so every frame has their room.
      */
-    function padding() {
+    function padding(checkingCard = false) {
         const { clientWidth: width, clientHeight: height } = map.getContainer();
+        const host = map.getContainer();
+        const panel = host.closest('.map-screen')?.querySelector<HTMLElement>('.route-panel:not([inert])');
+        if (panel?.offsetWidth) {
+            const box = placeOf(host);
+            const pane = placeOf(panel);
+            const below = panel.offsetWidth >= width - 24;
+            const beside = below ? 0 : Math.max(0, Math.min(width - 24, pane.right - box.left));
+            const covered = below ? Math.max(0, Math.min(height - 24, box.bottom - pane.top)) : 0;
+            const weather = host.closest('.map-screen')?.querySelector<HTMLElement>('.map-weather:not([inert])');
+            // Endpoint words extend on both sides of the dot and may sit below it, above the scale and credits.
+            // When checking an existing view the compact card has no endpoint labels to fit.
+            const [left, right] = checkingCard
+                ? fitMargins(12, 12, width - beside)
+                : fitMargins(56, 112, width - beside);
+            const underWeather = weather?.offsetWidth && placeOf(weather).right > box.left + beside + left;
+            const [top, bottom] = fitMargins(underWeather ? 88 : 36, 88, height - covered);
+            return { left: beside + left, right, top, bottom: covered + bottom };
+        }
         const low = height < 530;
         const room = { left: 64, top: low ? 48 : 64, right: 120, bottom: low ? 64 : 88 };
         const across = Math.min(1, (width * 0.7) / (room.left + room.right));
@@ -222,8 +274,35 @@ export function routeLayer(
         };
     }
 
+    /** Keep the comparison steady while the whole path fits clear of the card and controls. */
+    function reveal(bounds: Bounds) {
+        const { clientWidth, clientHeight } = map.getContainer();
+        const { left, right, top, bottom } = padding(true);
+        for (const lon of [bounds[0]!, bounds[2]!]) {
+            for (const lat of [bounds[1]!, bounds[3]!]) {
+                const { x, y } = map.project([lon, lat]);
+                if (x < left || x > clientWidth - right || y < top || y > clientHeight - bottom) {
+                    frame(bounds);
+                    return;
+                }
+            }
+        }
+    }
+
+    // A simplified preview can leave out a bend, or even a whole branch of the selected section.
+    // Check its actual extent just once when both the fit and the detailed parts have arrived.
+    function actualBounds() {
+        if (!line?.full || awaitingPart === null) return;
+        const lines = pieces[awaitingPart];
+        if (!lines?.some((line) => line.length > 1)) return;
+        awaitingPart = null;
+        return boundsOf(lines);
+    }
+
     function frame(bounds: Bounds) {
+        keepFrame = false;
         framed = true;
+        framedBounds = bounds;
         const options = { padding: padding(), maxZoom: MAX_ZOOM, duration: duration(MOVE_MS) };
         const pitch = map.getPitch();
         // `fitBounds` reckons as if the map lay flat. Tilted, its near half is drawn larger, and a corner of the route would
@@ -242,6 +321,13 @@ export function routeLayer(
         taken: () => live.trackUnder?.() ?? false,
         scaleWidth: live.scaleWidth,
         press: (ids) => pressed(ids),
+        picker: pick
+            ? {
+                  pick,
+                  empty,
+                  walksAt: (point, radius) => live.walksAt?.(point, radius) ?? [],
+              }
+            : undefined,
         near: (ids) => {
             near = ids;
             show();
@@ -257,7 +343,7 @@ export function routeLayer(
 
     function pressed(ids: string[]) {
         listed = ids.length > 1 ? [...ids] : [];
-        press(ids);
+        press?.(ids);
         show();
     }
 
@@ -267,21 +353,30 @@ export function routeLayer(
      */
     function show() {
         focus = near.length ? near : lifted;
+        live.selectTrack?.(card?.walk ? card.id : undefined, !!card || !!chosen || !!(view?.listing && !view.quiet));
+        // The selected preview takes over from the tiles, which may still be loading after a page turn.
+        if (card) return void paths.front(card.walk || card.lines?.length ? [] : [card.id], true, card);
+        if (line && chosen)
+            return void paths.front(
+                focus.filter((id) => id !== chosen),
+                true,
+            );
         // A part in front is all that is: the path of its route steps back with the others.
         if (part !== null && pieces[part]) return void paths.front([], true);
         const own = chosen === null ? [] : its ? [chosen, its] : [chosen];
         // Many found by name stand forward by themselves in the paths, which say what is put in front until they do.
-        const held = own.length ? own : listed.length ? listed : paths.held();
+        const held = own.length ? own : listed.length ? listed : (view?.favourites ?? paths.held());
         // Keep the chosen path in front until the preview arrives.
         front = !focus.length ? held : chosen === null || focus.includes(chosen) ? focus : [...focus, ...own];
-        paths.front(front, chosen !== null || listed.length > 0 || named);
+        paths.front(front, chosen !== null || listed.length > 0 || named || !!view?.quiet || !!view?.favourites);
     }
 
     /** Whether the chosen one's own line says where it is: it is drawn, and large enough to see. */
     const lined = () => !!line && drawn.length > 0 && !paths.tiny(line.bounds);
     /** Whether a result is to have a dot as things stand; `own` is what `lined` says. */
     function wanted(id: string, own: boolean) {
-        if (id === chosen && (paths.linesHidden() || own)) return !own;
+        if (!paths.contains(id)) return false;
+        if (id === chosen && (paths.linesHidden() || line)) return !own;
         return paths.hidden() ? listed.includes(id) || lifted.includes(id) : paths.small(id);
     }
 
@@ -344,7 +439,9 @@ export function routeLayer(
 
     /** A preview always supplies its own geometry, even where the catalogue has a tile. */
     function own(): Pieces {
-        return (line?.full ?? line?.lines ?? []).filter((piece) => piece.length > 1);
+        // Walks already have a dedicated highlight in the tracks or heatmap layer.
+        const lines = card ? (card.walk ? undefined : card.lines) : (line?.full ?? line?.lines);
+        return lines?.filter((piece) => piece.length > 1) ?? [];
     }
 
     /** A layer that stands so is left: a style that is touched draws a new frame. */
@@ -358,11 +455,13 @@ export function routeLayer(
 
     const colored = (name: string) => getComputedStyle(map.getContainer()).getPropertyValue(name).trim();
     /** Of the chosen one's edge and line. A route that is approved while it is on show eases from the one to the other. */
-    const tints = () =>
-        [
-            [CASING, colored(line?.waiting ? '--waiting-ring' : '--ring')],
-            [SOURCE, colored(line?.waiting ? '--waiting-route' : '--found-route')],
+    const tints = () => {
+        const waiting = (card ?? line)?.waiting;
+        return [
+            [CASING, colored(waiting ? '--waiting-ring' : '--ring')],
+            [SOURCE, colored(waiting ? '--waiting-route' : '--found-route')],
         ] as const;
+    };
     const setOf = (at: number) => [`${FRONT_PARTS[at]}-casing`, FRONT_PARTS[at]!];
     const partData = () => ({
         type: 'FeatureCollection' as const,
@@ -416,7 +515,7 @@ export function routeLayer(
             stood = null;
             given = pieces;
             map.addSource(PARTS, { type: 'geojson', data: partData() });
-            const under = map.getLayer(COURSE) ? COURSE : undefined;
+            const under = [COURSE, 'route-contact', 'water-name'].find((id) => map.getLayer(id));
             lineLayer(REACH, '--found-route', WIDE[1]!, under);
             for (const at of [0, 1]) {
                 const [casing, line] = setOf(at);
@@ -444,6 +543,11 @@ export function routeLayer(
      */
     function render() {
         const next = own();
+        contact.show(
+            card ? card.lines : line?.course ? undefined : part === null ? next : pieces[part],
+            ring,
+            card?.walk,
+        );
         const fresh = next.length !== drawn.length || next.some((piece, at) => piece !== drawn[at]);
         let source = map.getSource<GeoJSONSource>(SOURCE);
         if (!next.length) {
@@ -457,7 +561,7 @@ export function routeLayer(
         if (!map.getSource('position-ring')) return;
         drawn = next;
         // setData preserves the previous source's credit when switching between walkers and the catalogue.
-        const catalogue = !line?.community;
+        const catalogue = !(card ?? line)?.community;
         if (source && !!source.attribution !== catalogue) {
             clearTimeout(going);
             erase();
@@ -478,7 +582,7 @@ export function routeLayer(
             data: data(),
             ...(catalogue ? { attribution: mapCredit(words.processed) } : {}),
         });
-        const above = [REACH, COURSE].find((id) => map.getLayer(id));
+        const above = [REACH, 'route-contact', 'water-name', COURSE].find((id) => map.getLayer(id));
         for (const [at, [id, tint]] of tints().entries()) {
             const layer = {
                 id,
@@ -516,6 +620,7 @@ export function routeLayer(
     function moved(event: unknown) {
         const { turlinkRoute, firstFix } = event as { turlinkRoute?: boolean; firstFix?: boolean };
         if (turlinkRoute || resizing) return;
+        pageToReveal = undefined;
         was = [touched, unframed, strayed];
         touched = strayed = true;
         // The map goes by itself to the first position: a route that was opened before it is still to be shown.
@@ -530,6 +635,16 @@ export function routeLayer(
         if (!map.isMoving()) [touched, unframed, strayed] = was;
         resizing = true;
         queueMicrotask(() => (resizing = false));
+        reframe();
+    }
+
+    /** Recalculate panel clearance after layout settles, including when a phone is turned. */
+    function reframe() {
+        clearTimeout(refitting);
+        refitting = setTimeout(() => {
+            if (chosen && framedBounds && !touched && !keepFrame) frame(framedBounds);
+            keepFrame = false;
+        }, duration(FADE_MS));
     }
 
     /** What is found by name is told as it changes, not at every row: thousands of ids are work to go through. */
@@ -590,6 +705,34 @@ export function routeLayer(
             arrange();
         },
 
+        /** Refresh the short-lived shared routes without disturbing the list or the camera. */
+        walkers(next: readonly Spot[]) {
+            paths.walkers(next);
+            if (spots.some((s) => s.walker)) arrange();
+        },
+
+        /** An arrow or swipe requests a fit once the new page has its line. A later pan cancels it. */
+        revealPage(id: string) {
+            pageToReveal = id;
+        },
+
+        /** Show a card or its hover preview. Only an explicit turn can move the map. */
+        card(hit: TrailHit | null, at?: [number, number], bounds?: Bounds) {
+            card = hit;
+            ring = hit ? at : undefined;
+            listed = [];
+            show();
+            render();
+            paths.hush(!!card);
+            if (hit?.id !== pageToReveal) pageToReveal = undefined;
+            if (pageToReveal && hit?.lines?.some((piece) => piece.length)) {
+                pageToReveal = undefined;
+                reveal(bounds ?? boundsOf(hit.lines));
+            }
+        },
+
+        reframe,
+
         /** The name the paths gave a route, for one that is pressed there and is in no list. */
         nameOf: (id: string) => paths.nameOf(id),
 
@@ -600,7 +743,8 @@ export function routeLayer(
         searched: () => paths.recheck(),
 
         /** The paths of the marked routes, wherever the map goes, or `null` while they are not to be shown or asked for. */
-        paths(view: PathsView | null) {
+        paths(next: PathsView | null) {
+            view = next;
             named = !!view?.named;
             paths.set(view);
             find();
@@ -626,6 +770,10 @@ export function routeLayer(
             // The outing in the place of its own path is the same press: a map that was moved since is left where it is.
             const framing = options?.frame === false ? false : path === undefined || path !== chosen || unframed;
             if (!id && path) listed = [path];
+            if (chosen !== id) {
+                framedBounds = undefined;
+                awaitingPart = null;
+            }
             chosen = id;
             its = path;
             unframed = false;
@@ -660,16 +808,22 @@ export function routeLayer(
             renderParts();
             render();
             show();
+            const actual = actualBounds();
+            if (actual && !touched && actual.some((value, at) => value !== framedBounds?.[at])) frame(actual);
         },
 
-        /** Shows these bounds whole, as a chosen one is: a part of the chosen route, or all of it again. */
-        fit: (bounds: Bounds) => frame(bounds),
+        /** Fit the selected section, independent of which section is under the pointer. */
+        fit(bounds: Bounds, selected: number | null = null) {
+            awaitingPart = selected;
+            frame(actualBounds() ?? bounds);
+        },
 
         /** The chosen one's preview, which frames a route that no list had the extent of; `null` takes it away. */
         draw(next: Chosen | null) {
             const before = line?.course?.way;
             line = next;
             paths.focus(!!next && chosen !== null);
+            show();
             render();
             // The same preview comes again with its full line: what lies over the line stays as it is.
             const turned = next?.course?.way !== before;
@@ -681,9 +835,11 @@ export function routeLayer(
             }
         },
 
-        /** The list is on show again, by Back or not: there is no camera to return to any more, and nothing to choose among. */
+        /** Leave the comparison behind, whether returning to the results or dismissing them. */
         forget() {
             before = null;
+            // Closing the list beside an open route gives it more room. Keep this view through that resize.
+            keepFrame = !!chosen && !!framedBounds;
             listed = [];
             // From afar those listed had dots for that alone.
             if (paths.hidden()) arrange();
@@ -721,6 +877,8 @@ export function routeLayer(
          * that does not hold: while the map moves, and tilted (3D), where a new size keeps no such thing.
          */
         coming(keep: { lat: number; lon: number } | null): Box | null {
+            // The layer was already there before the press, including for the first GPS fix.
+            strayed = false;
             const own = map.getContainer();
             const terrain = own.closest<HTMLElement>('.map-terrain');
             if (!terrain?.clientWidth || map.isMoving() || map.getPitch()) return null;
@@ -750,6 +908,9 @@ export function routeLayer(
             clearTimeout(going);
             clearTimeout(gathering);
             clearTimeout(parting);
+            clearTimeout(refitting);
+            if (pick) live.pickTrails?.(false);
+            live.selectTrack?.(undefined, false);
             map.off('click', partPressed);
             map.off('mousemove', movedOverPart);
             map.off('mouseout', leftParts);
@@ -764,6 +925,7 @@ export function routeLayer(
             line = null;
             offStyle(map, () => {
                 eraseParts();
+                contact.clear();
                 erase();
             });
             paths.dispose();

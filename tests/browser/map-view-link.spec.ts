@@ -17,11 +17,14 @@ import { axeViolations, TARGET } from './accessibility';
 import { register } from './accounts-support';
 import { databaseMissing } from './database';
 import { steadyGeolocation } from './geolocation';
-import { liveMapReady, pan, stubImagery, watchForProblems } from './support';
+import { withoutForecast } from './outings-support';
+import { emptyCatalogue, liveMapReady, pan, stubImagery, watchForProblems } from './support';
 
 const nb = JSON.parse(readFileSync('lang/nb.json', 'utf8')) as Record<string, string>;
 
 test.setTimeout(90_000);
+test.beforeEach(({ context }) => withoutForecast(context));
+test.beforeEach(({ page }) => emptyCatalogue(page));
 
 /** Reads the live map's camera, terrain and layer visibility directly from the MapLibre instance. */
 const readMap = (page: Page) =>
@@ -548,10 +551,15 @@ test('share view button copies on desktop, reports refused clipboard, sits last 
     });
 
     await page.setViewportSize({ width: 1280, height: 800 });
-    await page.goto('/kart');
+    // The map's two public reads can start after the base map is ready. Count the share gesture separately.
+    await Promise.all([
+        page.waitForResponse('**/api/routes/map'),
+        page.waitForResponse('**/api/routes/walkers'),
+        page.goto('/kart'),
+    ]);
     await liveMapReady(page);
 
-    // Works on an untouched /kart without any server request.
+    // Copying the link needs no request or stored share.
     const apiRequests: string[] = [];
     page.on('request', (request) => {
         if (request.url().includes('/api/') || request.url().includes('/account/')) apiRequests.push(request.url());
@@ -680,6 +688,7 @@ test('an Android visitor can stay in the browser or explicitly open the same vie
         userAgent: 'Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36',
     });
     try {
+        await withoutForecast(page.context());
         await page.goto('/en');
         const open = page.getByRole('link', { name: 'Open the map' });
         await expect(open).toHaveAttribute('href', '/en/kart/');

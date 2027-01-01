@@ -5,6 +5,20 @@ written as [Release notes](docs/changelog.md) says.
 
 ## Unreleased
 
+- Slide a route's card out as the card it was when it closes, with everything it says, instead of an empty panel in
+  the full height of the window. The list and the sheets of a phone keep their size on the way out too. Show no focus
+  ring round a title or a message that only takes the focus to be read out, and make the link past the list 44 px
+  high (#89).
+
+- Show walking routes as the map opens. Open a route or personal walk with one press. Press empty
+  ground to close it. Closing search results keeps the selected route, its details and the map view.
+  While following, About the trip opens just the details. The comparison arrows bring a path back into
+  view. Preview and choose sections on the strip. The information circle opens details, including the
+  recorded date and times for personal walks. Choosing your walk from a heatmap list opens the
+  review directly. Hover over or hold a list row to highlight its line. Show all favourites by name
+  in one list. Draw My tracks in solid green. Use a deeper purple for routes beneath the thin blue to
+  red heatmap lines and leave the ground colours unchanged. Rebuild route tiles after deploying (#89).
+
 - Link to the Android app’s repository, which is public now, from the README and the contribution workflow.
 
 - Put passkeys first on `/admin/bekreft` and let any passkey on an administrator account open the panel directly

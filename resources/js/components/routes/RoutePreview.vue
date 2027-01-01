@@ -1,9 +1,6 @@
 <script setup vapor lang="ts">
-// One route or outing, in the list's place (`route-preview`): the trip panel. From the top: the name and byline with the activity, grade and
-// shape; the figures in one row; what one must know first, with the warnings the line runs into; the one button that follows it,
-// or why it cannot be followed; the description; rows that open in place (`RouteFold.vue`) for no warnings, the
-// places and the messages from walkers; and last what the page does not do, and whose the data is. The bar over it is the panel's
-// (`RouteHead.vue`): the way back, the star, "More" (`RouteMore.vue`) and ✕.
+// A public route or outing. The map's card supplies its title, summary and part strip. In the standalone finder we
+// supply our own heading and panel controls. Reports sit beside the messages from walkers, once, even for a guest.
 //
 // One pressed as a path on the map may not be in the list: it has its name from the map and the rest from the preview's own
 // answer. The line itself is the map's to draw and to frame (`map/route-layer.ts`). The name can take the focus, which the finder
@@ -16,6 +13,7 @@
 // Where the site has the weather on and a reviewed outing begins in rain that soon gives way to a dry spell, one sentence over
 // the button says to wait (R46); it asks nothing itself.
 import { computed, nextTick, ref, shallowRef, useTemplateRef, watch, watchEffect } from 'vue';
+import '../../../css/route-details.css';
 import PlacePhotos from '../../route-photos/PlacePhotos.vue';
 import PhotoButton from '../../route-photos/PhotoButton.vue';
 import { useI18n } from '../../i18n';
@@ -32,6 +30,7 @@ import UserAvatar from '../UserAvatar.vue';
 import { creditOf } from '../../routes/credit';
 import {
     basedOn,
+    durationText,
     walkedOn,
     factsOf,
     goingOf,
@@ -46,7 +45,8 @@ import {
     whyNot,
 } from '../../routes/describe';
 import { isListed, type Place, type RouteFinderModel } from '../../routes/finder';
-import { drawingOf, lookedAt } from '../../routes/parts';
+import type { ProfileSample } from '../../routes/contract';
+import { cut, drawingOf, lookedAt } from '../../routes/parts';
 import type { Along } from '../../warnings/applies';
 import type { PanelStar } from '../map/panel-head';
 import RouteCredit from './RouteCredit.vue';
@@ -67,6 +67,12 @@ import type { MapView } from '../../map/view';
 import { samePlace, useSuggestedPlaces } from '../../routes/suggested';
 
 const props = defineProps<{
+    /** The route card owns the heading, favourite, back button and scrolling. */
+    embedded?: boolean;
+    /** Equally spaced terrain samples along the current line or part, in metres. */
+    heights?: number[];
+    climb?: number;
+    estimate?: string;
     view?: MapView;
     zonesNow?: () => Promise<readonly import('../../record/types').Zone[] | null>;
     visible?: boolean;
@@ -96,7 +102,13 @@ const props = defineProps<{
     /** How long to wait for dry weather at the start of a reviewed outing; `minutes` is `null` under five. */
     wait?: { minutes: number | null } | null;
 }>();
-const emit = defineEmits<{ reveal: []; back: []; point: [part: number | null]; friend: [username: string] }>();
+const emit = defineEmits<{
+    reveal: [];
+    back: [];
+    point: [part: number | null];
+    pointRoute: [id: string | null];
+    friend: [username: string];
+}>();
 const i18n = useI18n();
 const { t, number, date, has, path } = i18n;
 const state = props.model.state;
@@ -104,7 +116,11 @@ const state = props.model.state;
 const root = useTemplateRef<HTMLElement>('root');
 const photos = useTemplateRef<InstanceType<typeof PhotoButton>>('photos');
 const heading = useTemplateRef<HTMLElement>('heading');
-const toTitle = () => heading.value?.focus({ preventScroll: true });
+const panel = () => root.value?.closest<HTMLElement>('.route-panel');
+const toTitle = () =>
+    (heading.value ?? panel()?.querySelector<HTMLElement>('[data-testid="route-preview-title"]'))?.focus({
+        preventScroll: true,
+    });
 /** The button goes while the answer is awaited: the focus goes to the title first, which stays. */
 function retry() {
     toTitle();
@@ -155,14 +171,7 @@ const friend = computed(() => {
 const duration = computed(() => {
     const seconds = walk.value?.duration_s;
     if (!seconds) return '';
-    const minutes = Math.max(1, Math.round(seconds / 60));
-    const hours = Math.floor(minutes / 60);
-    return [
-        hours && number(hours, { style: 'unit', unit: 'hour' }),
-        minutes % 60 && number(minutes % 60, { style: 'unit', unit: 'minute' }),
-    ]
-        .filter(Boolean)
-        .join(' ');
+    return durationText(Math.max(1, Math.round(seconds / 60)), number);
 });
 const season = computed(() =>
     walk.value?.months.map((month) => date(new Date(2000, month - 1, 15), { month: 'short' })).join(' · '),
@@ -241,14 +250,32 @@ const measures = computed(() => {
     return {
         combined,
         distance: distance && mapped && shown.crossing === 'part' ? t('routes.boat.without', { distance }) : distance,
-        segments: whole && shown.segment_count && number(shown.segment_count),
-        road: road && lengthText(road, undefined, i18n),
+        road: road ? lengthText(road, undefined, i18n) : undefined,
     };
+});
+/** The published walk may have irregular samples. Terrain samples cover one unbranched line at equal intervals. */
+const profile = computed(() => {
+    const shown = full.value;
+    const total = shown?.total_m ?? shown?.length_m;
+    if (!state.preview || !total || !shown || shown.crossing === 'all') return;
+    const lines = part.value
+        ? (state.full && state.fullCounts && cut(state.full, state.fullCounts)[part.value.section]) || part.value.lines
+        : (state.full ?? state.preview.preview.lines);
+    const [line] = lines;
+    if (lines.length !== 1 || !line || line.length < 2) return;
+    let samples = walk.value?.profile;
+    if (!samples) {
+        const heights = props.heights;
+        if (measures.value?.combined || !heights || heights.length < 2 || !heights.every(Number.isFinite)) return;
+        samples = heights.map((height, index): ProfileSample => [(index * total) / (heights.length - 1), height]);
+    }
+    return { samples, total, line, returns: shown.finish === 'return_same_way' };
 });
 /** The row of figures. What is not known is left out, and how many places there are is told by their own row. */
 const figures = computed(() => {
-    const [known, ascent] = [measures.value, walk.value?.ascent_m];
+    const known = measures.value;
     if (!known) return [];
+    const ascent = walk.value?.ascent_m ?? (profile.value ? props.climb : undefined);
     return [
         {
             id: 'length',
@@ -257,17 +284,15 @@ const figures = computed(() => {
         },
         {
             id: 'ascent',
-            label: t('routes.community.ascent'),
+            label: t('walk.up'),
             said: typeof ascent === 'number' && metresText(ascent, number),
         },
-        { id: 'time', label: t('routes.community.time'), said: duration.value },
-        { id: 'segments', label: t('routes.details.segments'), said: known.segments },
-        { id: 'road', label: t('routes.details.road'), said: known.road },
+        { id: 'time', label: t('routes.community.time'), said: duration.value || (profile.value && props.estimate) },
     ].flatMap(({ said, ...figure }) => (said ? [{ ...figure, pieces: piecesOf(said) }] : []));
 });
 /** The row is all there is: its preview could not be had. */
 const lost = computed(() => !full.value && state.previewStatus !== 'loading' && state.previewStatus !== 'ready');
-/** Once the preview arrives, the distance has its own place beside the segment count. */
+/** The distance has its own place once the preview arrives. */
 const facts = computed(() => {
     const told = result.value;
     if (!told) return [];
@@ -277,7 +302,7 @@ const facts = computed(() => {
         ? [
               {
                   text: t('routes.parts.of', {
-                      number: number(chosen.section + 1),
+                      number: number(chosen.position ?? chosen.section + 1),
                       count: number(state.preview!.result.sections),
                   }),
               },
@@ -301,13 +326,17 @@ watch(
 );
 /** A path without a name or a number is never told as a route in parts. */
 const parts = computed(() =>
-    state.part === null && full.value?.label !== 'unnamed' ? (state.preview?.sections ?? []) : [],
+    state.part === null && full.value?.label !== 'unnamed'
+        ? [...(state.preview?.sections ?? [])].sort(
+              (a, b) => (a.position ?? a.section + 1) - (b.position ?? b.section + 1),
+          )
+        : [],
 );
 const rows = computed(() =>
     (unfolded.value ? parts.value : parts.value.slice(0, FOLDED)).map((one) => ({
         number: one.section,
         id: String(one.section),
-        title: t('routes.parts.one', { number: number(one.section + 1) }),
+        title: t('routes.parts.one', { number: number(one.position ?? one.section + 1) }),
         facts: partFacts(one, i18n),
         path: pathOf(drawingOf(one.lines)),
     })),
@@ -328,12 +357,15 @@ watch(
     () => state.part,
     async (now, before) => {
         const held = document.activeElement;
-        const elsewhere = held !== document.body && !root.value?.closest('.map-finder')?.contains(held);
+        // The slider stays in place so another arrow key can move to the next section.
+        if (now !== null && held?.matches('.route-strip')) return;
+        const elsewhere = held !== document.body && !root.value?.closest('.map-finder, .route-panel')?.contains(held);
         if (now === null && elsewhere) return;
         await nextTick();
         const row = now === null ? rowOf(before) : null;
         if (row) return row.focus();
-        if (root.value) root.value.scrollTop = 0;
+        const scroller = props.embedded ? panel() : root.value;
+        if (scroller) scroller.scrollTop = 0;
         toTitle();
     },
 );
@@ -341,7 +373,7 @@ watch(
 async function unfoldAll() {
     unfolded.value = true;
     await nextTick();
-    rowOf(FOLDED)?.focus();
+    rowOf(parts.value[FOLDED]?.section ?? null)?.focus();
 }
 
 const below = useTemplateRef<HTMLElement>('below');
@@ -456,13 +488,6 @@ async function addPhotos() {
     await nextTick();
     if (props.viewer && state.allowed) photos.value?.open();
 }
-const reportButton = useTemplateRef<{ report: () => Promise<void> }>('reportButton');
-/** Let the menu give the focus back before opening the dialog. */
-async function report() {
-    at.value = null;
-    await nextTick();
-    await reportButton.value?.report();
-}
 function befriend(username: string) {
     at.value = null;
     emit('friend', username);
@@ -497,8 +522,14 @@ const note = computed(() => {
 </script>
 
 <template>
-    <article ref="root" class="route-preview map-finder-scroll comes from-right" data-testid="route-preview">
+    <article
+        ref="root"
+        class="route-preview"
+        :class="embedded ? 'route-open' : 'map-finder-scroll comes from-right'"
+        data-testid="route-preview"
+    >
         <RouteHead
+            v-if="!embedded"
             :title="title"
             :word="word"
             testid="route-preview-title"
@@ -509,7 +540,7 @@ const note = computed(() => {
             :more="more"
             @back="emit('back')"
         />
-        <h2 ref="heading" tabindex="-1" data-testid="route-preview-title">{{ title }}</h2>
+        <h2 v-if="!embedded" ref="heading" tabindex="-1" data-testid="route-preview-title">{{ title }}</h2>
         <div v-if="walk" class="route-byline" data-testid="route-author">
             <button
                 v-if="acts && walk.author && walk.can_contact"
@@ -548,7 +579,7 @@ const note = computed(() => {
                 </span>
             </div>
         </div>
-        <p v-if="result" class="route-preview-facts"><RouteFacts :facts="facts" /></p>
+        <p v-if="result && (!embedded || lost)" class="route-preview-facts"><RouteFacts :facts="facts" /></p>
         <p v-if="review" class="route-suggested" :class="review" role="status" data-testid="route-preview-review">
             {{ placeState(review) }}
         </p>
@@ -584,12 +615,101 @@ const note = computed(() => {
                 </dl>
                 <p v-if="measures?.combined && measures.distance">{{ t('routes.details.all') }}</p>
             </div>
+            <RouteProfile
+                v-if="profile && view && ready"
+                :key="state.preview.result.id + '/' + state.preview.revision + '/' + state.part"
+                :samples="profile.samples"
+                :line="profile.line"
+                :total="profile.total"
+                :returns="profile.returns"
+                :view="view"
+                :edge="embedded"
+            />
             <p v-if="about" data-testid="route-preview-about">{{ about }}</p>
             <ul v-if="restrictions.length" class="route-restrictions" data-testid="route-preview-restrictions">
                 <li v-for="restriction in restrictions" :key="restriction">{{ restriction }}</li>
             </ul>
             <p v-if="warned" class="sr-only" role="status" data-testid="route-warnings-state">{{ warnedSaid }}</p>
             <RouteWarnings v-if="strip" strip class="comes" :inert="stripLeaves" :said="strip" />
+            <p v-if="waited" ref="waiting" class="comes" :inert="leaving" data-testid="route-preview-wait">
+                {{
+                    waited.minutes === null
+                        ? t('routes.follow.wait_soon')
+                        : t('routes.follow.wait', { min: number(waited.minutes) })
+                }}
+            </p>
+            <div v-if="canPress || followed || (embedded && more)" class="route-actions">
+                <p v-if="followed" class="route-note" data-testid="route-following">
+                    {{ isRoute ? t('routes.follow.now_route') : t('routes.follow.now') }}
+                </p>
+                <!-- Never `disabled`: it keeps the focus while it rests, and a press then does nothing. -->
+                <button
+                    v-else-if="canPress"
+                    ref="following"
+                    type="button"
+                    class="btn primary"
+                    data-testid="route-follow"
+                    :aria-disabled="rests"
+                    @click="props.model.follow()"
+                >
+                    <template v-if="state.following === 'loading'">
+                        {{ isRoute ? t('routes.follow.loading_route') : t('routes.follow.loading') }}
+                    </template>
+                    <template v-else>{{
+                        isRoute ? t('routes.follow.start_route') : t('routes.follow.start')
+                    }}</template>
+                </button>
+                <button
+                    v-if="embedded && more"
+                    type="button"
+                    class="square"
+                    data-testid="route-more"
+                    aria-haspopup="dialog"
+                    :aria-expanded="more.open"
+                    :aria-label="more.label"
+                    :title="more.label"
+                    @click="more.press($event.currentTarget as Element)"
+                >
+                    <AppIcon name="ellipsis" :size="22" />
+                </button>
+            </div>
+            <RouteDecision
+                v-if="admin && decided && state.preview.waiting"
+                :id="state.preview.result.id"
+                :version="state.preview.revision"
+                :decided="settle"
+            />
+            <p v-if="reason" data-testid="route-preview-reason">{{ reason }}</p>
+            <!-- That it is on its way the button shows, and this tells. -->
+            <p
+                class="route-state"
+                :class="{ 'sr-only': state.following === 'loading' }"
+                role="status"
+                data-testid="route-follow-state"
+            >
+                {{ said }}
+            </p>
+            <p v-if="going" class="route-going" data-testid="route-preview-going">{{ going }}</p>
+
+            <RouteMessages
+                v-if="acts && view && may"
+                :highlight="hoveredPlace ?? focusedPlace"
+                :places="spots"
+                :state-of="stateOf"
+                :key="state.preview.result.id + '/' + state.preview.revision"
+                :view="view"
+                :preview="state.preview"
+                @place="selectedPlace = $event"
+                :may="may"
+            >
+                <ReportButton
+                    :key="state.preview.result.id + '/' + state.preview.revision + '/' + viewer"
+                    :preview="state.preview"
+                    :viewer="viewer"
+                    :zones-now="zonesNow"
+                    :may="may"
+                />
+            </RouteMessages>
             <ul
                 v-if="rows.length"
                 class="map-trip-list"
@@ -609,67 +729,6 @@ const note = computed(() => {
             <button v-if="unfold" type="button" class="route-action" data-testid="route-parts-all" @click="unfoldAll">
                 {{ unfold }}
             </button>
-            <p v-if="waited" ref="waiting" class="comes" :inert="leaving" data-testid="route-preview-wait">
-                {{
-                    waited.minutes === null
-                        ? t('routes.follow.wait_soon')
-                        : t('routes.follow.wait', { min: number(waited.minutes) })
-                }}
-            </p>
-            <p v-if="followed" class="route-note" data-testid="route-following">
-                {{ isRoute ? t('routes.follow.now_route') : t('routes.follow.now') }}
-            </p>
-            <!-- Never `disabled`: it keeps the focus while it rests, and a press then does nothing. -->
-            <button
-                v-else-if="canPress"
-                ref="following"
-                type="button"
-                class="btn primary full"
-                data-testid="route-follow"
-                :aria-disabled="rests"
-                @click="props.model.follow()"
-            >
-                <template v-if="state.following === 'loading'">
-                    {{ isRoute ? t('routes.follow.loading_route') : t('routes.follow.loading') }}
-                </template>
-                <template v-else>{{ isRoute ? t('routes.follow.start_route') : t('routes.follow.start') }}</template>
-            </button>
-            <RouteDecision
-                v-if="admin && decided && state.preview.waiting"
-                :id="state.preview.result.id"
-                :version="state.preview.revision"
-                :decided="settle"
-            />
-            <p v-if="reason" data-testid="route-preview-reason">{{ reason }}</p>
-            <!-- That it is on its way the button shows, and this tells. -->
-            <p
-                class="route-state"
-                :class="{ 'sr-only': state.following === 'loading' }"
-                role="status"
-                data-testid="route-follow-state"
-            >
-                {{ said }}
-            </p>
-            <p v-if="going" class="route-going" data-testid="route-preview-going">{{ going }}</p>
-
-            <ReportButton
-                v-if="acts && view && may"
-                ref="reportButton"
-                :key="state.preview.result.id + '/' + state.preview.revision + '/' + viewer"
-                :preview="state.preview"
-                :viewer="viewer"
-                :zones-now="zonesNow"
-                :may="may"
-            />
-            <RouteProfile
-                v-if="walk?.profile && view && ready && state.preview.result.total_m"
-                :key="state.preview.result.id + '/' + state.preview.revision"
-                :samples="walk.profile"
-                :line="state.full?.[0] ?? state.preview.preview.lines[0] ?? []"
-                :total="state.preview.result.total_m"
-                :returns="state.preview.result.finish === 'return_same_way'"
-                :view="view"
-            />
             <p v-if="walk?.description" class="route-words-of" data-testid="route-description">
                 {{ walk.description }}
             </p>
@@ -753,17 +812,6 @@ const note = computed(() => {
                     </button>
                 </div>
             </RouteFold>
-            <RouteMessages
-                v-if="acts && view && may"
-                :highlight="hoveredPlace ?? focusedPlace"
-                :places="spots"
-                :state-of="stateOf"
-                :key="state.preview.result.id + '/' + state.preview.revision"
-                :view="view"
-                :preview="state.preview"
-                @place="selectedPlace = $event"
-                :may="may"
-            />
             <RouteHistory
                 v-if="acts && walk && may"
                 :key="'history/' + state.preview.result.id + '/' + state.preview.revision"
@@ -774,6 +822,7 @@ const note = computed(() => {
             />
 
             <footer class="route-foot">
+                <p v-if="embedded && full?.marking">{{ t(`routes.marking.${full.marking}`) }}</p>
                 <p v-if="followable" data-testid="route-follow-note">{{ note }}</p>
                 <template v-if="walk">
                     <p v-if="original">{{ original }}</p>
@@ -790,7 +839,7 @@ const note = computed(() => {
                     </p>
                 </template>
             </footer>
-            <RouteCredit v-if="credit && !walk" :credit="credit" dated :added="full?.added_on" />
+            <RouteCredit v-if="credit && !walk" :credit="credit" dated :added="full?.added_on" :road="measures?.road" />
         </div>
         <RouteCredit v-else-if="credit" :credit="credit" dated />
         <AuthorRoutes
@@ -802,6 +851,7 @@ const note = computed(() => {
             :may="may"
             @close="authorOpen = false"
             @select="visitRoute"
+            @point="emit('pointRoute', $event)"
         />
         <RoutePlaceDialog
             v-if="places.length"
@@ -833,7 +883,6 @@ const note = computed(() => {
             :may="may"
             @close="at = null"
             @photos="addPhotos"
-            @report="report"
             @friend="befriend"
         />
     </article>

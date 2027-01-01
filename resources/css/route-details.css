@@ -1,0 +1,157 @@
+/* The open route card. Its heading and scroll area belong to the panel, so the profile can run edge to edge. */
+.route-preview.route-open {
+    --gap: 14px;
+    padding: 0 16px 16px;
+}
+.route-open .route-about > .route-details {
+    margin-top: 4px;
+}
+.route-open .route-details dl {
+    grid-auto-columns: minmax(min-content, 1fr);
+}
+.route-open .route-unit {
+    font-size: 0.9375rem;
+    letter-spacing: -0.01em;
+}
+
+/* The endpoints and summit are labels on the graph. While reading a position, only its distance and height show. */
+.route-profile.route-terrain {
+    position: relative;
+    margin: 8px -16px 0;
+    padding: 0;
+    border-radius: 0;
+    background: none;
+}
+.route-terrain .route-plot {
+    margin: 0;
+    border: 0;
+    background: none;
+}
+.route-terrain .route-plot .map-profile {
+    height: max(86px, 4rem);
+    color: var(--found-route);
+}
+:root:not([data-theme='light']) .route-terrain .map-profile {
+    color: #d98bbd;
+}
+.route-terrain .map-profile path:first-of-type {
+    fill: color-mix(in srgb, var(--positive) 14%, transparent);
+}
+.route-terrain .route-plot input {
+    cursor: ew-resize;
+    touch-action: none;
+}
+.route-terrain .route-plot:has(:focus-visible) {
+    outline-offset: -3px;
+}
+.route-altitude,
+.route-terrain .route-axis {
+    position: absolute;
+    font-size: 0.75rem;
+    line-height: 0.875rem;
+    color: var(--muted);
+    pointer-events: none;
+    white-space: nowrap;
+}
+.route-terrain .route-axis {
+    inset: auto 16px 5px;
+}
+.route-altitude {
+    --room: 3.25em;
+    top: 0;
+    left: clamp(var(--room), var(--at), 100% - var(--room));
+    translate: -50% 0;
+    text-shadow:
+        0 0 2px var(--surface),
+        0 0 3px var(--surface);
+}
+.route-altitude.reading {
+    --room: min(6em, 50%);
+    padding: 2px 7px;
+    border-radius: 6px;
+    color: var(--surface);
+    background: var(--ink);
+    font-weight: 700;
+    text-shadow: none;
+}
+
+/* More stays a square beside the primary action, even when large letters need a second line. */
+.route-actions {
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    justify-content: flex-end;
+}
+.route-actions > .btn {
+    flex: 1;
+    min-width: 0;
+    min-height: 48px;
+    border-radius: var(--radius);
+    font-size: 1.0625rem;
+    white-space: normal;
+}
+.route-actions > .square {
+    flex: none;
+    width: 48px;
+    height: 48px;
+    border-radius: var(--radius);
+    box-shadow: inset 0 0 0 1px var(--edge);
+}
+.route-actions > .route-note {
+    flex: 1;
+}
+.route-open .route-fold h3 {
+    color: inherit;
+    font: inherit;
+    letter-spacing: inherit;
+}
+.route-about > .walker-details {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) fit-content(43%);
+    align-items: center;
+    column-gap: 12px;
+}
+.walker-details > :is(.route-fold-body, p) {
+    grid-column: 1 / -1;
+}
+.walker-details > .route-report {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 44px;
+    min-width: 44px;
+    color: var(--accent);
+    font-weight: 700;
+}
+.route-report:hover {
+    text-decoration: underline;
+}
+.route-open .route-about > :not(.route-fold) + .walker-details {
+    margin-top: 16px;
+}
+.route-open .walker-details .route-fold-words {
+    font-size: 0.9375rem;
+}
+.route-open .walker-details small {
+    font-size: 0.84375rem;
+    line-height: 1.125rem;
+}
+.route-open .route-about > .route-foot {
+    padding-block: 12px;
+    font-size: 0.84375rem;
+}
+.route-open .route-about > .route-foot:has(p) + .route-credit {
+    border-top: 1px solid var(--line);
+}
+.route-open .route-dates:not(:empty) {
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--line);
+}
+.route-open .route-dates > div {
+    line-height: 1.625rem;
+    margin-bottom: 0;
+}
+.route-open .route-dates dd {
+    font-weight: 700;
+    text-align: right;
+}

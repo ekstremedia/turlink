@@ -117,6 +117,9 @@ pub struct UpdateMapChoices {
     #[fill(column = "map_layer")]
     #[validate(required.message("api.error.required"), invalid = "api.error.invalid")]
     layer: Sometimes<MapLayer>,
+    #[fill(column = "map_routes")]
+    #[validate(required.message("api.error.required"), invalid = "api.error.invalid")]
+    routes: Sometimes<bool>,
     #[fill(column = "map_tracks")]
     #[validate(required.message("api.error.required"), invalid = "api.error.invalid")]
     tracks: Sometimes<bool>,

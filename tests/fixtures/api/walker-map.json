@@ -1,0 +1,26 @@
+{
+  "routes": [
+    {
+      "id": "20000000-0000-4000-8000-000000000002",
+      "community_revision": "17",
+      "name": "Granlia",
+      "activity": "walking",
+      "grade": "medium",
+      "total_m": 1250,
+      "walker_path": [
+        [
+          10.0,
+          60.0
+        ],
+        [
+          10.001,
+          60.002
+        ],
+        [
+          10.01,
+          60.01
+        ]
+      ]
+    }
+  ]
+}

@@ -142,9 +142,13 @@ A client calls `GET me` at every start:
 ### The map's choices
 
 `settings.map` holds what the person pressed in the layers panel, so that the next device shows the same map: `layer`
-(`outdoor` or `satellite`), and true or false for `tracks`, `heat`, `heat_friends`, `paths`, `contours`, `huts`,
+(`outdoor` or `satellite`), and true or false for `routes`, `tracks`, `heat`, `heat_friends`, `paths`, `contours`, `huts`,
 `peaks`, `avalanche`, `flood` and `landslide`. A key that was never chosen is absent. Send only what a person pressed,
 never a default or what the client changed by itself, or one device decides for the others.
+
+`routes` shows [routes on the map](#the-routes-on-the-map), on by default. A person who turns them off sends
+`PATCH me` with `{"settings":{"map":{"routes":false}}}`. Hiding the layer while recording or following leaves that
+choice alone. The apps' `paths` switch controls paths on the base map independently.
 
 ### Register (app only)
 
@@ -1099,6 +1103,7 @@ walkers have contributed. No token is read, so a guest and an account get the sa
 | `GET /api/routes/{id}/line?revision=` | 60 | The whole line, to draw |
 | `GET /api/routes/map` | 120 | Where the map tiles are |
 | `GET /api/routes/map/{version}/{z}/{x}/{y}` | 3,000 | One vector tile |
+| `GET /api/routes/walkers` | 120 | All visible walkers' routes, to draw |
 
 A **route** is a trail as the source has it, with no start, direction or walking time. An **outing** is a way along one
 that a person has reviewed, with a start.
@@ -1111,7 +1116,13 @@ A walkers-only search works independently of the catalogue. Show `notice`, the c
 
 ### Routes contributed by walkers
 
-They are rows with `community_revision`, in a search with `source` `walkers` or `all`. Use that as `revision` when you
+`GET /api/routes/walkers` takes no parameters. Its [example answer](../tests/fixtures/api/walker-map.json) shows
+the `routes` array. Each entry has `id`, `community_revision`, `name`, `activity`, `grade`, `total_m` and a simplified
+`walker_path` of `[longitude, latitude]` pairs. Use the approved version for the line and the first card. A pending
+edit leaves that version visible. A withdrawn route or a banned author's route disappears from the next answer.
+The response is `private, no-store`. The web map refreshes it every minute and drops expired lines even offline.
+
+In a search with `source` `walkers` or `all`, these are the rows with `community_revision`. Use that as `revision` when you
 open one, and say that a walker made it. They come first and are not in the map tiles, so draw a row's `walker_path`.
 `walker_elsewhere: true` is a match outside the box. The preview adds `community`: the description, places, months, who
 it suits, author, licence, revision number, editor and what was changed. There a key can be `null`.
@@ -1157,6 +1168,7 @@ It is a `POST` so that the area and the text stay out of logs. The body is at mo
 | `text` | At most 80 characters. Case, accents and small spelling mistakes do not matter. From three letters the whole country is searched, unless too many routes match, and the box says what is near |
 | `activities` | `walking`, `skiing`, `cycling`, `paddling`, `riding`, `snowshoeing`, `climbing`, `other`. Walking when left out |
 | `source` | `catalogue` (the default), `walkers` or `all` |
+| `paths` | Set to `true` to include unnamed catalogue paths and search by nearby place. Defaults to `false`. Independent of the map's switches |
 | `limit`, `cursor` | 1 to 1,000, 20 when left out. Send the cursor with the same search |
 
 The answer has `revision`, `total`, `results`, `next_cursor` and `notice`. When the whole country was searched,
@@ -1164,16 +1176,22 @@ The answer has `revision`, `total`, `results`, `next_cursor` and `notice`. When 
 missing `next_cursor` is the end. The order starts from the middle of the box, so do not call it "nearest to you".
 `409 api.error.search_too_broad` asks for a smaller area or more of the name.
 
+With `paths: true`, unnamed paths come after named and numbered routes in each area, longest first. The server
+looks for a named peak or place within 500 metres of the path's preview in the local base map when making tiles.
+When it finds one, `place` can be used to say “Path near Granlia”. Otherwise use “Path”. Neither is a route name.
+
 | Key of a result | |
 | --- | --- |
 | `kind`, `id` | `route` or `outing`. The id stays the same between versions |
 | `route_id`, `covers_route` | An outing's route, and whether the outing is all of it |
 | `label`, `name`, `number` | `named`, `numbered` (show "Route 12a") or `unnamed` |
+| `place` | A nearby place, when known, for a path with neither a name nor a number |
 | `grade_state`, `grade` | `easy`, `medium`, `demanding`, `expert`: the hardest part. The state can be `graded`, `ungraded`, `unknown`, `partial`, `mixed` or `not_understood` |
 | `marking` | `unmarked` or `partly`. Absent does **not** mean marked |
 | `crossing`, `crossing_m` | `part` or `all` of it is by boat. Leave those metres out of a length you show |
 | `shape`, `sections` | `line`, `loop`, `network`, `sections` (parts that are not joined) or `unclear` |
 | `length_m` | A route that is one line or loop |
+| `mapped_m` | Combined length of mapped lines on a branched or disconnected route, when known. Already excludes gaps and boat crossings |
 | `finish`, `total_m`, `one_way_m` | An outing: `loop`, `one_way` or `return_same_way`, and its length |
 | `bounds`, `start`, `starts_inside` | All of it, where an outing starts, and whether that is in the box |
 | `marker`, `part` | A point on the line in the box, and the piece it is on. It is no start |
@@ -1185,7 +1203,12 @@ missing `next_cursor` is the end. The order starts from the middle of the box, s
 `result` has the keys of a search result and more, such as `added_on`, `access`, `restrictions` and the `outings` of a
 route (`src/support/route_catalogue/preview.rs`). `preview.lines` is a simplified picture, **never to navigate by**.
 With `part` and `revision` from the search, `preview.detail` shows about 4 km around that place. `sections` lists the
-parts of a route that is not joined, at most 50, each with its own `follow`.
+parts of a route that is not joined, longest first, at most 50, each with its own `follow`.
+
+Keep the zero-based `sections[].section` for geometry requests within this revision. The optional one-based
+`sections[].position` is for display. When present, `result.axis` gives the order of the strip, south to north
+(`ns`) or west to east (`we`). When that order is unclear, both fields are absent. Show `section + 1` without a
+directional strip.
 
 A suspended outing has no `start`, `end`, `access` or `reviewed_on`, because those are what is in doubt.
 
@@ -1203,15 +1226,36 @@ At most 20,000 points and 1 MiB, whole or not at all. No request holds the perso
 
 ### The routes on the map
 
+After the base map is ready, draw walking routes from the tiles and the [walkers' overview](#routes-contributed-by-walkers).
+Neither needs a search. Send no credentials or referring URL. Only a public list search sends a box. Stop discovery
+while recording, paused or following.
+
 `GET /api/routes/map` gives `{ tiles, minzoom, maxzoom }`, or `404` when there is nothing to draw. The tiles go from
-zoom 6 to 12, in one layer, `routes`, with `route` (the id), `activity`, `name`, `number` and `boat`. A tile is kept for
-a year at its address, and `204` is an empty one. When a tile is `404`, there is a new version: ask for the address
-again.
+zoom 6 to 12 in one layer, `routes`. Paths without a name or number appear from zoom 10. Keep a tile for a year at
+its address. A `204` is an empty tile. On `404`, ask for the tile address again.
+
+| Feature property | Meaning |
+| --- | --- |
+| `route`, `activity` | Public route id and activity. Several features can share the same route id |
+| `name`, `number`, `place`, `boat` | Name or number where available, nearby place for an unnamed path, or `boat: true` for a crossing |
+| `grade`, `length_m` | Grade of the route where known, and metres of this part or the whole route, already excluding boat crossings |
+| `parts` | How many parts the route has |
+| `part`, `position` | Zero-based preview `section` to select and one-based number to display, falling back to `part + 1` |
+
+When a tile feature has no `part`, open the whole route. This includes parts beyond the 50 in a preview. The
+`part` **in a search result** locates the marker for `preview.detail` and belongs only in the preview query.
+Older tiles can lack the card and section fields. Get the missing facts from the preview.
+
+After migrating an existing publication, run `bin/routes.sh routes:tiles` to build version 7 tiles, nearby names
+and part numbers together. This works for an existing [practice catalogue](route-catalogue-practice.md) too.
+New imports build them as part of publication. See the [catalogue runbook](route-catalogue.md#runbook).
 
 ### The whole line
 
 Every piece as the source has it, to draw and not to follow. `exact: false` means that points were left out to keep the
-answer small. Asked for with the current `revision`, a trail from the catalogue may be kept for a day.
+answer small. On a route in parts, `section_lines` gives the number of consecutive lines for each preview section,
+in `section` order. The first lines belong to section zero. Asked for with the current `revision`, a trail from the
+catalogue may be kept for a day.
 
 ### A new publication, and an open client
 

@@ -7,7 +7,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { axeViolations, lowContrast } from './accessibility';
 import { openFinder, openHalf } from './follow-support';
 import { steadyGeolocation } from './geolocation';
-import { outings, ROUND, THROUGH, uuid } from './outings-support';
+import { outings, ROUND, THROUGH, uuid, withoutForecast } from './outings-support';
 import { emptyCatalogue, jumpTo, liveMapReady, pan, zoneMade } from './support';
 import { nowcast, stopping, weather, week } from './weather-support';
 
@@ -505,8 +505,11 @@ for (const [width, height] of [
             await page.waitForTimeout(600);
             await page.screenshot({ path: `${SHOTS}/wait-${width}.png` });
         }
-        await page.getByTestId('route-back').click();
+        // With the list already alongside the preview, Escape steps back and X closes both.
+        if (width === 1440) await page.keyboard.press('Escape');
+        else await page.getByTestId('route-back').click();
         await expect(wait).toHaveCount(0);
+        await expect(page.getByTestId(`route-row-${uuid(THROUGH.n)}`)).toBeVisible();
         expect(net.foreign).toEqual([]);
     });
 }
@@ -804,11 +807,16 @@ test.describe('the lowest thing on the map', () => {
             [750, 340, true],
         ] as const) {
             test(`${width}x${height}${route}: the layers menu lies over the chip`, async ({ page, baseURL }) => {
+                await withoutForecast(page.context());
                 await weather(page, baseURL!, { full: true });
                 if (followed) await followRound(page);
                 else await openMap(page);
                 await page.setViewportSize({ width, height });
-                if (finder) await openFinder(page);
+                if (finder && followed) {
+                    await openHalf(page, 'route');
+                    await page.getByTestId('map-follow-about').click();
+                    await expect(page.getByTestId('route-open')).toBeVisible();
+                } else if (finder) await openFinder(page);
                 await expect(chip(page)).toBeVisible();
                 await page.getByTestId('map-layers').click();
                 await expect.poll(() => onTop(page)).toBe('menu');

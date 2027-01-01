@@ -52,7 +52,11 @@ function setup(options: Parameters<typeof fakeMap>[0] = {}) {
     const fake = fakeMap(options);
     const pressed: string[][] = [];
     const pointed: string[][] = [];
+    const pressPart = vi.fn();
+    const pointPart = vi.fn();
     const layer = routeLayer(fake.live, {
+        pressPart,
+        pointPart,
         press: (ids) => pressed.push(ids),
         point: (ids) => pointed.push(ids),
         words: {
@@ -64,7 +68,7 @@ function setup(options: Parameters<typeof fakeMap>[0] = {}) {
         may: async () => true,
         unfollow: () => {},
     });
-    return { ...fake, layer, pressed, pointed };
+    return { ...fake, layer, pressed, pointed, pressPart, pointPart };
 }
 
 /** A dot as the map finds it under the pointer: `ids` at a place on the screen. */
@@ -184,6 +188,25 @@ describe('the dots', () => {
 });
 
 describe('the line of the chosen one', () => {
+    it('draws the selected card between its endpoints and leaves walks to their own layer', () => {
+        const fake = setup();
+        const lines: [number, number][][] = [
+            [
+                [10, 60],
+                [10.4, 60.2],
+            ],
+        ];
+        fake.layer.card({ id: 'a', lines });
+        expect(fake.line()).toEqual(lines);
+        expect(fake.sources.get('found-route')).toHaveProperty('attribution');
+        fake.layer.card({ id: 'b', community: true, lines });
+        expect(fake.sources.get('found-route')).not.toHaveProperty('attribution');
+        fake.layer.card({ id: 'c', walk: true, lines });
+        vi.advanceTimersByTime(PANE_MS);
+        expect(fake.line()).toBeUndefined();
+        expect(fake.moves).toEqual([]);
+    });
+
     it('credits the national catalogue only when its route is selected', () => {
         const fake = setup();
         fake.layer.draw({ ...LONG, community: true });
@@ -198,7 +221,12 @@ describe('the line of the chosen one', () => {
         const fake = setup();
         fake.layer.choose('a');
         fake.layer.draw(LONG);
-        expect([...fake.layers.keys()]).toEqual(['found-route-casing', 'found-route']);
+        expect([...fake.layers.keys()]).toEqual([
+            'route-contact',
+            'route-contact-dot',
+            'found-route-casing',
+            'found-route',
+        ]);
         expect(fake.layers.get('found-route')!['line-opacity']).toBe(1);
         for (const zoom of [15, 13, 9, 13]) {
             fake.gesture({ zoom });
@@ -258,7 +286,12 @@ describe('the line of the chosen one', () => {
         fake.layers.clear();
         fake.ring();
         fake.fire('idle');
-        expect([...fake.layers.keys()]).toEqual(['found-route-casing', 'found-route']);
+        expect([...fake.layers.keys()]).toEqual([
+            'route-contact',
+            'route-contact-dot',
+            'found-route-casing',
+            'found-route',
+        ]);
         expect(fake.line()).toEqual(COARSE);
     });
 
@@ -508,6 +541,62 @@ describe('the camera', () => {
         fake.fire('moveend');
     };
 
+    it('refines a section fit with the full geometry unless the person has moved the map', () => {
+        const preview = [10, 60, 10.1, 60.1];
+        const detail = [10, 60, 10.4, 60.2];
+        for (const arrived of ['early', 'late', 'after pan']) {
+            const fake = setup();
+            fake.layer.choose('a', undefined, { frame: false });
+            fake.layer.draw(LONG);
+            const full = () => {
+                fake.layer.draw({ ...LONG, full: FULL });
+                fake.layer.parts([[LONG.lines[2]!], FULL], 1);
+            };
+            if (arrived === 'early') full();
+            fake.layer.fit(preview, 1);
+            if (arrived === 'after pan') fake.fire('movestart');
+            if (arrived !== 'early') full();
+            expect(
+                fake.moves.map(({ to }) => to),
+                arrived,
+            ).toEqual(arrived === 'early' ? [detail] : arrived === 'late' ? [preview, detail] : [preview]);
+            // Pointing at another part never changes the frame.
+            const count = fake.moves.length;
+            fake.layer.parts([[LONG.lines[2]!], FULL], 0);
+            expect(fake.moves).toHaveLength(count);
+            fake.layer.dispose();
+        }
+    });
+
+    it('frames the chosen part again when the display turns, without zooming out to the whole route', () => {
+        const fake = setup();
+        fake.layer.choose('a');
+        fake.layer.draw(LONG);
+        const part = [10, 60, 10.1, 60.1];
+        fake.layer.fit(part);
+        turned(fake);
+        vi.advanceTimersByTime(350);
+        expect(fake.moves.map(({ to }) => to)).toEqual([LONG.bounds, part, part]);
+        expect(fake.layer.restore()).toBe(true);
+    });
+
+    it('keeps the current frame when results close and still fits the section on a later rotation', () => {
+        const fake = setup();
+        fake.layer.choose('a');
+        fake.layer.draw(LONG);
+        const part = [10, 60, 10.1, 60.1];
+        fake.layer.fit(part);
+        fake.layer.forget();
+        turned(fake);
+        fake.layer.reframe();
+        vi.advanceTimersByTime(350);
+        expect(fake.moves.map(({ to }) => to)).toEqual([LONG.bounds, part]);
+        expect(fake.layer.restore()).toBe(false);
+        turned(fake);
+        vi.advanceTimersByTime(350);
+        expect(fake.moves.map(({ to }) => to)).toEqual([LONG.bounds, part, part]);
+    });
+
     it('returns the camera after the map got another size, which nobody moved', async () => {
         const fake = setup();
         fake.layer.spots(SPOTS.map((spot) => ({ ...spot, bounds: LONG.bounds })));
@@ -659,6 +748,15 @@ describe('the camera', () => {
         expect(fake.moves.at(-1)!.how).toBe('fit');
     });
 
+    it('counts moves since the finder opened, even on a map that already moved to the first position', () => {
+        const fake = setup();
+        const away = { lat: 59.6, lon: 10.1 };
+        fake.gesture({ center: [10.02, 60] });
+        fake.layer.coming(away);
+        fake.layer.centre(away);
+        expect(fake.moves.map((move) => move.how)).toEqual(['jump']);
+    });
+
     it('leaves a place out of sight where the person has moved the map since, also once that move has ended', async () => {
         const away = { lat: 59.6, lon: 10.1 };
         const panned = setup();
@@ -739,6 +837,27 @@ describe('the parts of a route in parts', () => {
                 .map((set) => (fake.specs.get(`found-part-${set}`)!.filter as unknown[])[2]);
         return { ...fake, opacity, inFront };
     }
+
+    it('picks the closest parallel part for both a pointer and a finger, regardless of drawing order', () => {
+        const fake = looking();
+        const section = (part: number, lon: number) => ({
+            properties: { part },
+            geometry: {
+                type: 'LineString',
+                coordinates: [
+                    [lon, 59.99],
+                    [lon, 60.01],
+                ],
+            },
+        });
+        fake.features.push(section(1, 10.007), section(0, 10));
+        fake.fire('mousemove', at(401));
+        expect(fake.pointPart).toHaveBeenCalledWith(0);
+        fake.features.reverse();
+        fake.fire('touchstart');
+        fake.fire('click', { ...at(406), preventDefault: vi.fn() });
+        expect(fake.pressPart).toHaveBeenCalledWith(1);
+    });
 
     it('one stands in front while the whole steps back, and each change fades to the next', () => {
         const { layer, opacity, inFront, order } = looking();

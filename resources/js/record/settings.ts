@@ -31,6 +31,7 @@ export function loadSettings(): Settings {
         interval: pick(INTERVALS, saved.interval, DEFAULT_SETTINGS.interval),
         screen: flag(saved.screen, DEFAULT_SETTINGS.screen),
         layer: pick(LAYERS, saved.layer, DEFAULT_SETTINGS.layer),
+        routes: flag(saved.routes, DEFAULT_SETTINGS.routes),
         heat: flag(saved.heat, DEFAULT_SETTINGS.heat),
         heatFriends: flag(saved.heatFriends, DEFAULT_SETTINGS.heatFriends),
         tracks: flag(saved.tracks, DEFAULT_SETTINGS.tracks),

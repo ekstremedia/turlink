@@ -71,7 +71,7 @@ function whole() {
             <h2>
                 <button
                     type="button"
-                    class="map-follow-name"
+                    class="map-follow-name map-info-name"
                     data-testid="map-follow-name"
                     :title="t('map.follow.about')"
                     @click="inspect"

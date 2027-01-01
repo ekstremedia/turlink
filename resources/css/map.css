@@ -519,6 +519,10 @@ html:has(.map-screen) {
     .map-tool-zoom {
         display: none;
     }
+    .map-screen {
+        /* Three tools (134 px), a 44 px credits button and the gaps above the picker. */
+        --picker-clear: 212px;
+    }
 }
 @media (hover: hover) and (pointer: fine) and (min-width: 360px) and (min-height: 480.02px),
     (hover: hover) and (pointer: fine) and (min-height: 640.02px) {
@@ -617,6 +621,10 @@ html:has(.map-screen) {
     flex: 1 1 auto;
     min-width: 0;
     overflow-wrap: anywhere;
+}
+.map-layer > span small {
+    color: var(--muted);
+    font-size: 0.875rem;
 }
 .map-layer > svg:first-child {
     color: var(--accent);
@@ -762,12 +770,12 @@ hr.map-layers-zoom {
     right: var(--toast-right);
     max-width: min(24rem, 100% - var(--inset) - var(--toast-right));
 }
-@media (min-width: 640px) {
+@media (min-width: 600px) {
     .map-screen:has(.map-review:not([inert])) .map-toast-region {
         max-width: min(24rem, 100% - 2 * var(--inset) - var(--toast-right) - var(--review-width));
     }
 }
-@media (max-width: 639.98px) {
+@media (max-width: 599.98px) {
     .map-screen:not(.immersive):has(.map-review:not([inert])) .map-toast-region {
         top: calc(var(--safe-top) + var(--nav) + 2 * var(--inset) + var(--review-height, 0px));
     }
@@ -1114,12 +1122,28 @@ hr.map-layers-zoom {
     font-size: 1.1rem;
     overflow-wrap: anywhere;
 }
-/* The focus is put on it to be read out; it is nothing to press. */
-.map-review-head h2:focus-visible {
-    outline: none;
+/* On a phone the playback controls stand below this card. Keep the map between them usable. */
+.map-review:not(:has(> .map-review-controller)) .map-review-head:has(.map-review-choices) h2 span {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
 }
-/* Who shared a friend's trip: a line under the name, in the muted ink the numbers' labels have. */
-.map-review-owner {
+.map-review-choices {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    min-width: 44px;
+    min-height: 44px;
+    padding-inline: 4px;
+    color: var(--accent);
+    font-size: 0.875rem;
+    font-weight: 700;
+}
+/* The recording time for a personal walk, or the name of the friend who shared theirs. */
+.map-review-owner,
+.map-review-date {
     margin: 0 6px 2px 0;
     color: var(--muted);
     font-size: 0.875rem;
@@ -1280,7 +1304,7 @@ hr.map-layers-zoom {
     overscroll-behavior: contain;
     padding: 12px;
 }
-.map-review:has(> .map-review-controller) :is(.map-stats, .map-review-owner, .map-publish) {
+.map-review:has(> .map-review-controller) :is(.map-stats, .map-review-owner, .map-review-date, .map-publish) {
     margin-right: 0;
 }
 .map-review:has(> .map-review-controller) .map-review-menu-list {
@@ -1474,15 +1498,17 @@ hr.map-layers-zoom {
     min-height: 44px;
     margin-block: -8px;
     padding-block: 8px;
+}
+.map-info-name {
     gap: 7px;
     text-align: left;
     overflow-wrap: anywhere;
 }
-.map-follow-name svg {
+.map-info-name svg {
     color: var(--accent);
     flex: none;
 }
-.map-follow-name:hover span {
+.map-info-name:hover span {
     text-decoration: underline;
 }
 .map-sheet-link {
@@ -1874,10 +1900,6 @@ hr.map-layers-zoom {
     line-height: 1.3;
     overflow-wrap: anywhere;
 }
-/* The focus is put on a route's title to be read out; it is nothing to press. */
-.map-finder-title h2:focus-visible {
-    outline: none;
-}
 .map-finder-title .square {
     flex: none;
     margin-top: 4px;
@@ -1896,6 +1918,7 @@ hr.map-layers-zoom {
 .map-finder-tabs button {
     position: relative;
     flex: 1 1 min-content;
+    gap: 6px;
     max-width: max-content;
     min-height: 52px;
     padding: 0;
@@ -1913,11 +1936,13 @@ hr.map-layers-zoom {
 .map-finder-tabs button:focus-visible {
     outline-offset: -3px;
 }
-/* Beside its word, and no part of the row: the words stand where they did. */
+/* The count goes with Mine when the tabs wrap. Leave room for it before Favourites. */
 .map-finder-tabs .map-badge {
-    position: absolute;
-    top: 6px;
-    left: calc(100% - 4px);
+    position: static;
+    min-width: max(18px, 1.5em);
+    height: auto;
+    line-height: max(18px, 1.5em);
+    border-radius: 2em;
 }
 /* One bar for both words, 100 px wide and scaled to the chosen one, on the head's line. */
 .map-finder-bar {
@@ -2277,12 +2302,17 @@ dialog:has(> .map-settings) {
         min-width: 0;
     }
 }
-@media (max-height: 510px) and (min-width: 640px) {
+@media (max-height: 510px) and (min-width: 600px) {
     .map-placing-bar {
         flex-direction: row;
         align-items: center;
-        gap: 14px;
+        gap: 10px;
         max-width: 52rem;
+        /* The hint can take three lines below the landscape header. Keep it clear of the crosshair. */
+        line-height: 1.2;
+    }
+    .map-placing-bar .btn {
+        padding-inline: 10px;
     }
     .map-placing-bar > :is(p, .map-field) {
         flex: 1;
@@ -2341,6 +2371,21 @@ dialog:has(> .map-settings) {
     flex: none;
     width: var(--scale);
     transition: translate var(--t-stage, var(--t-pane)) var(--ease);
+}
+/* At the largest text sizes the scale needs its own line and both must clear the map tools. */
+@media (max-width: 379.98px) {
+    .map-screen[data-routes] .map-credits-line {
+        flex-wrap: wrap;
+        row-gap: 0;
+    }
+    .map-screen[data-routes] .map-credits-button {
+        min-width: min(100%, 9em);
+    }
+}
+@container (width < 12rem) {
+    .map-screen:is([data-routes='card'], [data-routes='pick']) .map-credits {
+        margin-right: var(--beside);
+    }
 }
 /* The layers panel hangs down to the foot of most maps, and on a phone it is as wide. What it lies over fades while it is open,
    so that no corner looks out from under it: the line, and where the map is no wider the weather chip and the notes (and the
@@ -2558,7 +2603,7 @@ dialog.pane::backdrop {
     .map-screen.no-bar:not(.finding, .immersive) .map-terrain {
         grid-row-end: bar-end;
     }
-    .map-screen[data-walk='idle']:not(.paired) .map-finder {
+    .map-screen[data-walk='idle']:not(.paired) .map-finder:not([data-step]) {
         grid-row-end: bar-end;
     }
     .map-screen[data-walk='idle']:not(.paired) .map-finder-scroll {
@@ -2671,9 +2716,10 @@ dialog.pane::backdrop {
     }
 }
 
-/* From 744 px (an iPad mini on its end) the bar stands in the navbar, and its parts have the navbar's box (`.ctl`). */
-@media (min-width: 744px) {
-    .map-screen {
+/* On a tablet or a phone on its side the actions share the header. The phone's forecast and followed
+   route still need the single column, with their sheet over the bar and their tools on the map. */
+@media (min-width: 744px), (min-width: 600px) and (max-height: 510px) {
+    .map-screen:where(:not(.bare, .forecasting)) {
         --nav: 56px;
         /* Keep the bar centred until it would meet My position. Reserve Friends' space while the account loads. */
         --nav-end: 316px;
@@ -2691,7 +2737,7 @@ dialog.pane::backdrop {
     .map-header-end {
         gap: 2px;
     }
-    .map-bar {
+    :where(.map-screen:not(.bare, .forecasting)) > .map-bar {
         grid-area: head;
         align-self: end;
         justify-self: center;
@@ -2702,7 +2748,7 @@ dialog.pane::backdrop {
         background: none;
         box-shadow: none;
     }
-    .map-screen.immersive .map-bar {
+    .map-screen.immersive:where(:not(.bare, .forecasting)) .map-bar {
         translate: 0 calc(-100% - var(--safe-top));
     }
     .map-dock {
@@ -2817,7 +2863,7 @@ dialog.pane::backdrop {
         margin: 0;
         border-radius: 0 12px 12px 0;
     }
-    .map-sheet {
+    :where(.map-screen:not(.bare)) > .map-sheet {
         grid-area: terrain-start / 1 / results-end / -1;
         z-index: 2;
         align-self: start;
@@ -2830,10 +2876,10 @@ dialog.pane::backdrop {
         border-radius: 14px;
         box-shadow: var(--lift);
     }
-    .map-sheet.comes {
+    :where(.map-screen:not(.bare)) > .map-sheet.comes {
         --away: 0 -14px;
     }
-    .map-follow-hide svg {
+    :where(.map-screen:not(.bare)) .map-follow-hide svg {
         rotate: 180deg;
     }
     /* Beside the finder's column, over the map. */
@@ -2863,11 +2909,11 @@ dialog.pane::backdrop {
     .map-controls .btn {
         min-height: 50px;
     }
-    .map-screen {
+    .map-screen:where(:not(.bare, .forecasting)) {
         grid-template: 'head head' auto 'results terrain' minmax(0, 1fr) / 344px minmax(0, 1fr);
     }
     /* The finder's column is always in the grid: without the finder the terrain has it too. */
-    .map-terrain {
+    :where(.map-screen:not(.bare, .forecasting)) > .map-terrain {
         grid-area: terrain-start / 1 / terrain-end / -1;
     }
     .map-finder {
@@ -3050,7 +3096,25 @@ dialog.pane::backdrop {
 }
 /* A phone on its side has no room for a pane under the card and over the scale's line. The pane stands at the left on the map's
    lower edge, the credits beside it, and the rest of the map is free at the right (`map/room.ts` frames a line there). */
-@media (max-height: 510px) and (min-width: 640px) {
+@media (max-height: 510px) and (min-width: 600px) {
+    /* A synced walk has one more action. Use the controller's width to keep it beside the numbers. */
+    .map-screen:has(.map-review > .map-publish) {
+        --review-width: 400px;
+    }
+    .map-review:has(> .map-publish) {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 7rem;
+        column-gap: 8px;
+    }
+    .map-review-head {
+        grid-column: 1 / -1;
+    }
+    .map-review .map-publish {
+        grid-area: 2 / 2 / 4;
+        flex-direction: column;
+        gap: 2px;
+        margin-top: 0;
+    }
     .map-screen .map-foot > .map-review-controller {
         align-self: flex-start;
         max-width: 400px;
@@ -3076,7 +3140,7 @@ dialog.pane::backdrop {
     }
 }
 /* Beside the pane a small phone has room for the credits' words alone, and in their box OK stands under the text. */
-@media (max-height: 510px) and (min-width: 640px) and (max-width: 743.98px) {
+@media (max-height: 510px) and (min-width: 600px) and (max-width: 743.98px) {
     .has-pane .map-foot:has(> .map-review-controller) .map-scale {
         display: none;
     }
@@ -3086,8 +3150,8 @@ dialog.pane::backdrop {
         overflow-wrap: anywhere;
     }
 }
-/* A low window has more room beside the card than under it: the review's menu stands there, whole. */
-@media (max-height: 510px) and (min-width: 640px) {
+/* A low window has more room beside the card than under it once even the wider owner's card fits. */
+@media (max-height: 510px) and (min-width: 744px) {
     .map-review-menu-list {
         transform-origin: 0 30px;
         top: 0;
@@ -3183,6 +3247,11 @@ dialog.pane::backdrop {
             grid-area: foot;
             align-self: start;
         }
+        /* Routes makes Trips the taller column. Move the zoom buttons under Details when that
+           column is free, keeping the last row in reach on a short landscape phone. */
+        .map-screen:not(.bare) .map-layers-menu:not(:has(> [aria-labelledby='map-layers-warnings'])) {
+            grid-template: 'bases privacy' auto 'trips details' auto 'trips foot' auto 'weather weather' auto / 1fr 1fr;
+        }
     }
     /* A map this wide has room for the words of three: every row is then in sight. The first is the widest, for Full screen
        beside minus and plus, and the second has the longest word (Spanish). While a route is followed on a phone the menu's
@@ -3197,6 +3266,15 @@ dialog.pane::backdrop {
             /* Leave 174px for the days, 44px for the button, a 6px gap and the row's two 7px insets. */
             column-gap: 8px;
             width: min(720px, 100cqw - var(--beside) - 2 * var(--inset));
+        }
+        .map-screen:not(.bare)
+            .map-layers-menu:has(> [aria-labelledby='map-layers-warnings']):not(
+                :has(> [aria-labelledby='map-layers-weather'])
+            ) {
+            grid-template: 'bases privacy privacy' auto 'trips warnings details' auto 'trips warnings foot' auto / minmax(
+                    0,
+                    1fr
+                ) 238px minmax(0, 1fr);
         }
     }
 }
@@ -3226,9 +3304,12 @@ dialog:has(> .map-friends-panel) {
     border-bottom-left-radius: 0;
     border-bottom-right-radius: 0;
 }
-/* While the lists are on their way: about what the panel holds without a friend, so that it does not jump when they come. */
+/* Reserve room for the empty list while Friends loads. The optional invitation adds one row. */
 .map-friends-panel:not(:has(#friends-list-title, > [role='alert'])) {
     min-height: 13.25rem;
+    &:has(> .with-invitation) {
+        min-height: 17.8rem;
+    }
 }
 @media (min-width: 700px) {
     dialog:has(> .map-friends-panel) {
@@ -3275,43 +3356,116 @@ dialog:has(> .map-friends-panel)::backdrop {
     }
 }
 
-/* A walk under the pointer must stay visible alongside the choice, also on a narrow screen. */
-dialog.heat-walks {
-    width: min(340px, 100% - 24px);
-    max-width: none;
-    margin: auto var(--inset) var(--inset) auto;
-    max-height: min(48dvh, 480px);
-    padding-bottom: 12px;
-}
-dialog.heat-walks::backdrop {
-    background: transparent;
-    backdrop-filter: none;
-}
-.heat-rows button {
-    display: grid;
-    width: 100%;
-    gap: 2px;
-    min-height: 48px;
-    padding: 8px;
-    text-align: left;
-    border-radius: var(--radius);
-}
-.heat-rows strong {
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-}
-.heat-rows span {
-    color: var(--muted);
-    font-size: 0.875rem;
-    font-variant-numeric: tabular-nums;
-}
-.heat-rows button:is(:hover, :focus-visible) {
-    background: var(--selected);
-}
-@media (width < 744px) {
-    dialog.heat-walks {
-        margin-inline: auto;
-        margin-bottom: calc(var(--inset) + var(--safe-bottom));
+/* The first search uses the visible map, before the card and its stylesheet have loaded. */
+@media (max-width: 743.98px) and (min-height: 511px), (max-width: 599.98px) {
+    .map-screen .map-finder:is([data-step='open'], [data-step='list']) {
+        height: min(400px, 55dvh);
     }
+    /* Large text puts the tabs and activity on new lines. Keep two results in view on tall phones,
+       leaving the map tools and both 12px insets clear. */
+    @media (min-height: 728px) {
+        .map-screen .map-finder[data-step='list'][data-height='half'] {
+            height: clamp(400px, 17.5rem, min(560px, 100dvh - var(--nav) - var(--safe-top) - 246px));
+        }
+    }
+    .map-screen .map-finder[data-step][data-height='full'] {
+        height: calc(100dvh - var(--nav) - var(--safe-top) - 8px);
+    }
+    .map-screen .map-finder[data-step]:not([data-small]) {
+        grid-row-end: bar-end;
+    }
+    .map-screen:is([data-routes='card'], [data-routes='pick']) .map-foot {
+        bottom: calc(var(--card-height, 98px) + 20px);
+    }
+}
+@media (min-width: 744px) and (min-height: 511px) {
+    .map-screen[data-routes] {
+        grid-template-columns: 392px minmax(0, 1fr);
+    }
+    /* Its column is narrower again the moment the finder closes. */
+    .map-screen .map-finder[data-step='list'] {
+        width: 392px;
+    }
+}
+
+/* A low landscape phone leaves the height of the map to the trail. */
+@media (min-width: 600px) and (max-height: 510px) {
+    .map-screen:where(:not(.bare, .forecasting)) {
+        grid-template-columns: 320px minmax(0, 1fr);
+    }
+    .map-screen .map-finder[data-step] {
+        --from: -100% 0;
+        height: auto;
+        grid-row-end: terrain-end;
+    }
+}
+@media (min-width: 600px) and (max-width: 743.98px) and (max-height: 510px) {
+    .map-screen,
+    .map-screen.paired {
+        --nav-end: 266px;
+        --bar-width: min(358px, 100% - var(--nav-end) - 64px);
+    }
+    .map-screen:has(.moderator) {
+        --nav-end: 296px;
+    }
+    .map-header .brand {
+        min-width: 44px;
+        font-size: 0;
+        gap: 0;
+    }
+    .map-here {
+        width: 62px;
+        flex-direction: column;
+        gap: 0;
+        font-size: 12px;
+    }
+    .moderator .map-here {
+        width: 44px;
+    }
+    .moderator .map-here span {
+        display: none;
+    }
+    .map-act {
+        width: min(70px, (100% - 136px) / 2);
+    }
+    .map-act svg {
+        display: block;
+    }
+    .map-act > svg + span {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+        clip-path: inset(50%);
+    }
+    .map-pair:has(> .map-record:not([inert])) {
+        grid-template-columns: minmax(0, 1fr) 132px;
+    }
+}
+
+.heat-legend {
+    /* Align the scale with the switch's wording and its right edge. */
+    margin: 2px 7px 8px 38px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    justify-content: space-between;
+    color: var(--muted);
+    font-size: 0.8125rem;
+}
+.heat-legend::before {
+    content: '';
+    flex-basis: 100%;
+    height: 8px;
+    border-radius: 4px;
+    background: linear-gradient(
+        to right,
+        var(--heat-low),
+        var(--heat-two),
+        var(--heat-three),
+        var(--heat-mid),
+        var(--heat-six),
+        var(--heat-eight),
+        var(--heat-high)
+    );
 }

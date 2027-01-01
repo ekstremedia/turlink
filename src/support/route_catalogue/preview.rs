@@ -62,6 +62,9 @@ pub struct Preview {
 #[derive(Debug, Serialize)]
 pub struct Section {
     pub section: usize,
+    /// One-based display number along the route. Never sent to the geometry endpoint.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub position: Option<usize>,
     pub shape: String,
     pub length_m: i64,
     /// As a route's: `part` or `all` of it is by boat, and how many metres of `length_m` are.
@@ -89,9 +92,9 @@ pub struct Described {
     /// Distinct mapped segments, including any boat crossings on a mixed route.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub segment_count: Option<i32>,
-    /// Combined mapped length when there is no single way through, without gaps or boat crossings.
+    /// Direction of the part strip, south to north (`ns`) or west to east (`we`). Absent when it would mislead.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub mapped_m: Option<i64>,
+    pub axis: Option<String>,
     /// How much of a walking route its source says runs along a car road.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub road_m: Option<i64>,
@@ -328,7 +331,6 @@ async fn route(generation: i64, group: i32, id: Uuid, follow_off: bool, is_close
     #[derive(Deserialize)]
     struct Measurements {
         segment_count: Option<i32>,
-        mapped_m: Option<f64>,
         road_m: Option<f64>,
         over_water: bool,
         #[serde(flatten)]
@@ -360,13 +362,16 @@ async fn route(generation: i64, group: i32, id: Uuid, follow_off: bool, is_close
         partial: Option<bool>,
         within_limits: Option<bool>,
         parts: Option<Json<Vec<StoredPart>>>,
+        place: Option<String>,
+        positions: Option<Json<Vec<usize>>>,
+        axis: Option<String>,
     }
 
     // Only a publication made before all of the measurements were stored has to read any source segments here.
     let row = db::query!(
         "SELECT s.label, s.name, s.number, s.activity, to_jsonb(s.special_types) AS special_types, s.grade_state, s.grade, s.shape,
                 s.section_count AS sections, s.line_length_m AS length_m, s.marking, s.crossing, s.crossing_m,
-                s.west, s.south, s.east, s.north,
+                s.west, s.south, s.east, s.north, a.place, a.axis, to_jsonb(a.positions) AS positions,
                 p.lines::text AS lines, p.shown_runs < p.run_count AS partial, t.within_limits, p.sections AS parts,
                 (i.created_at AT TIME ZONE 'Europe/Oslo')::date::text AS added_on,
                 CASE WHEN p.measurements -> 'line_m' IS NOT NULL THEN p.measurements
@@ -375,6 +380,7 @@ async fn route(generation: i64, group: i32, id: Uuid, follow_off: bool, is_close
            JOIN route_identities i ON i.public_id = {id}::uuid
            LEFT JOIN route_traversals t ON t.generation_id = s.generation_id AND t.group_id = s.group_id
            LEFT JOIN route_previews p ON p.generation_id = s.generation_id AND p.group_id = s.group_id
+           LEFT JOIN route_tile_labels a ON a.generation_id = s.generation_id AND a.group_id = s.group_id
           WHERE s.generation_id = {generation} AND s.group_id = {group}"
     )
     .select_as::<Row>()
@@ -412,6 +418,7 @@ async fn route(generation: i64, group: i32, id: Uuid, follow_off: bool, is_close
 
                 Section {
                     section,
+                    position: row.positions.as_ref().and_then(|values| values.0.get(section).copied()),
                     length_m: whole_metres(part.length_m),
                     crossing_m: part.crossing_m.map(whole_metres),
                     shape: part.shape,
@@ -431,6 +438,8 @@ async fn route(generation: i64, group: i32, id: Uuid, follow_off: bool, is_close
             summary: Summary {
                 community_revision: None,
                 kind: "route",
+                place: row.place,
+                mapped_m: measured.lines.mapped_m.map(whole_metres).filter(|&m| m > 0),
                 id,
                 route_id: None,
                 covers_route: None,
@@ -459,7 +468,7 @@ async fn route(generation: i64, group: i32, id: Uuid, follow_off: bool, is_close
             },
             added_on: row.added_on,
             segment_count: measured.segment_count,
-            mapped_m: measured.mapped_m.map(whole_metres).filter(|&m| m > 0),
+            axis: row.axis,
             road_m: measured.road_m.map(whole_metres).filter(|&m| m > 0),
             end: None,
             start_evidence: None,
@@ -490,6 +499,7 @@ async fn outing(
         label: String,
         name: Option<String>,
         number: Option<String>,
+        place: Option<String>,
         activity: String,
         special_types: Json<Vec<String>>,
         grade_state: String,
@@ -524,7 +534,8 @@ async fn outing(
                 (o.created_at AT TIME ZONE 'Europe/Oslo')::date::text AS added_on,
                 route_outing_covers({generation}, {group}, c.feature_ids, r.document ->> 'activity') AS covers_route,
                 -- An outing is called what its route is called.
-                t.label, t.name, t.number, r.document ->> 'activity' AS activity, to_jsonb(c.special_types) AS special_types,
+                t.label, t.name, t.number, a.place, r.document ->> 'activity' AS activity,
+                to_jsonb(c.special_types) AS special_types,
                 c.grade_state, c.grade, r.document ->> 'finish' AS finish, c.one_way_m, c.total_m,
                 c.marking, c.crossing, c.crossing_m,
                 EXISTS (SELECT 1 FROM route_features f
@@ -547,6 +558,7 @@ async fn outing(
            JOIN route_identities i ON i.id = o.identity_id
            JOIN route_outing_outcomes c ON c.generation_id = {generation} AND c.review_id = r.id
            JOIN route_summaries t ON t.generation_id = {generation} AND t.group_id = {group}
+           LEFT JOIN route_tile_labels a ON a.generation_id = t.generation_id AND a.group_id = t.group_id
           WHERE r.id = {review}"
     )
     .select_as::<Row>()
@@ -580,6 +592,8 @@ async fn outing(
             summary: Summary {
                 community_revision: None,
                 kind: "outing",
+                place: row.place,
+                mapped_m: None,
                 id: row.id,
                 route_id: Some(row.route_id),
                 // As in a list: one whose review has run out stands for its route no more.
@@ -609,7 +623,7 @@ async fn outing(
             },
             added_on: row.added_on,
             segment_count: None,
-            mapped_m: None,
+            axis: None,
             road_m: None,
             end: told(end),
             start_evidence: row.start_evidence.filter(|_| !is_suspended),
