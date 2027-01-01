@@ -1070,16 +1070,17 @@ test('trip and contributor pages load no map, WebAssembly, worker or trip view u
         gpxFiles().parser,
         gpxFiles().worker,
     ];
+    // Every page has what moves the focus: the way past the header, and to the title of the next page (`app.ts`, `focus.ts`).
     const budgets = {
         // The shared account client rechecks hidden zones when retrying a photo upload. The gallery waits
         // for a press. Measured 387,221 / 140,011 / 123,238.
         'resources/js/pages/Trip.vue': { raw: 389_158, gzip: 140_712, brotli: 123_855 },
-        // The shared link can retry a lost view or story. Measured 331,049 / 118,232 / 103,539.
-        'resources/js/pages/SharedTrip.vue': { raw: 332_705, gzip: 118_824, brotli: 104_057 },
-        // The contributor table needs only the small SVG drawings. Account requests load on demand: 326,691 / 115,778 / 101,477.
-        'resources/js/pages/RouteAuthor.vue': { raw: 328_325, gzip: 116_357, brotli: 101_985 },
-        // A walk shared live. The friendship controls, the password form and the map are on demand: 329,908 / 117,436 / 102,888.
-        'resources/js/pages/PublicWalk.vue': { raw: 331_558, gzip: 118_023, brotli: 103_402 },
+        // The shared link can retry a lost view or story. Measured 334,470 / 119,474 / 104,721.
+        'resources/js/pages/SharedTrip.vue': { raw: 336_142, gzip: 120_071, brotli: 105_245 },
+        // The contributor table needs only the small SVG drawings. Account requests load on demand: 330,818 / 117,046 / 102,594.
+        'resources/js/pages/RouteAuthor.vue': { raw: 332_472, gzip: 117_631, brotli: 103_107 },
+        // A walk shared live. The friendship controls, the password form and the map are on demand: 333,402 / 118,356 / 103,813.
+        'resources/js/pages/PublicWalk.vue': { raw: 335_069, gzip: 118_948, brotli: 104_332 },
     };
     for (const [page, budget] of Object.entries(budgets)) {
         const files = new Set([...withImports('resources/js/app.ts'), ...withImports(page)]);

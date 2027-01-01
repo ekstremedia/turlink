@@ -63,8 +63,10 @@ can open the panel directly through its own single-use, five-minute confirmation
 required and the credential counter checked under row lock.
 
 Below it sits only the password field, with the signed-in email kept off screen (`autocomplete="username"`) for
-password managers. The profile's separate reminder still asks password managers to leave it alone because
-submitting it immediately starts adding a new credential.
+password managers. The profile's separate reminder, and the question before an account is deleted, say that they hold
+the current password (`autocomplete="current-password"`, WCAG 1.3.5), so that the browser can offer it. They still ask
+password managers that are extensions to leave the field alone (`byHand` in `TextField.vue`), because submitting it
+immediately starts adding a new credential, or deletes the account.
 
 If an administrator has no passkey yet, confirming with the password offers to add one on this device (reusing the
 normal `/profile/passkeys` ceremony, satisfied by the recent sign-in recorded when the panel opens). **Skip** goes

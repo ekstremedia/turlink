@@ -49,6 +49,12 @@
         padding: 48px 0 88px;
     }
 }
+/* The foot has one link more than the front page's. Set closer on a phone, the Norwegian ones keep to two lines. */
+@media (max-width: 699px) {
+    .answers .quiet-foot nav {
+        column-gap: clamp(8px, 20vw - 64px, 14px);
+    }
+}
 /* Set the heart beside the introduction when the reading column leaves room for it. */
 @media (min-width: 64rem) {
     .answers .page-contours svg {

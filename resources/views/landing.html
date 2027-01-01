@@ -15,7 +15,8 @@
     and handles language changes in place. "About" is a page of its own (about.html), and the language links
     in the header work without any script.
 
-    It says three things and asks for one: the page is one screen, with one button.
+    It says three things and asks for one: the page is one screen, with one button that leads on. The small one beside
+    the heading only holds its words still.
 -#}
 {%- macro icon(name, size=20) -%}
 <svg aria-hidden="true" width="{{ size }}" height="{{ size }}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">{{ icons[name] | safe }}</svg>
@@ -41,6 +42,7 @@
         <div class="quiet front summit">
             {% include "partials.summit" %}
             <header class="quiet-head wrap">
+                {% include "partials.skip" %}
                 <a class="brand" href="{{ home_href }}" aria-label="{{ t['nav.home_label'] }}">
                     <svg aria-hidden="true" viewBox="0 0 50 40" fill="none">
                         <path d="M2 34 19 5l9 15.5 5.7-9.5L47 34H31L19 14 7.5 34Z" fill="currentColor"/>
@@ -52,32 +54,20 @@
                 <a class="quiet-link when-account" href="{{ profile_href }}">{{ t["nav.profile"] }}</a>
                 {% include "partials.reading_tools" %}
             </header>
-            <main class="quiet-main wrap">
+            <main id="main" tabindex="-1" class="quiet-main wrap">
                 {# Screen readers and search engines get a heading that never changes. What people see is the block beside it,
                    where the first word changes (partials/changing_words.html). #}
                 <h1 class="sr-only">{{ t["landing.heading"] }}</h1>
                 <div class="say">
                     <span aria-hidden="true" data-words="{{ words }}"><span>{{ first_word }}</span><span class="next">{{ first_word }}</span></span>
                     <span aria-hidden="true">{{ t["landing.words_still"] }}</span>
+                    {#- Stops the words, and lets them change again (partials/changing_words.html). -#}
+                    <button type="button" class="square hold"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5v14M15 5v14"/><path d="m7 4 13 8-13 8Z"/></svg><span class="sr-only">{{ t["landing.words_stop"] }}</span><span class="sr-only">{{ t["landing.words_go"] }}</span></button>
                 </div>
                 <p>{{ t["landing.intro"] }}</p>
                 <a class="btn primary big" href="{{ map_href }}">{{ t["landing.cta"] }}</a>
             </main>
-            <footer class="quiet-foot wrap">
-                <nav aria-label="{{ t['nav.more'] }}">
-                    <a href="{{ gpx_href }}">{{ t["nav.gpx"] }}</a>
-                    <a href="{{ about_href }}">{{ t["nav.about"] }}</a>
-                    <a href="{{ changelog_href }}">{{ t_changelog }}</a>
-                    <a href="{{ sources_href }}">{{ sources_label }}</a>
-                    <a href="{{ privacy_href }}">{{ t["nav.about_privacy"] }}</a>
-                    <a href="{{ terms_href }}">{{ t["nav.about_terms"] }}</a>
-                    {% if repository_href is defined -%}
-                    <a class="github" href="{{ repository_href }}" rel="noreferrer" aria-label="{{ t['landing.github'] }}" title="{{ t['landing.github'] }}">
-                        {% include "partials.github" %}
-                    </a>
-                    {%- endif %}
-                </nav>
-            </footer>
+            {% include "partials.footer" %}
         </div>
 
         {% include "partials.changing_words" %}

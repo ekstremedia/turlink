@@ -1094,15 +1094,73 @@ test.describe('direct editing on a route', () => {
             await page.mouse.move(2, 2);
             await expect(label).toHaveCSS('opacity', '0');
         }
+        // WCAG 1.4.13: the pointer can go over to the words and rest there, and to press them is not to press the button.
+        const undo = tool(page, 'undo');
+        const name = undo.locator('.label');
+        const words = async () => {
+            const box = (await name.boundingBox())!;
+            return [box.x + box.width / 2, box.y + box.height / 2] as const;
+        };
+        await undo.hover();
+        await page.mouse.move(...(await words()), { steps: 12 });
+        await page.mouse.down();
+        await page.mouse.up();
+        await expect(name).toHaveCSS('opacity', '1');
+        await expect(tool(page, 'redo')).toBeDisabled();
+        // Escape closes it where the pointer is, and it is back when the pointer is.
+        await page.keyboard.press('Escape');
+        await expect(name).toHaveCSS('opacity', '0');
+        await page.mouse.move(2, 2);
+        await undo.hover();
+        await expect(name).toHaveCSS('opacity', '1');
+        await page.mouse.move(2, 2);
+
         await tool(page, 'undo').focus();
         await page.keyboard.press(browserName === 'webkit' && process.platform === 'darwin' ? 'Alt+Tab' : 'Tab');
         await expect(tool(page, 'clear')).toBeFocused();
         await expect(tool(page, 'clear')).toHaveText('Tøm rute');
+        await expect(tool(page, 'clear').locator('.label')).toHaveCSS('opacity', '1');
+        await page.keyboard.press('Escape');
+        await expect(tool(page, 'clear').locator('.label')).toHaveCSS('opacity', '0');
+        await expect(tool(page, 'clear')).toBeFocused();
         await page.keyboard.press('Enter');
         await expect(status(page)).toContainText(points(0));
         await expect(tool(page, 'undo')).toBeFocused();
         await page.keyboard.press('Enter');
         await expect(status(page)).toContainText(points(2));
+    });
+
+    test('the name of an arrow never lies over another button', async ({ page }) => {
+        const at = await segment(page);
+        // The bubble is a part of its button, so a press in the middle of a button it lies over meets that one.
+        const covered = (id: string) =>
+            tool(page, 'toolbar').evaluate(
+                (panel, id) =>
+                    [...panel.querySelectorAll<HTMLElement>('button')]
+                        .filter((button) => {
+                            const { x, y, width, height } = button.getBoundingClientRect();
+                            const top = document.elementFromPoint(x + width / 2, y + height / 2);
+                            return button.dataset.edit !== id && !!top?.closest(`[data-edit="${id}"]`);
+                        })
+                        .map((button) => button.dataset.edit),
+                id,
+            );
+        const check = async (ids: string[]) => {
+            for (const id of ids) {
+                const button = tool(page, id);
+                await button.scrollIntoViewIfNeeded();
+                await button.hover();
+                await expect
+                    .poll(() => button.evaluate((one) => getComputedStyle(one, '::after').opacity), { message: id })
+                    .toBe('1');
+                expect(await covered(id), id).toEqual([]);
+            }
+        };
+        const ways = ['west', 'north', 'south', 'east'];
+        await page.mouse.click(at.x - 96, at.y);
+        await check([...ways.map((way) => `nudge-${way}`), 'previous', 'next']);
+        await tool(page, 'tool-draw').click();
+        await check(ways.map((way) => `draw-${way}`));
     });
 
     test('left toolbar edits in place, switches from split to merge and fits a shorter map', async ({ page }) => {

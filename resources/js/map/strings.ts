@@ -274,9 +274,14 @@ export const hereWords = (locale: string): HereWords => hereNames[locale] ?? her
 
 const mapNames: Record<string, string> = { nb: 'Kart', nn: 'Kart', en: 'Map', es: 'Mapa' };
 
-/** Names the map in `host` in the page's language for a screen reader: MapLibre calls it "Map" everywhere. */
+/**
+ * Names the map in `host`, and the button of its compact credits, in the page's language. MapLibre calls them "Map" and "Toggle
+ * attribution" everywhere. Call it as soon as the map is made, and again when the language changes.
+ */
 export function nameMap(host: HTMLElement, locale: string) {
     host.querySelector('.maplibregl-canvas')?.setAttribute('aria-label', mapNames[locale] ?? mapNames.nb!);
+    const credits = host.querySelector<HTMLElement>('.maplibregl-ctrl-attrib-button');
+    credits?.setAttribute('aria-label', (credits.title = kartStrings(locale).helpDataHeading!));
 }
 
 /** Nynorsk and Spanish, for the test that every key kart3d knows is translated. */

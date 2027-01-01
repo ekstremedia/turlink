@@ -59,7 +59,10 @@ pub async fn show(
     let reading = TripPolicy::reading(&user, &trip).await?;
     (reading == Some(Reading::Owner)).then_some(()).or_abort(404)?;
 
-    head::merge(Head::new().title(locale.t("trip.page.title")).hidden_from_robots());
+    // The walk's own name, so that several open walks can be told apart. Only its owner comes this far: the page of a
+    // share code never says a name in its title (`shared_page`).
+    let title = trip.name.as_deref().unwrap_or(locale.t("trip.page.title"));
+    head::merge(Head::new().title(title).hidden_from_robots());
 
     Ok(inertia::render(
         "Trip",

@@ -92,7 +92,7 @@ describe('the users table', () => {
         expect(text(cells[4]!)).toBe(nb['admin.users.never']);
         expect(text(cells[5]!)).toBe(written(1234));
         expect(text(cells[6]!)).toBe(nb['admin.status.banned']);
-        expect(text(host.querySelector('[role="status"]'))).toBe('Totalt: 60');
+        expect(text(host.querySelector('[role="status"]'))).toBe('Totalt: 60 · Side 2 av 3');
     });
 
     it('marks the column the list is ordered by, and only that one', async () => {

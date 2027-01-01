@@ -49,6 +49,8 @@ export type Photo = {
     place_id?: string;
     place_kind?: string;
     review?: 'pending' | 'accepted' | 'rejected';
+    /** What the photo shows, in the walker's words. Absent when nobody has said it. */
+    description?: string;
     id: string;
     gps?: PhotoGps;
     taken_at_ms?: number;

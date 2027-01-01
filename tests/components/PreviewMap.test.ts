@@ -12,12 +12,14 @@ import { mountPage, unmountPages } from './mount';
 let view: ReturnType<typeof fakeMap>;
 const loaded = vi.fn();
 const watched = vi.fn();
+const named = vi.fn();
 const makeMap = vi.fn(function () {
     return { ...view.map, once: loaded, resize: vi.fn(), remove: vi.fn() };
 });
 vi.mock('../../resources/js/map/live', async () => ({
     registerProtocols: vi.fn(),
     compactPreviewCredits: vi.fn(),
+    nameMap: (...args: unknown[]) => named(...args),
     watchLostTiles: watched,
     isLostTile: (await import('../../resources/js/map/live-style')).isLostTile,
     Map: makeMap,
@@ -51,6 +53,7 @@ beforeEach(() => {
     makeMap.mockClear();
     loaded.mockClear();
     watched.mockClear();
+    named.mockClear();
     online = false;
     vi.stubGlobal(
         'fetch',
@@ -80,6 +83,8 @@ describe('the preview of a route in poor signal', () => {
         window.dispatchEvent(new Event('online'));
         await vi.advanceTimersByTimeAsync(5 * 60_000);
         expect(makeMap).toHaveBeenCalledTimes(1);
+        // The map's own name, and that of its credits, would be English otherwise.
+        expect(named.mock.calls).toEqual([[host.querySelector('.plan-map-canvas'), 'nb']]);
     });
 
     it('writes to the console what goes wrong with the map, and not every tile that was lost', async () => {

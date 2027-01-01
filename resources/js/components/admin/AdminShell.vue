@@ -46,16 +46,16 @@ const open = (href: string) =>
 <template>
     <div class="admin">
         <SiteHeader :languages="languages" />
+        <nav class="admin-nav wrap" :aria-label="t('admin.nav.label')">
+            <Link
+                v-for="module in modules"
+                :key="module.href"
+                :href="module.href"
+                :aria-current="open(module.href) ? 'page' : undefined"
+                ><AppIcon :name="module.icon" :size="18" />{{ module.label }}</Link
+            >
+        </nav>
         <main class="admin-main wrap">
-            <nav class="admin-nav" :aria-label="t('admin.nav.label')">
-                <Link
-                    v-for="module in modules"
-                    :key="module.href"
-                    :href="module.href"
-                    :aria-current="open(module.href) ? 'page' : undefined"
-                    ><AppIcon :name="module.icon" :size="18" />{{ module.label }}</Link
-                >
-            </nav>
             <slot />
         </main>
         <AppNotice :text="notice" :occasion="page.flash" />

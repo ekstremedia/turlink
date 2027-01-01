@@ -33,7 +33,7 @@ pub fn show(
         "Map",
         props! {
             locale => locale.code(),
-            // `nav.`: only the keys this page uses (the compact header's brand, theme switch and menu, the dock's label,
+            // `nav.`: only the keys this page uses (the compact header's brand, theme switch and menu,
             // the About dialog and the dialogs' close button), not the site header's `nav.main`; each is a prefix, so
             // `nav.about` brings the About texts and `nav.home` the brand's label. `common.` is the name of the menu's
             // languages. The recorder uses symbols (`record/format.ts`). `trip.name.` is the day-and-month shape a
@@ -43,7 +43,7 @@ pub fn show(
             // is the same for everyone.
             messages => locale.messages(&[
                 "map.", "common.", "photos.", "trip.page.draft_changed", "trip.name.","nav.about", "nav.close", "nav.example", "nav.find", "nav.gpx", "nav.home",
-                "nav.login", "nav.map", "nav.menu", "nav.more", "nav.open_menu", "nav.profile", "nav.stats", "nav.theme_",
+                "nav.login", "nav.menu", "nav.more", "nav.open_menu", "nav.profile", "nav.stats", "nav.theme_",
                 "stats.walked", "stats.time", "stats.steps", "stats.climb", "stats.calories", "stats.kcal", "stats.unknown",
                 "units.metres", "units.kilometres", "units.duration_",
             ]),

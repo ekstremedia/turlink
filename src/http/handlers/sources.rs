@@ -8,7 +8,7 @@ use laravel::view::View;
 
 use crate::support::Locale;
 use crate::support::design::{CONTOUR_HEART, ICONS, SOURCES_CSS};
-use crate::support::public_pages::{PublicPage, REPOSITORY_URL};
+use crate::support::public_pages::{PublicPage, REPOSITORY_URL, foot_links};
 
 /// The same ordered topics, permanent IDs and reading links that build docs/sources.md.
 static TOPICS: LazyLock<serde_json::Value> = LazyLock::new(|| {
@@ -23,7 +23,7 @@ pub fn show(locale: Locale) -> View {
         "sources",
         data! {
             locale => locale.code(),
-            t => locale.messages(&["sources.", "nav.", "common."]),
+            t => locale.messages(&["sources.", "landing.github", "nav.", "common."]),
             languages => Locale::switcher(page.path()),
             css => SOURCES_CSS.as_str(),
             contours => CONTOUR_HEART,
@@ -32,6 +32,7 @@ pub fn show(locale: Locale) -> View {
             repository_href => REPOSITORY_URL,
             about_href => locale.path(PublicPage::About.path()),
             topics => &*TOPICS,
+            foot => foot_links(page, locale),
         },
     )
 }

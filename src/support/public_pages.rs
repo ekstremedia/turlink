@@ -7,6 +7,7 @@
 
 use laravel::head::schema::{Organization, WebSite};
 use laravel::head::{Head, OgImage, OgType};
+use serde::Serialize;
 
 use crate::support::Locale;
 use crate::support::locale::SITE_URL;
@@ -122,6 +123,35 @@ impl PublicPage {
             _ => head.title(self.title(locale)),
         }
     }
+}
+
+/// A link at the foot of a plain page: where it leads and what it says.
+#[derive(Serialize)]
+pub struct FootLink {
+    href: String,
+    label: &'static str,
+}
+
+/// The ways on from the foot of `page`, in the same order everywhere, so that each page can be found from every other (WCAG
+/// 2.4.5 and 3.2.3). Two are left out. `/teknologi` is hidden on purpose. The front page does not name the routes, which would
+/// give its links a third row on a phone: every page it leads to does.
+pub fn foot_links(page: PublicPage, locale: Locale) -> Vec<FootLink> {
+    [
+        (PublicPage::Gpx, "nav.gpx"),
+        (PublicPage::Routes, "route_page.heading"),
+        (PublicPage::About, "nav.about"),
+        (PublicPage::Changelog, "changelog.heading"),
+        (PublicPage::Sources, "sources.heading"),
+        (PublicPage::Privacy, "nav.about_privacy"),
+        (PublicPage::Terms, "nav.about_terms"),
+    ]
+    .into_iter()
+    .filter(|(to, _)| page != PublicPage::Front || *to != PublicPage::Routes)
+    .map(|(to, label)| FootLink {
+        href: locale.path(to.path()),
+        label: locale.t(label),
+    })
+    .collect()
 }
 
 /// The name and logo shared by the front page and About.

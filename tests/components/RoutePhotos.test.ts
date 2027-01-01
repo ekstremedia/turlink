@@ -337,11 +337,20 @@ describe('route photo gallery', () => {
     });
 
     it('requires the full review image and refreshes a stale decision without reporting an approval', async () => {
-        const pending: Photo = { ...photo, method: 'manual', review: 'pending', forReview: true };
+        const words = 'En bro over elva';
+        const pending: Photo = {
+            ...photo,
+            method: 'manual',
+            review: 'pending',
+            forReview: true,
+            description: words,
+        };
         send.mockResolvedValueOnce(answer({ photos: [] }))
             .mockResolvedValueOnce(answer({ photos: [] }))
             .mockResolvedValueOnce(answer({}, 409));
         const panel = await mount('route', [pending.id], { reviews: [pending] });
+        // Whoever approves the photo has read what it is said to show, and sends back just that.
+        expect(panel.textContent).toContain(words);
         const approve = panel.querySelector<HTMLButtonElement>('.photo-approval .primary')!;
         const image = () => panel.querySelector<HTMLImageElement>('.photo-large')!;
         expect(image().getAttribute('src')).toBe(`/admin/reviews/photos/${pending.id}`);
@@ -359,7 +368,11 @@ describe('route photo gallery', () => {
             expect(panel.querySelector('[role=alert]')?.textContent).toBe(nb['community.photos.stale']),
         );
         expect(send.mock.calls[2]![0]).toBe('/admin/reviews/photos');
-        expect(JSON.parse(send.mock.calls[2]![1]!.body as string)).toEqual({ id: pending.id, action: 'approve' });
+        expect(JSON.parse(send.mock.calls[2]![1]!.body as string)).toEqual({
+            id: pending.id,
+            action: 'approve',
+            description: words,
+        });
         expect(changed).toHaveBeenCalledExactlyOnceWith();
         expect(close).not.toHaveBeenCalled();
     });

@@ -133,12 +133,15 @@ const codeForm = useTemplateRef<HTMLFormElement>('codeForm');
 const verifying = ref(false);
 const verificationError = ref('');
 const emailCode = ref('');
+/** What the server says of a wrong or expired code, on the field. */
+const codeError = ref<string>();
 
 /** Only this signed-in browser can return the code. Expiry and the current address are checked on the server. */
 function verifyEmail(send: boolean) {
     if (verifying.value) return;
     verifying.value = true;
     verificationError.value = '';
+    codeError.value = undefined;
     router.post(
         path(send ? '/profile/email-code' : '/profile/email-verification'),
         send ? {} : { code: emailCode.value },
@@ -151,6 +154,10 @@ function verifyEmail(send: boolean) {
                     await nextTick();
                     codeForm.value?.querySelector('input')?.focus();
                 }
+            },
+            onError: (errors: Record<string, string>) => {
+                codeError.value = errorText(i18n, errors.code);
+                void focusFirstInvalid();
             },
             onHttpException: ({ status }: { status: number }) => {
                 if (status === 412) router.get(path('/profil'), {}, { replace: true });
@@ -521,6 +528,7 @@ function destroy() {
                                     icon="key-round"
                                     autocomplete="one-time-code"
                                     :maxlength="8"
+                                    :error="codeError"
                                 />
                                 <p class="case-note">{{ t('account.verify.hint') }}</p>
                                 <div class="row confirm">
@@ -677,6 +685,8 @@ function destroy() {
                     :label="t('account.field.password')"
                     icon="lock-keyhole"
                     :placeholder="t('account.placeholder.password')"
+                    autocomplete="current-password"
+                    by-hand
                     :error="errorText(i18n, form.errors.password)"
                 />
                 <ForgotPasswordLink v-if="canReset" />

@@ -38,6 +38,8 @@ interface Row {
     report: string | null;
     photo?: string;
     place_kind?: string;
+    /** What the sender says the photo shows. Sent back with an approval, which is refused if it has changed since. */
+    description?: string;
     route_id: string;
     revision: number | null;
     title: string;
@@ -61,6 +63,8 @@ interface Detail {
     route?: Proposal;
     previous: Proposal | null;
     published: number | null;
+    /** What the photos sent in with this version are said to show. They are published with the route. */
+    photo_texts?: string[] | null;
     terms: string;
     agreed: string;
     report?: {
@@ -417,12 +421,21 @@ async function decide(action: 'approve' | 'reject' | 'remove' | 'resolve') {
     const reasonText = item?.report || action === 'reject' || action === 'remove' ? reason.value.trim() || null : null;
     const endpoint = item?.photo ? 'photos' : item?.report ? 'reports' : 'routes';
     const payload = item?.photo
-        ? { id: item.photo, action, reason: reasonText, ...(action === 'approve' ? correction.value : null) }
+        ? {
+              id: item.photo,
+              action,
+              reason: reasonText,
+              description: item.description,
+              ...(action === 'approve' ? correction.value : null),
+          }
         : item?.report
           ? { id: item.report, action, reason: reasonText, expires_on: expires.value || null }
           : {
                 ids: item ? [item.id] : picked.value.filter((row) => !row.photo).map((row) => row.id),
                 photos: item ? undefined : picked.value.flatMap((row) => (row.photo ? [row.photo] : [])),
+                descriptions: item
+                    ? undefined
+                    : picked.value.flatMap((row) => (row.photo ? [row.description ?? ''] : [])),
                 action: item ? action : action === 'approve' ? 'approve_selected' : 'reject_selected',
                 reason: reasonText,
                 published: action === 'remove' ? detail.value?.published : null,
@@ -551,6 +564,7 @@ async function decide(action: 'approve' | 'reject' | 'remove' | 'resolve') {
                             <PlaceIcon :kind="row.place_kind" badge />
                             {{ t('admin.reviews.marker_photo') }} · {{ t(`trip.story.${placeKind(row.place_kind)}`) }}
                         </small>
+                        <small v-if="row.description">{{ row.description }}</small>
                     </span>
                 </button>
                 <small v-if="row.report">{{ t('admin.reviews.report') }}</small>
@@ -597,6 +611,7 @@ async function decide(action: 'approve' | 'reject' | 'remove' | 'resolve') {
                     :key="inspection"
                     :photo="seen.photo"
                     :place-kind="seen.place_kind"
+                    :description="seen.description"
                     :route="seen.route_id"
                     :title="title(seen)"
                 >
@@ -693,6 +708,9 @@ async function decide(action: 'approve' | 'reject' | 'remove' | 'resolve') {
                     :base-revision="detail.base_revision"
                     :tiles-url="tilesUrl"
                 >
+                    <p v-for="(text, i) in detail.photo_texts ?? []" :key="i" class="review-prose">
+                        {{ t('admin.reviews.photo') }} · {{ text }}
+                    </p>
                     <p>{{ t('admin.reviews.terms', { version: detail.terms, when: moment(detail.agreed) }) }}</p>
                     <p v-if="seen.approved_by">
                         {{ t('admin.reviews.approved_by', { name: '@' + seen.approved_by }) }}
@@ -901,6 +919,7 @@ async function decide(action: 'approve' | 'reject' | 'remove' | 'resolve') {
                             }}{{ t('admin.reviews.version', { n: number(row.revision) }) }}</template
                         >
                     </small>
+                    <small v-if="row.description">{{ row.description }}</small>
                     <span v-if="row.reports_lost" class="review-warning">{{
                         t('admin.reviews.reports_lost', { count: number(row.reports_lost) })
                     }}</span>

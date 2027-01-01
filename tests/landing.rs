@@ -158,6 +158,47 @@ async fn the_page_has_one_main_button_and_it_opens_the_map_in_every_language(app
     }
 }
 
+/// Words that change by themselves need a way to stop them (WCAG 2.2.2). The button holds both of its names, and the
+/// style shows the one that is true now.
+#[laravel::test]
+async fn a_button_beside_the_heading_stops_the_words_in_every_language(app: Application) {
+    for (address, stop, go) in [
+        ("/", "Stopp ordene", "La ordene skifte"),
+        ("/nn", "Stopp orda", "La orda skifte"),
+        ("/en", "Stop the words", "Let the words change"),
+        ("/es", "Detener las palabras", "Dejar que cambien las palabras"),
+    ] {
+        let html = app.get(address).await.text();
+        let button = html
+            .split(r#"<button type="button" class="square hold">"#)
+            .nth(1)
+            .and_then(|rest| rest.split("</button>").next())
+            .unwrap_or_else(|| panic!("{address}: no button that stops the words"));
+
+        let names: Vec<&str> = button
+            .split(r#"<span class="sr-only">"#)
+            .skip(1)
+            .filter_map(|rest| rest.split("</span>").next())
+            .collect();
+        assert_eq!(names, [stop, go], "{address}");
+    }
+}
+
+/// The first stop of the page leads past the header, to the part that is this page's own (WCAG 2.4.1).
+#[laravel::test]
+async fn the_first_link_leads_past_the_header_in_every_language(app: Application) {
+    for address in ADDRESSES {
+        let html = app.get(address).await.text();
+        let first = html.find("<a ").expect("a link");
+
+        assert!(
+            html[first..].starts_with(r##"<a class="skip" href="#main">"##),
+            "{address}"
+        );
+        assert!(html.contains(r#"<main id="main" tabindex="-1""#), "{address}");
+    }
+}
+
 #[laravel::test]
 async fn the_page_leads_to_the_tool_and_the_account_in_its_own_language(app: Application) {
     for (address, prefix) in [("/", ""), ("/nn", "/nn"), ("/en", "/en"), ("/es", "/es")] {
@@ -167,6 +208,8 @@ async fn the_page_leads_to_the_tool_and_the_account_in_its_own_language(app: App
             "/kart/",
             "/rediger-kart",
             "/om",
+            "/oppdateringer",
+            "/kilder",
             "/personvern",
             "/vilkar",
             "/logg-inn",
@@ -260,8 +303,9 @@ async fn the_landing_page_has_three_small_inline_scripts_and_loads_no_file_for_t
             3,
             "{address} has scripts for the theme, changing words and language"
         );
-        // Only the theme blocks the first paint. The language script replaces translated regions on demand.
-        for (script, limit) in scripts.iter().zip([700, 400, 2_186]) {
+        // Only the theme blocks the first paint. The words' script also stops them and remembers that on the device. The
+        // language script replaces translated regions on demand, closes its menu and answers the skip link.
+        for (script, limit) in scripts.iter().zip([700, 660, 2_600]) {
             // The tag itself is bare: no `src`, no `type="module"`, nothing to fetch.
             assert!(script.starts_with('>'), "{address}: a script tag has attributes");
             assert!(
@@ -356,7 +400,10 @@ async fn a_browser_with_the_current_page_gets_an_empty_304(app: Application) {
 /// To measure again, read the failure message of this test after lowering a limit.
 /// The footer’s GitHub link includes its drawing, translated name and tooltip to avoid another request.
 /// The hiking map introduction and the WebSite and Organization records in the head add 253–315 bytes.
-const LANDING_MEASURED: [(&str, usize); 4] = [("/", 30_016), ("/nn", 30_070), ("/en", 30_237), ("/es", 30_059)];
+/// What WCAG asks for adds 2,052–2,079 bytes: about 980 for the button that stops the words (its two drawings and names,
+/// its style and the choice it remembers), 430 for a language menu that closes with Escape or a press outside, 400 for
+/// the link past the header, and the rest for veils that grow with the reader's text size.
+const LANDING_MEASURED: [(&str, usize); 4] = [("/", 32_072), ("/nn", 32_122), ("/en", 32_296), ("/es", 32_138)];
 
 #[laravel::test]
 async fn the_page_stays_small_in_every_language(app: Application) {

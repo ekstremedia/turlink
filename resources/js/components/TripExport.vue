@@ -10,7 +10,7 @@
 // in it. The dialog stays open while the file is made, so that the sentence is on screen and in the accessibility tree.
 import { inject, nextTick, shallowRef, watch } from 'vue';
 import type { Exporter } from '../gpx/export';
-import { holdFocus } from '../gpx/focus';
+import { holdFocus } from '../focus';
 import type { SavedCopy } from '../gpx/saved';
 import { accountPlan } from '../gpx/account-plan';
 import { useI18n } from '../i18n';

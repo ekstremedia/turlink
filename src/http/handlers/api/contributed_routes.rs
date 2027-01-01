@@ -194,7 +194,7 @@ impl Submission {
     async fn repeated(&self, owner: u64, existing: Option<Uuid>, content: &Value) -> laravel::Result<Option<Value>> {
         let (title, terms, plan) = (&self.route.title, &self.terms, self.plan_id);
         let seen = self.revision;
-        // Selecting other photos changes the submission. Keep their ids out of the public snapshot.
+        // Selecting other photos, or saying something else about one, changes the submission. Keep their ids out of the public snapshot.
         let mut selection = self.photo_ids.clone();
         selection.sort_unstable();
         let photos = json!(selection);
@@ -218,6 +218,8 @@ impl Submission {
                     = {content}::jsonb - 'source'
                 AND (SELECT coalesce(jsonb_agg(p.source_photo ORDER BY p.source_photo), '[]'::jsonb)
                        FROM route_photos p WHERE p.edition = v.id AND p.source_photo IS NOT NULL) = {photos}::jsonb
+                AND NOT EXISTS (SELECT FROM route_photos p JOIN route_photos own ON own.id = p.source_photo
+                                 WHERE p.edition = v.id AND p.description IS DISTINCT FROM own.description)
               LIMIT 1"
         )
         .scalar::<Value>()

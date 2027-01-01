@@ -10,14 +10,13 @@
 }
 .admin-main {
     flex: 1;
-    padding-top: 12px;
     padding-bottom: 48px;
 }
 .admin-nav {
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
-    margin-bottom: 28px;
+    margin-block: 12px 28px;
 }
 .admin-nav a {
     display: inline-flex;

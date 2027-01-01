@@ -4,7 +4,7 @@
 // out and how it puts the server's text keys in its own language. A real browser over the real server is
 // `tests/browser/account.spec.ts`.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
-import { expectNoAutofill } from './autofill';
+import { expectAutofill, expectNoAutofill } from './autofill';
 import FieldRow from '../../resources/js/components/FieldRow.vue';
 import QuietShell from '../../resources/js/components/QuietShell.vue';
 import SiteHeader from '../../resources/js/components/SiteHeader.vue';
@@ -190,6 +190,23 @@ describe('SiteHeader', () => {
         expect(header.querySelector('a.when-account[href="/profil"]')?.textContent).toBe('Min profil');
         expect(header.querySelector('.brand')?.getAttribute('href')).toBe('/');
         expect(header.querySelector('[data-theme-switch]')).not.toBeNull();
+    });
+
+    it('has the account before the language and the theme, as the header of every other page has them', () => {
+        const end = mountVapor(SiteHeader, { languages: LANGUAGES }).querySelector('.header-end')!;
+
+        // A visitor meets what repeats in the same order everywhere (WCAG 3.2.3; landing.html, QuietShell.vue).
+        const order = [...end.querySelectorAll('a[class], summary, [data-theme-switch], .burger')];
+        expect(order.map((control) => control.classList[0])).toEqual([
+            'login',
+            'btn',
+            'btn',
+            'square',
+            'square',
+            'square',
+        ]);
+        expect(order[3]!.tagName).toBe('SUMMARY');
+        expect(order[4]!.hasAttribute('data-theme-switch')).toBe(true);
     });
 
     it('links in the language of the page', () => {
@@ -505,14 +522,14 @@ describe('Register', () => {
         const host = mount();
 
         expect(host.querySelector('h1')!.textContent).toBe('Opprett konto');
-        for (const [name, label, type] of [
-            ['name', 'Navn', 'text'],
-            ['username', 'Brukernavn', 'text'],
-            ['email', 'E-post', 'email'],
-            ['password', 'Passord', 'password'],
+        for (const [name, label, type, autocomplete] of [
+            ['name', 'Navn', 'text', 'name'],
+            ['username', 'Brukernavn', 'text', 'username'],
+            ['email', 'E-post', 'email', 'email'],
+            ['password', 'Passord', 'password', 'new-password'],
         ]) {
             const input = field(host, name!)!;
-            expectNoAutofill(input);
+            expectAutofill(input, autocomplete!);
             expect(input.type, name).toBe(type);
             expect(input.closest('.field-row')!.querySelector('label')!.textContent, name).toBe(label);
         }
@@ -716,6 +733,34 @@ describe('FieldRow', () => {
     });
 });
 
+describe('A refused field', () => {
+    for (const [what, component] of Object.entries({ FieldRow, TextField })) {
+        it(`is said at once where the focus already is, and only there (${what})`, async () => {
+            const error = ref<string>();
+            const host = mountPage({
+                render: () =>
+                    ['email', 'password'].map((name) =>
+                        h(component as never, { name, label: name, type: 'text', icon: 'mail', error: error.value }),
+                    ),
+            });
+            const said = (name: string) =>
+                host.querySelector(`#${CSS.escape(field(host, name)!.getAttribute('aria-describedby')!)}`)!;
+            field(host, 'password')!.focus();
+
+            error.value = 'Feil passord.';
+            await nextTick();
+
+            // Enter in the field leaves the focus there, and a screen reader reads a description only as it arrives.
+            expect([said('password').textContent, said('password').getAttribute('role')]).toEqual([
+                'Feil passord.',
+                'alert',
+            ]);
+            // The other one is read when the focus comes to it: two alerts at once would talk over each other.
+            expect(said('email').hasAttribute('role')).toBe(false);
+        });
+    }
+});
+
 describe('Login', () => {
     const mount = (locale = 'nb', canRegister = true) =>
         mountPage(
@@ -845,12 +890,12 @@ describe('ForgotPassword', () => {
             { locale, ...(locale === 'en' ? { messages: en } : {}) },
         );
 
-    it('asks for the email address alone and leaves it out of autofill', () => {
+    it('asks for the email address alone, which the browser may fill in', () => {
         const host = mount();
 
         expect(host.querySelector('h1')!.textContent).toBe(nb['account.forgot.title']);
         expect(host.querySelectorAll('input')).toHaveLength(1);
-        expectNoAutofill(field(host, 'email')!);
+        expectAutofill(field(host, 'email')!, 'email');
         expect(host.querySelector('[role="status"]')!.textContent!.trim()).toBe('');
     });
 
@@ -1086,6 +1131,27 @@ describe('Profile', () => {
             method: 'post',
             data: { code: 'Example7' },
         });
+    });
+
+    it('says a wrong code on the field, where it stays, and puts the cursor there', async () => {
+        const host = mount('en', undefined, false, false, true);
+        const input = field(host, 'code')!;
+        await type(input, 'Example7');
+        button(host, en['account.verify.submit']).click();
+        await nextTick();
+        inertia.visits[0]!.refuse({ code: 'account.error.code' });
+        await nextTick();
+        await nextTick();
+
+        expect(input.getAttribute('aria-invalid')).toBe('true');
+        const said = host.querySelector(`#${CSS.escape(input.getAttribute('aria-describedby')!)}`);
+        expect(said?.textContent).toBe(en['account.error.code']);
+        expect(document.activeElement).toBe(input);
+
+        // A new try starts without the old answer.
+        button(host, en['account.verify.submit']).click();
+        await nextTick();
+        expect(input.hasAttribute('aria-invalid')).toBe(false);
     });
 
     it('hides verification when there is no delivery service', () => {
@@ -1652,7 +1718,8 @@ describe('Profile', () => {
         expect(open.hasAttribute('open')).toBe(true);
         expect(open.querySelector('h2')!.textContent).toBe('Slett profilen din?');
         expect(open.textContent).toContain('Skriv inn passordet ditt for å bekrefte.');
-        expectNoAutofill(field(open, 'password')!);
+        // It is to start empty, so password managers keep away.
+        expectNoAutofill(field(open, 'password')!, 'current-password');
         expect(open.querySelector<HTMLInputElement>('input[name="password"]')!.type).toBe('password');
         // Nothing has been sent yet.
         expect(inertia.visits).toHaveLength(0);
@@ -1723,11 +1790,10 @@ describe('Profile', () => {
     it('shows the notice the server flashed, once, in the language of the page', async () => {
         inertia.page.flash = { notice: 'account.notice.saved' };
         const host = mount('en');
-        await nextTick();
 
         const notice = host.querySelector('.page-toasts')!;
         expect(notice.getAttribute('role')).toBe('status');
-        expect(notice.textContent).toBe('Your changes are saved.');
+        await vi.waitFor(() => expect(notice.textContent).toBe('Your changes are saved.'));
         expect(notice.querySelectorAll('.app-toast')).toHaveLength(1);
     });
 
@@ -2308,6 +2374,8 @@ describe('Profile: a recent sign-in before adding a passkey', () => {
         expect(inside(host)!.textContent).toContain(nb['account.confirm.text']);
         expect(host.querySelector('.passkeys [role="alert"]')).toBeNull();
         expect(document.activeElement).toBe(password(host));
+        // A submitted password starts adding a passkey at once, so managers that fill and send keep away (docs/passkeys.md).
+        expectNoAutofill(password(host)!, 'current-password');
         expect(inside(host)!.querySelector('[data-action="confirm-passkey"]')).toBeNull();
     });
 
@@ -3160,7 +3228,7 @@ describe('ProfileEdit', () => {
     it('starts with what the profile holds now', () => {
         const host = mount();
 
-        for (const name of ['name', 'username', 'email']) expectNoAutofill(field(host, name)!);
+        for (const name of ['name', 'username', 'email']) expectAutofill(field(host, name)!, name);
         expect(host.querySelector('h1')!.textContent).toBe('Rediger profil');
         expect(field(host, 'name')!.value).toBe('Mari Eksempel');
         expect(field(host, 'username')!.value).toBe('mari');
@@ -3208,7 +3276,7 @@ describe('ProfileEdit', () => {
         expect(asked()).toBeNull();
 
         await type(field(host, 'email'), 'elsewhere@example.com');
-        expectNoAutofill(asked()!);
+        expectAutofill(asked()!, 'current-password');
         expect(asked()!.type).toBe('password');
         expect(host.querySelector(`label[for="${asked()!.id}"]`)!.textContent).toBe(nb['account.edit.password']);
         await type(asked(), 'correct-horse');

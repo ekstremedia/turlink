@@ -17,7 +17,7 @@ const REST = 3400;
 /** The two elements that take turns, the one on show, and the word that stands still. */
 const turns = (page: Page) => page.locator('.say [data-words] > span');
 const shown = (page: Page) => page.locator('.say [data-words] > span:not(.next, .goes)');
-const still = (page: Page) => page.locator('.say > :last-child');
+const still = (page: Page) => page.locator('.say > span:last-of-type');
 /** An entry of the script's list without its act: three of them are `word:act`. */
 const word = (entry: string) => entry.split(':')[0];
 const words = async (page: Page) =>
@@ -195,6 +195,43 @@ test('it waits while the tab is hidden', async ({ page }) => {
     await expect(shown(page)).toHaveText('Gå');
 });
 
+// What moves by itself for more than five seconds must have a way to stop it (WCAG 2.2.2).
+test('a button beside the heading stops the words for good, and lets them change again', async ({ page }) => {
+    await stopTime(page);
+    await page.goto('/');
+    const stop = page.getByRole('button', { name: 'Stopp ordene' });
+    const go = page.getByRole('button', { name: 'La ordene skifte' });
+    const place = (await stop.boundingBox())!;
+    expect(Math.min(place.width, place.height)).toBeGreaterThanOrEqual(44);
+    await page.clock.runFor(REST);
+    await expect(shown(page)).toHaveText('Gå');
+    await settled(page);
+
+    await stop.press('Enter');
+    await expect(go).toBeFocused();
+    expect(await go.boundingBox()).toEqual(place);
+    await page.clock.runFor(10 * REST);
+    await expect(shown(page)).toHaveText('Gå');
+
+    // The choice is kept on the device, and holds in the next language too.
+    await page.reload();
+    await page.clock.runFor(10 * REST);
+    await expect(shown(page)).toHaveText('God');
+    await page.locator('.lang summary').click();
+    await page.locator('.lang a[hreflang="en"]').click();
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+    await page.clock.runFor(10 * REST);
+    await expect(shown(page)).toHaveText('Enjoy your');
+
+    await page.getByRole('button', { name: 'Let the words change' }).click();
+    await expect(page.getByRole('button', { name: 'Stop the words' })).toBeVisible();
+    await page.clock.runFor(REST);
+    await expect(shown(page)).not.toHaveText('Enjoy your');
+    await page.reload();
+    await page.clock.runFor(REST);
+    await expect(shown(page)).not.toHaveText('Enjoy your');
+});
+
 test('with reduced motion it stands still', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await stopTime(page);
@@ -204,6 +241,8 @@ test('with reduced motion it stands still', async ({ page }) => {
     await expect(turns(page)).toHaveText(['God', 'God']);
     await expect(turns(page).first()).not.toHaveAttribute('class');
     await expect(turns(page).last()).toHaveClass('next');
+    // Nothing changes, so there is nothing to stop.
+    await expect(page.locator('.hold')).toBeHidden();
 });
 
 test('reduced motion switched on while the page is open stops the words, and off again they go on', async ({
@@ -245,6 +284,7 @@ test('without scripts it says "God tur." and stands still', async ({ browser, ba
     await expect(turns(page).first()).toHaveCSS('opacity', '1');
     await expect(turns(page).last()).toHaveCSS('opacity', '0.001');
     await expect(still(page)).toHaveText('tur.');
+    await expect(page.locator('.hold')).toBeHidden();
     expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
     await context.close();
 });
@@ -298,21 +338,33 @@ for (const [width, textSize] of [
 
 /**
  * The lowest contrast between the text of `part` and any pixel behind it, as drawn: the photograph under its veils.
- * `lowContrast` reads CSS colours, so what it judges a word against is the page's own ground.
+ * `lowContrast` reads CSS colours, so what it judges a word against is the page's own ground. Each line is judged by
+ * itself: the picture beyond the end of a short one is behind no letter.
  */
 async function overPicture(page: Page, part: Locator) {
-    const { ink, clip } = await part.evaluate((element) => {
+    const { ink, seen, clip, lines } = await part.evaluate((element) => {
         const text = document.createRange();
         text.selectNodeContents(element);
         const { x, y, width, height } = text.getBoundingClientRect();
-        return { ink: getComputedStyle(element).color, clip: { x, y, width, height } };
+        // How much of its colour a part keeps that is drawn paler than the text.
+        const seen = Number(getComputedStyle(element.closest('button') ?? element).opacity);
+        const lines = [...text.getClientRects()]
+            .filter((line) => line.width > 0 && line.height > 0)
+            .map((line) => [line.x - x, line.y - y, line.width, line.height]);
+        return {
+            ink: getComputedStyle(element).color,
+            seen,
+            clip: { x: x + scrollX, y: y + scrollY, width, height },
+            lines,
+        };
     });
     const hidden = await page.addStyleTag({ content: '.quiet-main, .quiet-head, .quiet-foot { visibility: hidden }' });
-    const ground = (await page.screenshot({ clip })).toString('base64');
+    // The whole page: with large letters a part can be taller than the window.
+    const ground = (await page.screenshot({ clip, fullPage: true })).toString('base64');
     await hidden.evaluate((style) => (style as Element).remove());
 
     return page.evaluate(
-        async ([ground, ink]) => {
+        async ({ ground, ink, seen, lines }) => {
             const image = new Image();
             image.src = `data:image/png;base64,${ground}`;
             await image.decode();
@@ -321,23 +373,27 @@ async function overPicture(page: Page, part: Locator) {
             canvas.height = image.height;
             const context = canvas.getContext('2d')!;
             context.drawImage(image, 0, 0);
-            const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data;
+            const behind = lines.map(([x, y, width, height]) => context.getImageData(x!, y!, width!, height!).data);
 
             const lin = (v: number) => ((v /= 255) <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
             const lum = (r: number, g: number, b: number) => 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
             // Footer ink is a color-mix. Let the browser convert it and ordinary rgb() to the same scale.
-            context.fillStyle = ink!;
+            context.fillStyle = ink;
             context.fillRect(0, 0, 1, 1);
             const [r, g, b] = context.getImageData(0, 0, 1, 1).data;
-            const text = lum(r!, g!, b!);
             let lowest = Infinity;
-            for (let at = 0; at < pixels.length; at += 4) {
-                const under = lum(pixels[at]!, pixels[at + 1]!, pixels[at + 2]!);
-                lowest = Math.min(lowest, (Math.max(text, under) + 0.05) / (Math.min(text, under) + 0.05));
+            for (const pixels of behind) {
+                for (let at = 0; at < pixels.length; at += 4) {
+                    const [red, green, blue] = [pixels[at]!, pixels[at + 1]!, pixels[at + 2]!];
+                    const under = lum(red, green, blue);
+                    const over = (colour: number, ground: number) => colour * seen + ground * (1 - seen);
+                    const text = lum(over(r!, red), over(g!, green), over(b!, blue));
+                    lowest = Math.min(lowest, (Math.max(text, under) + 0.05) / (Math.min(text, under) + 0.05));
+                }
             }
             return lowest;
         },
-        [ground, ink],
+        { ground, ink, seen, lines },
     );
 }
 
@@ -564,6 +620,71 @@ for (const theme of ['dark', 'light'] as const) {
             expect
                 .soft(await overPicture(page, page.locator('.quiet-main p')), `${width}px at ${size}% intro`)
                 .toBeGreaterThanOrEqual(4.5);
+        }
+    });
+
+    // The veils follow the words. Fixed to the window they fell short where it is low, and where the letters are large.
+    test(`the front page can be read in low windows and with 200% text in ${theme}`, async ({ page }) => {
+        test.slow();
+        await page.emulateMedia({ colorScheme: theme });
+        await stopTime(page);
+        for (const [path, width, height, size] of [
+            ['/', 700, 500, 100],
+            ['/es', 320, 256, 100],
+            ['/es', 320, 256, 200],
+            ['/es', 768, 1024, 200],
+            ['/', 844, 390, 200],
+            ['/es', 920, 560, 200],
+            ['/es', 1280, 800, 200],
+        ] as const) {
+            await page.setViewportSize({ width, height });
+            await page.goto(path, { waitUntil: 'networkidle' });
+            await page.evaluate((size) => (document.documentElement.style.fontSize = size + '%'), size);
+            await page.evaluate(() => document.fonts.ready);
+            const parts = [
+                ...(await page.locator('.quiet-main > p, .quiet-foot nav a:not(.github)').all()),
+                page.locator('.hold svg'),
+                page.locator('.github svg'),
+            ];
+            for (const part of parts) {
+                const text = (await part.textContent())!.trim();
+                // Drawings, and letters this large, need 3:1 (WCAG 1.4.3 and 1.4.11).
+                expect
+                    .soft(await overPicture(page, part), `${path} ${width}x${height} at ${size}%: ${text || 'icon'}`)
+                    .toBeGreaterThanOrEqual(text && size === 100 ? 4.5 : 3);
+            }
+        }
+    });
+
+    // The account screens stand on the same photograph. On a wide screen the sunset shone through beside the form.
+    test(`what stands around the account forms can be read on wide screens in ${theme}`, async ({ page }) => {
+        await page.emulateMedia({ colorScheme: theme });
+        for (const [width, height] of [
+            [1024, 768],
+            [1280, 800],
+            [1920, 1080],
+        ] as const) {
+            await page.setViewportSize({ width, height });
+            for (const path of ['/logg-inn', '/es/opprett-konto', '/glemt-passord']) {
+                await page.goto(path, { waitUntil: 'networkidle' });
+                await page.evaluate(() => document.fonts.ready);
+                // A refusal stands under the button. Put one there as the forms draw it, without sending anything.
+                await page.locator('form .btn.big').evaluate((button) => {
+                    const refusal = document.createElement('p');
+                    refusal.className = 'field-error';
+                    refusal.textContent = 'Feil e-post eller passord.';
+                    button.after(refusal);
+                });
+                // The line of `.enter-forgot` is as tall as its target and touches the button. Its link is judged.
+                const parts = await page.locator('.quiet-main :is(a:not(.btn), p:not(.enter-forgot)):visible').all();
+                expect(parts.length, path).toBeGreaterThan(1);
+                for (const part of parts) {
+                    const text = (await part.textContent())!.trim();
+                    expect
+                        .soft(await overPicture(page, part), `${path} ${width} px: ${text}`)
+                        .toBeGreaterThanOrEqual(4.5);
+                }
+            }
         }
     });
 

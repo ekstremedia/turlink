@@ -49,14 +49,15 @@ pub enum Sight {
     Unasked,
 }
 
-/// Red, green, blue and opacity, by [`Pixel`]: chosen by eye on the map. The grey of what is not seen is there to be
+/// Red, green, blue and opacity, by [`Pixel`]: chosen by eye on the map, and more rain is always darker, so that nobody has to
+/// tell a blue from a purple (`tests/radar_colours.test.mjs` measures it). The grey of what is not seen is there to be
 /// read by its opacity: no client draws it (R54). The last cannot be seen at all: its opacity too is there to be read,
 /// and it is white because black takes one shade off the map's light sea, which shows as a line where the picture ends.
 const PALETTE: [[u8; 4]; 6] = [
     [0, 0, 0, 0],
     [61, 155, 224, 191],
     [26, 84, 166, 209],
-    [122, 31, 156, 224],
+    [41, 1, 64, 240],
     [107, 112, 118, 46],
     [255, 255, 255, 1],
 ];

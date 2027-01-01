@@ -15,6 +15,8 @@ const props = defineProps<{
     route: string;
     title: string;
     placeKind?: string;
+    /** What the sender says the photo shows. It is published with it. */
+    description?: string;
     saved?: { along_m: number; revision: string } | null;
 }>();
 const { t, path, number } = useI18n();
@@ -90,6 +92,7 @@ onMounted(async () => {
         />
         <p v-else role="status">{{ t(failed ? 'admin.reviews.position_failed' : 'admin.reviews.loading') }}</p>
     </div>
+    <p v-if="description" class="review-prose">{{ description }}</p>
     <div class="review-meta">
         <a class="admin-link" :href="path(BROWSER_MAP) + '?r=' + route" target="_blank" rel="noopener noreferrer">{{
             location?.title || title
@@ -140,6 +143,9 @@ onMounted(async () => {
 }
 .review-photo-pair > :is(img, .photo-map) {
     height: clamp(260px, 48dvh, 500px);
+}
+.review-photo-pair + .review-prose {
+    margin-top: 10px;
 }
 /* Leave room for the decision bar even when the two previews stack. */
 @media (max-width: 784px) {

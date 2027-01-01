@@ -100,7 +100,7 @@ fn unavailable(locale: Locale) -> Response {
         "shared_trip",
         data! {
             locale => locale.code(),
-            t => locale.messages(&["share.page.", "nav.home_label", "nav.theme_", "common.language"]),
+            t => locale.messages(&["share.page.", "nav.home_label", "nav.theme_", "common."]),
             // A share code is 22 characters. Every language link stays unavailable and reveals no code.
             languages => Locale::switcher("/t/unavailable"),
             css => UNAVAILABLE_CSS.as_str(),

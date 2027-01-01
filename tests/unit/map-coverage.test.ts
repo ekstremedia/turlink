@@ -3,7 +3,7 @@
 import { nb as kartNb, en as kartEn } from 'kart3d/route';
 import { describe, expect, it } from 'vite-plus/test';
 import { inNorway, mostlyOutsideNorway } from '../../resources/js/map/coverage';
-import { kartStrings, translated } from '../../resources/js/map/strings';
+import { kartStrings, nameMap, translated } from '../../resources/js/map/strings';
 import { builtTrack, fixtureTrack, trackFromGpx, trackOf } from './support';
 
 describe('inNorway', () => {
@@ -96,6 +96,33 @@ describe('mostlyOutsideNorway', () => {
         expect(mostlyOutsideNorway(await trackFromGpx(places(-3.95, 40.85)))).toBe(true);
         // And the committed file of waypoints only, which is in Jotunheimen.
         expect(mostlyOutsideNorway(await fixtureTrack('waypoints-only'))).toBe(false);
+    });
+});
+
+describe('a map of our own', () => {
+    it('has its name and that of its credits in the page’s language, and again when the language changes', () => {
+        const host = document.createElement('div');
+        // What MapLibre makes, with the names it gives in every language.
+        host.innerHTML =
+            '<canvas class="maplibregl-canvas" aria-label="Map"></canvas><details><summary class="maplibregl-ctrl-attrib-button" title="Toggle attribution" aria-label="Toggle attribution"></summary></details>';
+        const credits = host.querySelector('summary')!;
+        for (const [locale, map, button] of [
+            ['nb', 'Kart', 'Kartdata'],
+            ['nn', 'Kart', 'Kartdata'],
+            ['en', 'Map', 'Map data'],
+            ['es', 'Mapa', 'Datos del mapa'],
+        ]) {
+            nameMap(host, locale!);
+            expect(host.querySelector('canvas')!.getAttribute('aria-label')).toBe(map);
+            expect([credits.title, credits.getAttribute('aria-label')]).toEqual([button, button]);
+        }
+    });
+
+    it('needs no credits button: satellite pictures have their credits written out', () => {
+        const host = document.createElement('div');
+        host.innerHTML = '<canvas class="maplibregl-canvas"></canvas>';
+        nameMap(host, 'es');
+        expect(host.querySelector('canvas')!.getAttribute('aria-label')).toBe('Mapa');
     });
 });
 

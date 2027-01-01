@@ -19,6 +19,8 @@
 //
 // **Map details.** Contour lines, huts and peaks are available on either base map.
 //
+// **Buttons to move the map** (`MapPad.vue`), for whoever cannot drag or use two fingers (WCAG 2.5.1 and 2.5.7).
+//
 // At the foot are Full screen (R38) and, on a touch screen, whose pinch needs two fingers, minus and plus (WCAG 2.5.1; the
 // stylesheet decides who sees them). While a route is followed on a phone (`bare`, R27) 3D and Share this view are here too.
 import { routeSelection } from '../../routes/selection';
@@ -285,6 +287,17 @@ function full() {
                 @click="props.ctl.setSetting(detail, !shownDetails[detail])"
             >
                 <AppIcon :name="icon" /><span>{{ t(`map.layers.${detail}`) }}</span><i aria-hidden="true"></i>
+            </button>
+            <button
+                type="button"
+                class="map-layer"
+                role="switch"
+                data-testid="map-pad-switch"
+                :data-state="settings.pad ? 'on' : 'off'"
+                :aria-checked="settings.pad"
+                @click="ctl.setSetting('pad', !settings.pad)"
+            >
+                <AppIcon name="move" /><span>{{ t('map.pad.switch') }}</span><i aria-hidden="true"></i>
             </button>
         </div>
         <hr class="map-rule" :class="{ 'map-layers-zoom': !offersFull && !bare }" />

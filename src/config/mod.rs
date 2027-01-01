@@ -12,6 +12,7 @@ pub mod mail;
 pub mod passkeys;
 pub mod radar;
 pub mod route_catalogue;
+mod session;
 pub mod tech_stack;
 pub mod tiles;
 pub mod updates;

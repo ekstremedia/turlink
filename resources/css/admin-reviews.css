@@ -139,7 +139,7 @@
 .review-caption > span {
     text-decoration: underline;
 }
-.review-caption .review-marker {
+.review-caption > small {
     color: var(--muted);
     font-weight: 400;
 }

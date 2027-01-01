@@ -168,14 +168,16 @@
         transition-timing-function: var(--ease);
         transition-property: opacity, filter, color;
     }
+    /* The quiet day comes to rest within five seconds, as what moves by itself must (WCAG 2.2.2). The storm goes on for as long
+       as the reader has it switched on. */
     .guide-art.in-view .clouds path {
-        animation: breeze calc(var(--t-screen) * 34) var(--ease) infinite alternate;
+        animation: breeze calc(var(--t-screen) * 15) var(--ease) forwards;
     }
     .guide-art.in-view .reflection {
-        animation: shimmer calc(var(--t-screen) * 12) var(--ease) infinite alternate;
+        animation: shimmer calc(var(--t-screen) * 7) var(--ease) 2 alternate;
     }
     :root[data-theme='dark'] .guide-art.in-view .stars use {
-        animation: twinkle calc(var(--t-screen) * 9) var(--ease) infinite alternate;
+        animation: twinkle calc(var(--t-screen) * 7) var(--ease) 2 alternate;
     }
     .guide-art.in-view .stars use:nth-child(even) {
         animation-delay: calc(var(--t-screen) * -5);
@@ -260,7 +262,7 @@
 }
 @keyframes breeze {
     to {
-        translate: 19px -3px;
+        translate: 10px -2px;
     }
 }
 @keyframes shimmer {

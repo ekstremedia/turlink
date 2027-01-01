@@ -1,0 +1,45 @@
+/* The buttons for moving and turning the map (`components/map/MapPad.vue`), on the map screen and in the GPX tool. Its frame is
+   the map tools' own: glass, corners of 12 px and targets of 44 px. */
+.map-pad {
+    display: grid;
+    grid-template-columns: repeat(3, 44px);
+    overflow: hidden;
+    border-radius: 12px;
+}
+.map-pad button {
+    display: grid;
+    place-items: center;
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+}
+.map-pad button:hover:not([aria-disabled]) {
+    background-color: var(--line);
+    color: var(--accent);
+}
+.map-pad button[aria-disabled] {
+    opacity: 0.4;
+}
+/* The square cuts off what is outside it, the ring too. */
+.map-pad button:focus-visible {
+    outline-offset: -3px;
+}
+.map-pad button:first-child {
+    border-top-left-radius: 12px;
+}
+.map-pad button:nth-child(3) {
+    border-top-right-radius: 12px;
+}
+.map-pad button:nth-child(7) {
+    border-bottom-left-radius: 12px;
+}
+.map-pad button:last-child {
+    border-bottom-right-radius: 12px;
+}
+/* Which way is north, on the pad and among the tools. */
+.map-needle {
+    transition: rotate var(--t-pane) var(--ease);
+}

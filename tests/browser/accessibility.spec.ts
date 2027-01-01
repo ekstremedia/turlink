@@ -210,6 +210,7 @@ test('the Overview/Edit switch is a group of two buttons, named, and one of them
 
 /** A remembered account adds a profile link to the toolbar and the route library above the three opening actions. */
 const welcomeOrder = (account: boolean) => [
+    'skip', // past the header (`views/app.html`)
     expect.stringContaining('brand'),
     ...(account ? [expect.stringContaining('when-account')] : []),
     'tool=help',
@@ -224,7 +225,7 @@ const welcomeOrder = (account: boolean) => [
 
 for (const language of LANGUAGES) {
     for (const theme of ['dark', 'light'] as const) {
-        test(`${language.code}, ${theme}: the welcome screen is eight stops, each visible, named, ringed and ${TARGET} px, and its text is 4.5:1`, async ({
+        test(`${language.code}, ${theme}: the welcome screen is nine stops, each visible, named, ringed and ${TARGET} px, and its text is 4.5:1`, async ({
             page,
         }) => {
             await page.addInitScript((theme) => localStorage.setItem('turlink-theme', theme), theme);
@@ -261,11 +262,7 @@ test('the drop zone shows the focus of its hidden input, and Enter on the rows w
     const zone = page.locator('.drop-zone');
     await expect(zone).toHaveCSS('outline-style', 'none');
 
-    await page.keyboard.press('Tab');
-    await page.keyboard.press('Tab');
-    await page.keyboard.press('Tab');
-    await page.keyboard.press('Tab');
-    await page.keyboard.press('Tab');
+    for (let stop = 0; stop < 6; stop++) await page.keyboard.press('Tab');
     await expect(page.locator('.drop-zone input')).toBeFocused();
     // The label draws the ring, since the input itself is not on screen.
     await expect(zone).not.toHaveCSS('outline-style', 'none');
@@ -280,6 +277,55 @@ test('the drop zone shows the focus of its hidden input, and Enter on the rows w
     await expect(page.getByRole('button', { name: 'Prøv eksempelturen' })).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(page.locator('[data-viewer="status"]')).toContainText('Åpnet Eksempelturen');
+});
+
+test('the first stop goes past the header, in the language the page has now, and leaves the address alone', async ({
+    page,
+}) => {
+    await page.goto('/rediger-kart#et-merke');
+    await expect(page.locator('.drop-zone')).toBeVisible();
+    // Out of sight until the Tab key meets it, and then first on the page.
+    const skip = page.locator('.skip');
+    await expect(skip).toHaveCSS('opacity', '0');
+    await page.keyboard.press('Tab');
+    await expect(skip).toBeFocused();
+    await expect(skip).toHaveText('Hopp til innholdet');
+    await expect(skip).toHaveCSS('opacity', '1');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('main')).toBeFocused();
+    await expect(skip).toHaveCSS('opacity', '0');
+    expect(new URL(page.url()).hash).toBe('#et-merke');
+    await page.keyboard.press('Tab');
+    await expect(page.locator('.drop-zone input')).toBeFocused();
+
+    // The link stands outside what Vue draws, and a change of language fetches no new document.
+    await page.locator('.lang summary').click();
+    await page.getByRole('link', { name: 'English' }).click();
+    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
+    await expect(skip).toHaveText(JSON.parse(readFileSync('lang/en.json', 'utf8'))['common.skip']);
+});
+
+test('on the map the first stop goes past the header to what there is to do', async ({ page }) => {
+    await page.goto('/kart');
+    await expect(page.getByTestId('map-find')).toBeVisible();
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Enter');
+    await page.keyboard.press('Tab');
+    await expect(page.getByTestId('map-find')).toBeFocused();
+});
+
+test('a new page takes the focus to its title, and so does the way back', async ({ page }) => {
+    await page.goto('/logg-inn');
+    // The first page of a visit is left as it was opened.
+    await expect(page.getByRole('heading', { level: 1, name: 'Logg inn' })).toBeVisible();
+    await expect(page.locator('h1')).not.toBeFocused();
+    await page.locator('main').getByRole('link', { name: 'Opprett konto' }).press('Enter');
+    await expect(page).toHaveURL(/opprett-konto$/);
+    await expect(page.locator('main h1')).toBeFocused();
+    await expect(page.locator('main h1')).toHaveCSS('outline-style', 'none');
+    await page.goBack();
+    await expect(page).toHaveURL(/logg-inn$/);
+    await expect(page.locator('main h1')).toBeFocused();
 });
 
 test('a visitor who asked for no motion sees none on the welcome screen either', async ({ page }) => {
@@ -337,8 +383,8 @@ for (const language of LANGUAGES) {
             await expect(github).toHaveAttribute('title', /GitHub/);
 
             const stops = await tabThrough(page, { from: 'top' });
-            // Brand, account, flag, theme, map and seven footer links.
-            expect(stops.length, stops.map((stop) => `${stop.tag} ${stop.where} ${nameOf(stop)}`).join('\n')).toBe(12);
+            // The way past the header, brand, account, flag, theme, map and seven footer links.
+            expect(stops.length, stops.map((stop) => `${stop.tag} ${stop.where} ${nameOf(stop)}`).join('\n')).toBe(13);
             expect(faults(stops)).toEqual([]);
             expect(await lowContrast(page, 'body')).toEqual([]);
             expect(await axeViolations(page)).toEqual([]);
@@ -387,8 +433,9 @@ for (const language of LANGUAGES) {
             await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
 
             const stops = await tabThrough(page, { from: 'top' });
-            // The brand, account, language, theme, map, GPX tool, route suggestions, route source and GitHub.
-            expect(stops.length, stops.map((stop) => `${stop.tag} ${stop.where} ${nameOf(stop)}`).join('\n')).toBe(9);
+            // The way past the header, brand, account, language, theme, map, GPX tool, route suggestions, route source,
+            // the source code and eight footer links.
+            expect(stops.length, stops.map((stop) => `${stop.tag} ${stop.where} ${nameOf(stop)}`).join('\n')).toBe(18);
             expect(faults(stops)).toEqual([]);
             expect(await axeViolations(page)).toEqual([]);
             for (const width of [320, 390, 1440]) {

@@ -85,6 +85,8 @@ Sender links open a public contributor page when available and the admin account
 Photo approvals and declines send one email per uploader and route.
 Select up to 25 routes and photos on the current page to publish together. You can also decline a selection of
 photos. Reports need individual review. If any item has already been decided, the whole batch is cancelled.
+What the sender says a photo shows stands beside it and is published with it. A photo whose text has changed since
+you opened the page cannot be approved until you reload it. Texts on photos sent in with a route are in its details.
 
 - Open the current version and choose **Approve and publish**. This records the review and approval together.
 - For a change to a published route, compare it with the version the editor started with. The dashed line shows the

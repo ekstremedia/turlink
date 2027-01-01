@@ -966,17 +966,30 @@ give access only to the caller's own photos, including on public routes. All pho
 | `GET route-photos/for/{kind}/{id}` | Your photos, oldest first |
 | `POST route-photos/for/{kind}/{id}` | `201` and the new photo. 60 uploads an hour |
 | `GET route-photos/{photo}/{size}` | Your photo, `image` or `thumbnail` |
-| `PUT route-photos/{photo}` | Send only `{ lon, lat, method }` (1 KiB). Returns the updated photo |
+| `PUT route-photos/{photo}` | Send `{ lon, lat, method }`, `{ description }` or both (5 KiB). Returns the updated photo |
 | `DELETE route-photos/{photo}` | `204`, both sizes deleted |
 | `GET /api/routes/{id}/photos?revision=` | Public, up to 100 photos, newest first |
 | `GET /api/routes/photos/{photo}/{size}` | Public photo. The two public reads share 240 requests a minute |
 
-Both lists return `{ photos }`. A photo has `{ id, lon, lat, method }` and optional `taken_at_ms` and `photographer`.
-The latter is the current credited username. Link it to `/ruter/{id}/forfatter?photo={photo}` with the route and
+Both lists return `{ photos }`. A photo has `{ id, lon, lat, method }` and optional `taken_at_ms`, `photographer` and
+`description`. `photographer` is the current credited username. Link it to `/ruter/{id}/forfatter?photo={photo}` with the route and
 photo UUIDs. Anonymous submissions and older uncredited photos have no byline. The pin's `method` is `gps`, `time` or
 `manual`. All three pin fields are `null` for an unplaced photo. The private list also includes `gps: { lat, lon }`
 on plans and trips when known. Check it and the pin against [hidden zones](privacy.md#route-photos) before
 submitting selected photos, including on retries.
+
+`description` says what the photo shows, in the walker's own words, for those who cannot see it. Use it as the image's
+text alternative, and fall back on a text such as “Photo 2 of 4” when it is missing.
+
+- It is optional on upload and on `PUT`, one line of at most 300 characters. Spaces around it are removed, and an
+  empty text or `null` means none. A longer text or a control character, such as a line break, gives `422` on
+  `description`.
+- On `PUT` a missing key changes nothing. `{ "description": "…" }` leaves the pin alone, also for a photo of a place,
+  and `{ lon, lat, method }` leaves the text alone. An empty object removes a private pin, as before.
+- On a public route a new text waits for a reviewer, and the photo waits with it: the answer has `review: "pending"` and
+  the photo leaves the public gallery until it is approved. Say so before sending. This includes photos that came with
+  the route. Taking the text away needs no approval, and a declined photo stays declined.
+- `photo_ids` in a suggestion copies the text with the photo. The reviewer reads it with the route.
 
 On a public route your own list also has `places` while a change you sent in is in review: what it adds, or puts
 somewhere new, each with `{ kind, name, note, lon, lat }`. It is left out when there is none, and nobody else gets it.
@@ -995,7 +1008,7 @@ another copy. Along with the pin fields, send these values.
 - For a direct route upload, send the optional `locale` (`nb`, `nn`, `en` or `es`) for review feedback by email.
   Missing or unsupported languages default to `nb`. A reviewer can correct an ordinary route photo’s public pin on approval.
 - `image` is standard base64 without a data URL prefix. Send JPEG, PNG or WebP up to 12 MiB, 8,192 pixels
-  on either side and 25 megapixels. The JSON limit is 16 MiB plus 1 KiB.
+  on either side and 25 megapixels. The JSON limit is 16 MiB plus 5 KiB.
 - `taken_at_ms` is optional UTC milliseconds from the camera, from 1800 through one day ahead. Omit it or send
   `null` if unknown. Never substitute the upload time. Public uploads credit the signed-in username and appear
   on the contributor page. A plan submitted anonymously keeps its photo credits anonymous too.

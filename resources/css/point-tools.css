@@ -65,31 +65,48 @@
 .editor.on .history .label,
 .editor.on :is(.point-nav, .nudge-row, .draw-tools) button[aria-label]::after,
 :where(.map-host) button[data-caption]::after {
+    /* A see-through frame reaches from the words to the button, so that the pointer can go over to them and rest there. What is
+       drawn is inside it. Escape closes the bubble, and a press on it does nothing (`tips.ts`). */
+    --reach: 6px;
     position: absolute;
     z-index: 6;
-    top: calc(100% + 6px);
-    right: 0;
+    top: 100%;
+    right: calc(-1 * var(--reach));
     pointer-events: none;
     width: max-content;
-    max-width: 168px;
-    background: var(--base);
+    max-width: calc(168px + 2 * var(--reach));
+    background: var(--base) padding-box;
     color: var(--ink);
-    padding: 7px 11px;
-    border-radius: 9px;
-    border: 1px solid var(--edge);
-    box-shadow: 0 2px 10px #061b1733;
+    padding: 8px 12px;
+    border: var(--reach) solid transparent;
+    border-radius: calc(9px + var(--reach));
+    box-shadow: inset 0 0 0 1px var(--edge);
+    filter: drop-shadow(0 2px 5px #061b1733);
     font: 400 0.8125rem/1.35 var(--font);
     white-space: normal;
     opacity: 0;
     transition: opacity var(--t-small) var(--ease);
 }
-.editor.on :is(.nudge-row, .draw-tools) button[aria-label]::after {
+/* Each row's bubbles go to the side where no other button stands: over the selected point, and under the arrows that move it. */
+.editor.on .point-nav button[aria-label]::after {
     top: auto;
-    bottom: calc(100% + 6px);
+    bottom: 100%;
 }
-.editor.on :is(.nudge-row, .draw-tools) button[aria-label]:nth-last-child(n + 3)::after {
-    left: 0;
+.editor.on .nudge-row button[aria-label]:nth-last-child(n + 3)::after {
+    left: calc(-1 * var(--reach));
     right: auto;
+}
+/* Long names: they have the width of the box the arrows are in, under them all. */
+.editor.on .draw-tools .row:has([aria-label]) {
+    position: relative;
+}
+.editor.on .draw-tools button[aria-label] {
+    position: static;
+}
+.editor.on .draw-tools button[aria-label]::after {
+    inset-inline: calc(-1 * var(--reach)) auto;
+    max-width: calc(100% + 24px + 2 * var(--reach));
+    text-wrap: balance;
 }
 /* Dim the icon alone so even an unavailable action explains itself at full contrast. */
 .editor.on .history button:disabled:has(.label),
@@ -100,16 +117,27 @@
 .map-host button[data-caption]:disabled svg {
     opacity: 0.38;
 }
-.editor.on .history button:focus-visible .label,
-.editor.on :is(.point-nav, .nudge-row, .draw-tools) button[aria-label]:focus-visible::after,
-.map-host button[data-caption]:focus-visible::after {
+.editor.on .history button:focus-visible:not([data-tip-shut]) .label,
+.editor.on :is(.point-nav, .nudge-row, .draw-tools) button[aria-label]:focus-visible:not([data-tip-shut])::after,
+.map-host button[data-caption]:focus-visible:not([data-tip-shut])::after {
     opacity: 1;
+    pointer-events: auto;
 }
 @media (hover: hover) {
-    .editor.on .history button:hover .label,
-    .editor.on :is(.point-nav, .nudge-row, .draw-tools) button[aria-label]:hover::after,
-    .map-host button[data-caption]:hover::after {
+    .editor.on .history button:hover:not([data-tip-shut]) .label,
+    .editor.on :is(.point-nav, .nudge-row, .draw-tools) button[aria-label]:hover:not([data-tip-shut])::after,
+    .map-host button[data-caption]:hover:not([data-tip-shut])::after {
         opacity: 1;
+        pointer-events: auto;
+    }
+}
+/* Forced colours paint the see-through frame, and not the edge: the frame is the bubble's own colour there. */
+@media (forced-colors: active) {
+    .editor.on .history .label,
+    .editor.on :is(.point-nav, .nudge-row, .draw-tools) button[aria-label]::after,
+    .map-host button[data-caption]::after {
+        border-color: Canvas;
+        outline: 1px solid CanvasText;
     }
 }
 .inspection {

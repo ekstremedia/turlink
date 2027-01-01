@@ -40,6 +40,7 @@ function submit() {
                     name="email"
                     type="email"
                     :label="t('account.field.email')"
+                    autocomplete="email"
                     :error="errorText(i18n, form.errors.email)"
                 />
             </div>

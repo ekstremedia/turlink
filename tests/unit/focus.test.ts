@@ -1,9 +1,9 @@
-// Keeping the keyboard on the button that was pressed when that button turns itself off while its work is done
-// (`resources/js/gpx/focus.ts`): put back where it was, sent on where it cannot be, and left alone where it went somewhere
-// on purpose or never was on the button.
+// Keeping the keyboard in its place when the control that was pressed turns itself off or goes away
+// (`resources/js/focus.ts`): put back where it was, sent on where it cannot be, and left alone where it went somewhere
+// on purpose or never was on the control.
 import { nextTick } from 'vue';
 import { afterEach, describe, expect, it } from 'vite-plus/test';
-import { holdFocus } from '../../resources/js/gpx/focus';
+import { giveFocus, holdFocus } from '../../resources/js/focus';
 
 afterEach(() => void (document.body.innerHTML = ''));
 
@@ -86,7 +86,7 @@ describe('holdFocus', () => {
         expect(document.activeElement).toBe(document.body);
     });
 
-    it('does nothing when the target is not a button, or there is none', async () => {
+    it('does nothing when the target is not a control, or there is none', async () => {
         const button = page();
         await holdFocus(null, Promise.resolve(), ['#c']);
         await holdFocus(document.body, Promise.resolve(), ['#c']);
@@ -104,5 +104,54 @@ describe('holdFocus', () => {
 
         await expect(held).rejects.toThrow('refused');
         expect(document.activeElement).toBe(button('c'));
+    });
+
+    it('sends the focus on when the control is taken out of the page with its row', async () => {
+        const button = page();
+        const { work, end } = job();
+        const held = holdFocus(button('a'), work, [() => button('a'), () => null, () => button('b')]);
+        button('a').remove();
+        end();
+        await held;
+
+        // The ref of a row that is gone is empty, or still holds what is no longer in the page.
+        expect(document.activeElement).toBe(button('b'));
+    });
+
+    it('takes the focus off a part that is on its way out', async () => {
+        document.body.innerHTML = '<div id="part"><a id="link" href="#x">x</a></div><button id="c">C</button>';
+        const link = document.getElementById('link')!;
+        link.focus();
+        const { work, end } = job();
+        const held = holdFocus(link, work, ['#link', '#c']);
+        document.getElementById('part')!.setAttribute('inert', '');
+        end();
+        await held;
+
+        expect(document.activeElement).toBe(document.getElementById('c'));
+    });
+});
+
+describe('giveFocus', () => {
+    it('gives a dropped focus to a heading, which only a script may do', () => {
+        document.body.innerHTML = '<h2 id="title">Steder</h2>';
+        giveFocus(['#missing', '#title']);
+
+        const title = document.getElementById('title')!;
+        expect([document.activeElement === title, title.tabIndex]).toEqual([true, -1]);
+    });
+
+    it('leaves the stops of the Tab key as they are', () => {
+        const button = page(null);
+        giveFocus(['#b']);
+
+        expect([document.activeElement === button('b'), button('b').hasAttribute('tabindex')]).toEqual([true, false]);
+    });
+
+    it('leaves somebody who is elsewhere alone', () => {
+        const button = page('b');
+        giveFocus(['#c']);
+
+        expect(document.activeElement).toBe(button('b'));
     });
 });

@@ -115,6 +115,7 @@ async function submit() {
                     name="name"
                     type="text"
                     :label="t('account.field.name')"
+                    autocomplete="name"
                     autocapitalize="words"
                     :maxlength="95"
                     :error="error('name')"
@@ -126,6 +127,7 @@ async function submit() {
                     name="username"
                     type="text"
                     :label="t('account.field.username')"
+                    autocomplete="username"
                     :maxlength="24"
                     :error="error('username')"
                     @input="editUsername"
@@ -135,6 +137,7 @@ async function submit() {
                     name="email"
                     type="email"
                     :label="t('account.field.email')"
+                    autocomplete="email"
                     :error="error('email')"
                 />
                 <FieldRow
@@ -142,6 +145,7 @@ async function submit() {
                     name="password"
                     type="password"
                     :label="t('account.field.password')"
+                    autocomplete="new-password"
                     :hint="t('account.placeholder.new_password')"
                     :error="error('password')"
                 />

@@ -7,8 +7,8 @@
 // for it. A browser without WebAuthn shows no button and the form works as before. One text covers every way a
 // passkey login can fail, as on the server.
 import '../../../css/login.css';
-import { Link, router, useForm } from '@inertiajs/vue3';
-import { onBeforeUnmount, onMounted, ref } from 'vue';
+import { Link, router, useForm, usePage } from '@inertiajs/vue3';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import {
     carryEmail,
     errorText,
@@ -43,6 +43,9 @@ defineProps<
 const i18n = useI18n();
 const { t, path } = i18n;
 const form = useForm({ email: '', password: '' });
+const page = usePage();
+/** The sign-in ended while the person was away, and a page that needs it sent them here (`account::to_login`). */
+const ended = computed(() => page.flash?.notice === 'account.login.ended');
 // Someone is about to sign in, so whoever the map page remembered is no longer this browser's account (an expired session
 // that nothing cleared): the map page asks `/account/me` again before it trusts an id.
 rememberAccountId(null);
@@ -148,6 +151,7 @@ function submit() {
         <!-- No browser validation: its bubbles speak the browser's language, and the page has its own texts. -->
         <form novalidate @submit.prevent="submit">
             <h1>{{ t('account.login.title') }}</h1>
+            <p v-if="ended" class="enter-intro">{{ t('account.login.ended') }}</p>
             <AuthSwitch v-if="canRegister" to="register">{{ t('account.login.no_account') }}</AuthSwitch>
             <div class="field-group">
                 <FieldRow

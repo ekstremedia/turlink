@@ -591,8 +591,8 @@ async fn locked_wrong_and_throttled_responses_leak_no_part_in_any_language(app: 
         let limited_html = limited.text();
         assert_no_tech_stack_leaks(locale, &limited_html, "POST 429");
         assert!(
-            limited_html.contains(r#"aria-describedby="lock-error""#),
-            "{path}: missing aria-describedby on 429"
+            limited_html.contains(r#"aria-describedby="lock-error" autofocus"#),
+            "{path}: after the 11th try the field must have the focus and the reason, as after a wrong word"
         );
         assert!(
             limited_html.contains(locale.t("tech_stack.lock.too_many")),
@@ -722,12 +722,21 @@ async fn get_locked_supports_etag_and_empty_304(app: Application) {
     assert!(second.text().is_empty(), "304 response must have an empty body");
 }
 
+/// The refusal as it would read at an address that never was. Its language links repeat the address that was asked for, and
+/// nothing else may differ.
+fn as_unknown(refusal: &TestResponse) -> String {
+    refusal.text().replace("/teknologi", "/no-such-page")
+}
+
 #[laravel::test(app = production_without_word)]
 async fn without_a_word_in_production_get_and_post_answer_the_ordinary_404(app: Application) {
-    let unknown_post = app.post("/no-such-page").form([("word", "anything")]).await;
-    unknown_post.assert_not_found();
-
     for locale in Locale::ALL {
+        let unknown_post = app
+            .post(locale.path("/no-such-page"))
+            .form([("word", "anything")])
+            .await;
+        unknown_post.assert_not_found();
+
         let path = locale.path("/teknologi");
         let get_resp = app.get(&path).await;
         get_resp
@@ -738,7 +747,7 @@ async fn without_a_word_in_production_get_and_post_answer_the_ordinary_404(app: 
 
         let post_resp = app.post(&path).form([("word", "anything")]).await;
         post_resp.assert_not_found().assert_header_missing("set-cookie");
-        assert_eq!(post_resp.text(), unknown_post.text());
+        assert_eq!(as_unknown(&post_resp), unknown_post.text());
 
         // A redirect from the old address would give away that there is a page to lock.
         app.get(locale.path("/tech-stack")).await.assert_not_found();
@@ -757,7 +766,7 @@ async fn a_blank_password_in_production_counts_as_unset_and_answers_404(app: App
         .component("Error");
     let post_resp = app.post("/teknologi").form([("word", "   ")]).await;
     post_resp.assert_not_found().assert_header_missing("set-cookie");
-    assert_eq!(post_resp.text(), unknown_post.text());
+    assert_eq!(as_unknown(&post_resp), unknown_post.text());
 }
 
 #[laravel::test(app = dev_site_without_word)]
@@ -929,7 +938,7 @@ fn assert_self_contained_html(address: &str, kind: &str, response: &TestResponse
     assert!(header.contains(r#"<details class="lang">"#));
     assert_eq!(scripts.len(), 1 + usize::from(kind == "locked"), "{kind} {address}");
     if kind == "locked" {
-        assert!(scripts[1].starts_with('>') && scripts[1].contains("history.pushState") && scripts[1].len() < 2_186);
+        assert!(scripts[1].starts_with('>') && scripts[1].contains("history.pushState") && scripts[1].len() < 2_600);
     }
     assert!(
         scripts[0].starts_with('>'),
@@ -993,6 +1002,10 @@ async fn open_page_renders_every_layer_and_part_in_every_language(app: Applicati
             html.contains(locale.t("tech_stack.open.footnote")),
             "{path}: missing bottom-line footnote"
         );
+        response.assert_see_html(&format!(
+            r#"<span id="new-tab" hidden>{}</span>"#,
+            locale.t("tech_stack.open.new_tab")
+        ));
 
         assert!(!html.contains("nginx") && !html.contains("Apache"));
         let expected = build_layers(locale, false);
@@ -1021,8 +1034,10 @@ async fn open_page_renders_every_layer_and_part_in_every_language(app: Applicati
                         response.assert_see(version);
                     }
                     if let Some(url) = item.url {
-                        let expected_link =
-                            format!(r#"<a class="stack-chip" href="{url}" target="_blank" rel="noopener noreferrer">"#);
+                        // The arrow shows that it opens a new tab, and the description says it.
+                        let expected_link = format!(
+                            r#"<a class="stack-chip" href="{url}" target="_blank" rel="noopener noreferrer" aria-describedby="new-tab">"#
+                        );
                         assert!(
                             html.contains(&expected_link),
                             "{path}: missing new-tab link for {} ({url})",
@@ -1068,18 +1083,20 @@ async fn both_tech_stack_pages_fulfill_the_bottom_line_promises(app: Application
 /// Measured sizes of the locked and open documents, uncompressed. The test allows 0.5 % more. Both carry their styles,
 /// the theme transition, the contour heart and the header language menu inline. The locked page also carries the
 /// script that keeps the typed word in place. The open POST uses ordinary links back to the translated lock.
+/// The link past the header, wrapping foot and header rows, the menu that closes with Escape and, on the open page, the
+/// words "opens in a new tab" for each link add 1,154–1,160 and 1,393–1,408 bytes.
 const TECH_STACK_LOCKED_MEASURED: [(&str, usize); 4] = [
-    ("/teknologi", 44_589),
-    ("/nn/teknologi", 44_577),
-    ("/en/teknologi", 44_742),
-    ("/es/teknologi", 44_551),
+    ("/teknologi", 45_748),
+    ("/nn/teknologi", 45_736),
+    ("/en/teknologi", 45_898),
+    ("/es/teknologi", 45_711),
 ];
 
 const TECH_STACK_OPEN_MEASURED: [(&str, usize); 4] = [
-    ("/teknologi", 61_038),
-    ("/nn/teknologi", 61_042),
-    ("/en/teknologi", 61_200),
-    ("/es/teknologi", 61_058),
+    ("/teknologi", 62_435),
+    ("/nn/teknologi", 62_442),
+    ("/en/teknologi", 62_593),
+    ("/es/teknologi", 62_466),
 ];
 
 #[laravel::test(app = locked_app)]

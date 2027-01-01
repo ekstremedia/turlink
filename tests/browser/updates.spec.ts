@@ -1446,7 +1446,7 @@ test('an unavailable live overlay module cannot disable ordinary friendship noti
         };
         await reachable();
         await stop.click({ timeout: 10000 });
-        const warning = view.getByTestId('map-live-controls').getByRole('status');
+        const warning = view.getByTestId('map-live-controls').getByRole('status').locator('p');
         await expect(warning).toHaveText('Venter på bekreftelse på stopp');
         for (const theme of ['dark', 'light']) {
             await view.evaluate((value) => {

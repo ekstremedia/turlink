@@ -407,6 +407,8 @@ describe('the screen and its ids', () => {
         ]) {
             expect(id(host, testid), testid).not.toBeNull();
         }
+        // The map itself is the region called "Kart": what one can do here has a name of its own.
+        expect(id(host, 'map-dock')!.getAttribute('aria-label')).toBe('Turvalg');
         // What is only there at times: the walk, Fit (the review), Friends (an account), and what a panel holds.
         for (const testid of [
             'map-numbers',
@@ -6153,9 +6155,7 @@ it.each([false, true])(
         ctl.state.liveUnavailable = failed;
         await settle();
         expect(id(host, 'map-live-controls')?.textContent).toContain(nb['map.live.unverified']);
-        expect(id(host, 'map-live-controls')?.querySelector('[role=status]')?.classList.contains('map-note')).toBe(
-            true,
-        );
+        expect(id(host, 'map-live-controls')?.querySelector('[role=status] > .map-note')).not.toBeNull();
         expect(!!id(host, 'map-live-model-retry')).toBe(failed);
         const stop = vi.spyOn(ctl.sync, 'stopSharing').mockResolvedValueOnce({ status: 412 });
         await press(id(host, 'map-live-stop'));

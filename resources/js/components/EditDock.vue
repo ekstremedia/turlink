@@ -3,7 +3,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue';
 import { moveDock } from '../gpx/dock-motion';
 import type { Editing, EditTool } from '../gpx/editing';
-import { holdFocus } from '../gpx/focus';
+import { holdFocus } from '../focus';
 import type { Track } from '../gpx/track';
 import { useI18n } from '../i18n';
 import type { IconName } from '../icons';
@@ -11,6 +11,7 @@ import AppDialog from './ui/AppDialog.vue';
 import AppIcon from './ui/AppIcon.vue';
 import PlaceButton from './trip-editor/PlaceButton.vue';
 import RouteMenu from './RouteMenu.vue';
+import '../tips';
 import '../../css/edit-dock.css';
 
 const props = defineProps<{ editing: Editing; track: Track }>();

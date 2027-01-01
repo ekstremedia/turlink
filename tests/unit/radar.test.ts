@@ -51,7 +51,7 @@ interface Cases {
     }>;
 }
 /** What a pixel is, by its opacity. */
-const OPACITY = { dry: 0, light: 191, moderate: 209, heavy: 224, unseen: 46, unknown: 1 };
+const OPACITY = { dry: 0, light: 191, moderate: 209, heavy: 240, unseen: 46, unknown: 1 };
 type Kind = keyof typeof OPACITY;
 
 /** The rules that the Android app is held to as well: a new case goes in the file. */
@@ -144,7 +144,7 @@ describe('the picture as a file', () => {
         const before = chunksOf(file);
         expect(other.every(({ sound }) => sound)).toBe(true);
         for (const [i, { name, data }] of other.entries())
-            expect([...data], name).toEqual(name === 'tRNS' ? [0, 191, 209, 224, 0, 1] : [...before[i]!.data]);
+            expect([...data], name).toEqual(name === 'tRNS' ? [0, 191, 209, 240, 0, 1] : [...before[i]!.data]);
         // What is read of the picture, to say it in words, is still the one that came.
         expect(chunksOf(file).find(({ name }) => name === 'tRNS')!.data[4]).toBe(46);
     });
@@ -429,7 +429,7 @@ describe('the pictures on the map', () => {
         still('a');
         await shown(5, 'a');
         const drawn = chunksOf(pictures.cuts[0]!.file).find(({ name }) => name === 'tRNS')!.data;
-        expect([...drawn]).toEqual([0, 191, 209, 224, 0, 1]);
+        expect([...drawn]).toEqual([0, 191, 209, 240, 0, 1]);
         film.aim(part(0, 3000), part(0, 3000));
         await shown(0, 'a');
         const { resizeWidth, resizeHeight } = pictures.cuts.at(-1)!.options as Record<string, number>;

@@ -511,6 +511,41 @@ html:has(.map-screen) {
     font-size: min(0.9rem, 19px);
     font-weight: 700;
 }
+/* The buttons for moving the map stand under the tools. In a low window, and over a finder that leaves a strip of map, there is
+   no room there: they stand beside them, where the layers panel opens over them. */
+.map-tools-pad {
+    /* It takes the tools' own width, so that the layers panel still opens beside them. */
+    margin-left: -88px;
+}
+/* The tools at their most, in full screen with the radar, and the buttons under them are 430 px. */
+@container (max-height: 430px) {
+    .map-tools-pad {
+        margin: 0;
+        position: absolute;
+        top: 0;
+        right: calc(100% + 8px);
+    }
+}
+/* In the smallest window the two of them leave room for the weather's sign and its degrees, and for the credits. */
+@media (max-width: 420px) and (max-height: 546px) {
+    .map-screen:has(.map-tools-pad) > .map-weather :is(.map-weather-next, .map-weather-rain, .map-weather-since),
+    .map-screen:has(.map-tools-pad) .map-scale {
+        display: none;
+    }
+    .map-screen:has(.map-tools-pad) .map-foot > .map-credits[data-state='shut'] {
+        margin-right: calc(var(--beside) + 142px);
+    }
+    .map-screen:has(.map-tools-pad) .map-credits-button {
+        justify-content: flex-start;
+        text-align: left;
+    }
+}
+/* The compass would reach under the edge of the smallest window. The buttons have a north of their own. */
+@container (max-height: 250px) {
+    .map-tools-north {
+        display: none;
+    }
+}
 /* Zoom has buttons where there is a mouse. A finger has the pinch, and the two buttons in the layers panel, and so have the
    smallest screen and a short landscape window: the strip of map left beside the finder or a pane does not hold them. */
 @media not all and (hover: hover) and (pointer: fine),

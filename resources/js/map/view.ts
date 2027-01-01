@@ -50,6 +50,10 @@ export interface MapView {
     zoomTo(zoom: number): void;
     /** The view on show: flat, or 3D (kart3d's terrain, tilted). The 3D button reads it; the map reports it. */
     mode: '2d' | '3d';
+    /** Looks a step to the right and a step down (-1, 0 or 1 each), as a drag would (`MapPad.vue`). */
+    pan(x: number, y: number): void;
+    /** Turns the map an eighth with the clock (1) or against it (-1), or north up (0). */
+    turn(step: 1 | 0 | -1): void;
     /** Asks for flat or 3D; `mode` follows when the map has changed. */
     setMode(mode: '2d' | '3d'): void;
     /** Jumps the camera to a `/kart` view link's pose and switches 2D/3D mode when needed. */
@@ -96,6 +100,8 @@ const noMap = (): MapView => ({
     zoomIn: () => {},
     zoomOut: () => {},
     zoomTo: () => {},
+    pan: () => {},
+    turn: () => {},
     mode: '2d',
     setMode: () => {},
     setCamera: () => {},

@@ -21,7 +21,9 @@ test('local search narrows the topics, handles empty results and preserves perma
     const requests: string[] = [];
     page.on('request', (request) => requests.push(request.url()));
     await page.goto('/en/kilder');
+    // What the field shows is also what it is called, so that it can be asked for by voice.
     const search = page.getByRole('searchbox');
+    await expect(search).toHaveAccessibleName((await search.getAttribute('placeholder'))!);
     await search.fill('no-such-map-layer');
     await expect(page.locator('.guide-empty')).toBeVisible();
     await expect(page.locator('.guide-index nav')).toBeHidden();
@@ -63,6 +65,59 @@ test('motion is optional and replayable and stops as soon as the preference chan
     await expect(replay).toBeHidden();
     await expect(path).toHaveCSS('stroke-dashoffset', '0px');
 });
+
+// What moves by itself beside text for more than five seconds needs a button that stops it (WCAG 2.2.2). The drawing has no
+// such button: it comes to rest in time.
+for (const colorScheme of ['dark', 'light'] as const) {
+    test(`the drawing comes to rest within five seconds in ${colorScheme}`, async ({ page }) => {
+        await page.emulateMedia({ colorScheme, reducedMotion: 'no-preference' });
+        // Starts a clock at the first frame that moves, and stops it at the last. GSAP writes the cloth, CSS the rest.
+        await page.addInitScript(() => {
+            const moves = { first: 0, last: 0 };
+            Object.assign(window, { moves });
+            let seen = '';
+            const look = (now: number) => {
+                const drawing = document.querySelector('.guide-art');
+                if (drawing) {
+                    const parts = '.clouds path, .reflection, .stars use, .walker, .footpath, .summit-flag, .pennant';
+                    const frame = [...drawing.querySelectorAll(parts)]
+                        .map((part) => {
+                            const { translate, transform, opacity, strokeDashoffset } = getComputedStyle(part);
+                            return [translate, transform, opacity, strokeDashoffset, part.getAttribute('d')].join();
+                        })
+                        .join(';');
+                    if (seen && frame !== seen) {
+                        moves.first ||= now;
+                        moves.last = now;
+                    }
+                    seen = frame;
+                }
+                requestAnimationFrame(look);
+            };
+            requestAnimationFrame(look);
+        });
+        await page.goto('/kilder');
+        await expect(page.locator('.summit-flag')).toHaveCSS('opacity', '1');
+        // Two seconds without a change. The first part of the drawing moved long before the flag was planted.
+        await expect
+            .poll(
+                () =>
+                    page.evaluate(
+                        () => performance.now() - (window as unknown as { moves: { last: number } }).moves.last,
+                    ),
+                { timeout: 15_000 },
+            )
+            .toBeGreaterThan(2000);
+        const { first, last } = await page.evaluate(
+            () => (window as unknown as { moves: { first: number; last: number } }).moves,
+        );
+        expect(last - first).toBeGreaterThan(1000);
+        expect(last - first).toBeLessThanOrEqual(5000);
+        // The clouds stay where they came to, so their animation has ended and is still there.
+        const running = () => document.getAnimations().filter((one) => one.playState === 'running').length;
+        expect(await page.evaluate(running)).toBe(0);
+    });
+}
 
 test('a gust takes the fluttering flag away and clearing the storm plants it at the summit again', async ({ page }) => {
     await page.emulateMedia({ reducedMotion: 'no-preference' });
@@ -179,7 +234,9 @@ test('the mountain follows the theme and the storm stays on through a language c
     await expect(sun).toHaveCSS('opacity', '0');
 });
 
-test('rain keeps falling as it clears, then only the gentle motion remains', async ({ page }) => {
+test('rain keeps falling as it clears, and no movement runs out of sight or against the preference', async ({
+    page,
+}) => {
     await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'no-preference' });
     await page.goto('/kilder');
     const north = page.getByRole('checkbox');

@@ -442,6 +442,14 @@ async function load() {
                 moved();
                 map.zoomTo(zoom);
             },
+            pan: (x: number, y: number) => {
+                moved();
+                map.pan(x, y);
+            },
+            turn: (step: 1 | 0 | -1) => {
+                moved();
+                map.turn(step);
+            },
             setMode: (mode: '2d' | '3d') => {
                 emit('interact');
                 map.setMode(mode);

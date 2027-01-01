@@ -61,10 +61,13 @@ function select(id: number) {
 </script>
 
 <template>
-    <p class="case-note" role="status">
+    <!-- The next page starts here (`app.ts`). Which page it is stands in sight at the foot, and is heard here. -->
+    <p class="case-note" role="status" data-list-start>
         {{ t('admin.table.total', { count: number(total) })
         }}<template v-if="selected.length">
             · {{ t('admin.table.selected', { count: number(selected.length) }) }}</template
+        ><span v-if="pages > 1" class="sr-only">
+            · {{ t('admin.table.pages', { page: number(page), pages: number(pages) }) }}</span
         >
     </p>
     <p v-if="!rows.length" class="admin-empty">{{ empty }}</p>

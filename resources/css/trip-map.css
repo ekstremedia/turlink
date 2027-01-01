@@ -220,6 +220,28 @@
 .maplibregl-canvas:focus-visible {
     outline-offset: -3px;
 }
+/* A map can have any colour, and the theme's ring is lost on some of it. What stands on the map by itself, and the map, therefore
+   has a ring in two tones: the theme's, and beside it the page's own colour, which that one is made to be seen on. */
+.maplibregl-map:has(> .maplibregl-canvas-container > canvas:focus-visible)::before {
+    content: '';
+    position: absolute;
+    z-index: 1;
+    inset: 3px;
+    box-shadow: inset 0 0 0 3px var(--base);
+    pointer-events: none;
+}
+:is(.map-weather, .map-credits-button, .map-menu-alone, .route-zoom, .route-photo-marker):focus-visible {
+    box-shadow: 0 0 0 6px var(--base);
+}
+:is(.map-marker, .maplibregl-ctrl-attrib-button):focus-visible {
+    outline: 3px solid var(--focus);
+    outline-offset: -2px;
+    box-shadow: 0 0 0 4px var(--base);
+}
+/* A place beside a route has a golden ring in both themes (community-finder.css), so the other tone is always the dark one. */
+.route-place-pin:focus-visible .walker-pin {
+    box-shadow: 0 0 0 5px var(--map-paper-ink);
+}
 .map-host .maplibregl-ctrl-attrib a:focus-visible {
     outline-offset: -2px;
 }

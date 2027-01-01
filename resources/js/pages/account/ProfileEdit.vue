@@ -86,6 +86,7 @@ function changePassword() {
                     v-model:username="form.username"
                     v-model:email="form.email"
                     :error="error"
+                    own
                 />
                 <div v-if="passwordShown" ref="passwordPart" class="comes from-above" :inert="passwordLeaving">
                     <TextField
@@ -95,6 +96,7 @@ function changePassword() {
                         :label="t('account.edit.password')"
                         icon="lock-keyhole"
                         :placeholder="t('account.placeholder.password')"
+                        autocomplete="current-password"
                         :error="error('current_password')"
                     />
                     <ForgotPasswordLink v-if="canReset" />
@@ -119,6 +121,7 @@ function changePassword() {
                     :label="t('account.change_password.current')"
                     icon="lock-keyhole"
                     :placeholder="t('account.placeholder.password')"
+                    autocomplete="current-password"
                     :error="errorText(i18n, passwords.errors.current_password)"
                 />
                 <ForgotPasswordLink v-if="canReset" />
@@ -129,6 +132,7 @@ function changePassword() {
                     :label="t('account.change_password.new')"
                     icon="lock-keyhole"
                     :placeholder="t('account.placeholder.new_password')"
+                    autocomplete="new-password"
                     :error="errorText(i18n, passwords.errors.password)"
                 />
                 <button type="submit" class="btn outline full" :disabled="passwords.processing">

@@ -12,9 +12,10 @@
 // (`gpx/editing.ts`); this only shows them.
 import { computed, nextTick, shallowRef, watch } from 'vue';
 import '../edit-icons';
+import '../tips';
 import '../../css/point-tools.css';
 import { DRAW_STEP_M, type Direction, type EditTool, type Editing } from '../gpx/editing';
-import { holdFocus } from '../gpx/focus';
+import { holdFocus } from '../focus';
 import { MARK_HEIGHT_COMPUTED, MARK_INSERTED, MARK_MOVED, type Track } from '../gpx/track';
 import RouteDetails from './trip-editor/RouteDetails.vue';
 import { useI18n } from '../i18n';
@@ -46,7 +47,7 @@ const degrees = (value: number) => number(value, { minimumFractionDigits: 5, max
 
 /**
  * Does an edit for the button that was pressed and keeps the keyboard on it: the buttons turn themselves off while an edit
- * is made, which would drop the focus to the top of the page (`gpx/focus.ts`). Where a button stays off (undo, with nothing
+ * is made, which would drop the focus to the top of the page (`focus.ts`). Where a button stays off (undo, with nothing
  * left to undo) the focus goes to `instead`, then to the Overview/Edit switch in the toolbar.
  */
 const press = (event: Event, work: Promise<unknown>, instead: string[] = []) =>

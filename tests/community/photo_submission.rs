@@ -23,6 +23,7 @@ async fn only_selected_photos_on_the_submitted_line_become_public_after_approval
         input["lat"] = json!(60.0);
         input["lon"] = json!(lon);
         input["method"] = json!("manual");
+        input["description"] = json!("En bro");
         let added = site.post(&owner, &album, input).await;
         added.assert_status(201);
         photos.push(added.json()["id"].as_str().unwrap().to_owned());
@@ -50,6 +51,22 @@ async fn only_selected_photos_on_the_submitted_line_become_public_after_approval
     sent.assert_ok();
     let retry = site.post(&owner, inbox, draft.clone()).await;
     assert_eq!(sent.json(), retry.json());
+    // Somebody who says something else about the photo and sends it again means the new words.
+    let own = format!("/route-photos/{}", photos[0]);
+    site.put(&owner, &own, json!({"description":"Ei elv"}))
+        .await
+        .assert_ok();
+    let renamed = site.post(&owner, inbox, draft.clone()).await;
+    renamed.assert_ok();
+    assert_ne!(sent.json()["id"], renamed.json()["id"]);
+    site.send(
+        Some(&owner),
+        Method::Delete,
+        &format!("/contributed-routes/{}", renamed.json()["id"].as_str().unwrap()),
+        Some(json!({"revision":1})),
+    )
+    .await
+    .assert_ok();
     draft["photo_ids"] = json!([]);
     let without = site.post(&owner, inbox, draft).await;
     without.assert_ok();
@@ -87,8 +104,30 @@ async fn only_selected_photos_on_the_submitted_line_become_public_after_approval
     public.assert_ok();
     assert_eq!(
         public.json()["photos"],
-        json!([{"id":copy,"lon":10.0,"lat":60.0,"method":"manual","photographer":owner.username(),"taken_at_ms":1_700_000_000_000_i64}])
+        json!([{"id":copy,"lon":10.0,"lat":60.0,"method":"manual","photographer":owner.username(),"taken_at_ms":1_700_000_000_000_i64,"description":"En bro"}])
     );
+    // It was read with the route. Other words have to be read on their own, and the sender is told in their language.
+    let (review, locale) = db::query!("SELECT review,review_locale FROM route_photos WHERE id={copy}::uuid")
+        .select_one_as::<(Option<String>, String)>()
+        .await?
+        .unwrap();
+    assert_eq!((review.as_deref(), locale.as_str()), (None, "nb"));
+    let gallery = format!("/api/routes/{route}/photos?revision={version}");
+    let said = site
+        .put(
+            &owner,
+            &format!("/route-photos/{copy}"),
+            json!({"description":"En foss"}),
+        )
+        .await;
+    said.assert_ok();
+    assert_eq!(said.json()["review"], "pending");
+    assert_eq!(app.get(&gallery).await.json()["photos"], json!([]));
+    app.get(&image).await.assert_status(404);
+    db::query!("UPDATE route_photos SET review='accepted' WHERE id={copy}::uuid")
+        .update()
+        .await?;
+    assert_eq!(app.get(&gallery).await.json()["photos"][0]["description"], "En foss");
     for size in ["image", "thumbnail"] {
         let response = app.get(format!("/api/routes/photos/{copy}/{size}")).await;
         response.assert_ok().assert_header("content-type", "image/avif");
@@ -153,6 +192,12 @@ async fn a_walk_photo_can_only_be_submitted_with_its_own_visible_place(app: Appl
         site.put(&owner, &pin, json!({"lat":null,"lon":null,"method":null}))
             .await
             .assert_status(422);
+        // The pin belongs to the place. What the photo shows belongs to the walker.
+        let said = site.put(&owner, &pin, json!({"description":"En kilde"})).await;
+        said.assert_ok();
+        let mut item = item;
+        item["description"] = json!("En kilde");
+        assert_eq!(said.json(), item);
         let mut draft = submission();
         draft["trip_id"] = json!(trip);
         draft["trip_revision"] = walk["revision"].clone();
@@ -200,7 +245,10 @@ async fn a_walk_photo_can_only_be_submitted_with_its_own_visible_place(app: Appl
 
         site.delete(&owner, &place).await.assert_status(204);
         let detached = &site.get(&owner, &album).await.json()["photos"][0];
-        assert_eq!(detached, &json!({"id":item["id"],"method":null,"lat":null,"lon":null}));
+        assert_eq!(
+            detached,
+            &json!({"id":item["id"],"method":null,"lat":null,"lon":null,"description":"En kilde"})
+        );
         // The independent copy goes public only on approval, still at the original marker.
         db::query!("UPDATE contributed_route_versions SET status='accepted' WHERE route_id={route}::uuid")
             .statement()
@@ -214,7 +262,7 @@ async fn a_walk_photo_can_only_be_submitted_with_its_own_visible_place(app: Appl
             public.json()["photos"],
             json!([{
                 "id":copy, "lon":spring["lon"],"lat":spring["lat"], "method":"manual", "place_kind":"water",
-                "photographer":owner.username()
+                "photographer":owner.username(), "description":"En kilde"
             }])
         );
         app.get(&image).await.assert_ok();

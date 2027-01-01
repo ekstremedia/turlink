@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 
 use crate::http::handlers::admin::confirmations;
-use crate::http::handlers::sessions;
+use crate::http::middleware::account::to_login;
 use crate::http::middleware::recent_sign_in;
 use crate::models::User;
 use crate::support::Locale;
@@ -58,7 +58,7 @@ pub async fn admins_only(auth: Auth<User>, request: Request, next: Next, locale:
         {
             request.session()?.put(RETURN_TO, page);
         }
-        return Ok(Redirect::to(locale.path(sessions::PATH)).into_response());
+        return Ok(to_login(&request, locale)?.into_response());
     };
     if !user.is_admin {
         laravel::abort!(404);

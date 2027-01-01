@@ -3,6 +3,7 @@
 use laravel::inertia;
 use laravel::prelude::*;
 use laravel::rate_limit::{self, Limit};
+use laravel::validation::invalid;
 use laravel::{crypt, db, mail};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -102,6 +103,6 @@ pub async fn update(
             return Ok(back);
         }
     }
-    inertia::flash("notice", "account.notice.code_invalid")?;
-    Ok(back)
+    // On the field, where it stays: a notice is gone again after a few seconds.
+    invalid!(code => "account.error.code")
 }

@@ -2,6 +2,10 @@
  * The landing page's own rules on top of the quiet page (`quiet.css`): the heading, the sentence and the button over the
  * photograph. The page is `.quiet.front.summit`.
  */
+.front {
+    /* How much larger than usual the letters are. The veils follow the words by it: in per cent alone they fell behind. */
+    --extra: max(0px, 1rem - 16px);
+}
 .front,
 .ridge {
     --title: 3.25rem;
@@ -17,21 +21,9 @@
         linear-gradient(
             0deg,
             color-mix(in srgb, var(--base) 96%, transparent),
-            color-mix(in srgb, var(--base) var(--veil-foot), transparent) 7%,
-            transparent 24%
+            color-mix(in srgb, var(--base) var(--veil-foot), transparent) calc(max(7%, 64px) + 5 * var(--extra)),
+            transparent calc(max(24%, 150px) + 8 * var(--extra))
         );
-}
-/* Let the footer destinations wrap only when the words need another line. */
-.front .quiet-foot nav {
-    flex-wrap: wrap;
-    row-gap: 0;
-}
-.front .quiet-foot nav a {
-    min-width: 44px;
-}
-/* The empty end of the icon’s 44 px target can use the page margin, keeping Spanish on two lines at 360 px. */
-.front .quiet-foot .github {
-    margin-right: -16px;
 }
 /* The heading people see on the front page is `.say`, two lines beside an `h1` that only screen readers get; the page of a
    dead `/t/{code}` has a plain `h1`, drawn the same way. */
@@ -59,6 +51,30 @@
 .say .next,
 .say .goes {
     opacity: 0.001;
+}
+/* Stops the words and lets them change again (partials/changing_words.html). `data-still` is what the reader chose. Where
+   nothing changes, without scripts and with reduced motion, there is nothing to stop. */
+.hold {
+    display: inline-flex;
+    vertical-align: middle;
+    color: var(--quiet-ink);
+    opacity: 0.8;
+}
+.hold path {
+    transition: opacity var(--t-small) var(--ease);
+}
+[data-still='1'] .hold path:first-child,
+:root:not([data-still='1']) .hold path:last-child {
+    opacity: 0;
+}
+[data-still='1'] .hold span:not(:last-child),
+:root:not([data-still='1']) .hold span:last-child {
+    display: none;
+}
+@media (scripting: none), (prefers-reduced-motion: reduce) {
+    .hold {
+        display: none;
+    }
 }
 /* The old word goes first, then the new one comes: moving at once, they lay on each other and looked untidy. */
 .say .goes {
@@ -138,7 +154,6 @@
 /* With large text leave enough of the ridge between the last line and the button for the walker. */
 @media (max-width: 699px) and (orientation: portrait) {
     .front {
-        --extra: max(0px, 1rem - 16px);
         --photo-top: calc(170px + 13 * var(--extra));
     }
     .front .quiet-main p {
@@ -172,15 +187,15 @@
         --veil:
             linear-gradient(
                 180deg,
-                var(--base) 280px,
-                color-mix(in srgb, var(--base) 72%, transparent) 398px,
-                transparent 598px
+                var(--base) calc(280px + 14 * var(--extra)),
+                color-mix(in srgb, var(--base) 72%, transparent) calc(398px + 22 * var(--extra)),
+                transparent calc(598px + 26 * var(--extra))
             ),
             linear-gradient(
                 0deg,
                 color-mix(in srgb, var(--base) 96%, transparent),
-                color-mix(in srgb, var(--base) var(--veil-foot), transparent) 5%,
-                transparent 14%
+                color-mix(in srgb, var(--base) var(--veil-foot), transparent) calc(max(5%, 44px) + 5 * var(--extra)),
+                transparent calc(max(14%, 120px) + 8 * var(--extra))
             );
     }
     .front .quiet-main {
@@ -199,7 +214,7 @@
     /* Here the ridge fills the screen and the shaded area is on the left. */
     .front,
     .ridge {
-        --title: clamp(48px, 6vw, 96px);
+        --title: clamp(3rem, 6vw, 6rem);
         --veil-side: 62%;
         --veil-side-2: 30%;
         --veil-bottom: 78%;
@@ -208,8 +223,8 @@
             linear-gradient(
                 90deg,
                 color-mix(in srgb, var(--base) var(--veil-side), transparent),
-                color-mix(in srgb, var(--base) var(--veil-side-2), transparent) 34%,
-                transparent var(--veil-end, 58%)
+                color-mix(in srgb, var(--base) var(--veil-side-2), transparent) calc(34% + 12 * var(--extra)),
+                transparent calc(var(--veil-end, 58%) + 16 * var(--extra))
             ),
             linear-gradient(
                 0deg,
@@ -243,7 +258,7 @@
     }
     .front .quiet-main p {
         margin-top: 26px;
-        font-size: clamp(18px, 1.55vw, 24px);
+        font-size: clamp(1.125rem, 1.55vw, 1.5rem);
     }
     .front .btn.big {
         margin-top: 36px;

@@ -27,6 +27,7 @@ Copy `.env.example` to `.env`. In production these matter most:
 | `APP_ENV`, `APP_DEBUG` | `production` and `false` |
 | `APP_URL` | `https://example.org`. Passkeys belong to this host and stop working if it changes. |
 | `DATABASE_URL` | The only database setting that is read |
+| `SESSION_LIFETIME` | How many minutes a session lasts after the last request, 24 hours by default. Under 20 hours it breaks an [accessibility](accessibility.md) requirement. |
 | `MAIL_MAILER` | `smtp`, with the other `MAIL_*` settings. Without it, no password can be reset by email. |
 | `CONTACT_EMAIL`, `LEGAL_*` | Who runs the site and where, and how it handles personal data. Write these yourself. |
 

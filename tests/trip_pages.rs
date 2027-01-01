@@ -9,6 +9,8 @@
 
 mod support;
 
+use app::support::Locale;
+use laravel::db;
 use laravel::testing::prelude::*;
 use laravel::time::ToSpan;
 use serde_json::json;
@@ -418,18 +420,37 @@ async fn the_trip_pages_of_the_four_languages_name_themselves_in_the_head(app: A
     let site = Site::on(&app, Mount::Account);
     let owner = site.person("mari").await?;
     let uuid = site.ended_walk(&owner, 30).await;
+    site.patch(
+        &owner,
+        &format!("/trips/{uuid}"),
+        json!({ "name": "Over <Storetoppen>" }),
+    )
+    .await
+    .assert_ok();
     let made = site
         .post(&owner, &format!("/trips/{uuid}/shares"), json!({ "kind": "link" }))
         .await;
     let code = made.json()["shares"][0]["code"].as_str().unwrap().to_owned();
 
     for (prefix, lang) in LANGUAGES {
+        // The walk's name tells the owner's open walks apart. It is nobody else's to read in a tab or a history.
         let owned = app.get(format!("{prefix}/turer/{uuid}")).acting_as(&owner.user).await;
         owned.assert_see_html(&format!(r#"<html lang="{lang}" data-theme="dark">"#));
+        owned.assert_see_html("<title data-inertia=\"title\">Over &lt;Storetoppen&gt; · TurLink</title>");
         let shared = site.page(&format!("{prefix}/t/{code}")).await;
         shared.assert_see_html(&format!(r#"<html lang="{lang}" data-theme="dark">"#));
-        shared.assert_see("<title data-inertia=\"title\">");
+        let title = Locale::from_code(lang).unwrap().t("share.page.title");
+        shared.assert_see_html(&format!("<title data-inertia=\"title\">{title} · TurLink</title>"));
     }
+
+    // Without a name it says what it is.
+    db::query!("UPDATE trips SET name = NULL WHERE uuid = {uuid}::uuid")
+        .update()
+        .await?;
+    app.get(format!("/en/turer/{uuid}"))
+        .acting_as(&owner.user)
+        .await
+        .assert_see_html("<title data-inertia=\"title\">Trip · TurLink</title>");
 
     Ok(())
 }

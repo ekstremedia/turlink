@@ -486,7 +486,7 @@ test('the landing page keeps the brand, account link, one flag and theme icon in
                 await page.evaluate((on) => document.documentElement.toggleAttribute('data-account', on), signedIn);
                 const where = `${path} at ${width}px, ${scale}%, signed in ${signedIn}`;
                 const boxes = await page
-                    .locator('header :is(a, summary, button):visible')
+                    .locator('header :is(a:not(.skip), summary, button):visible')
                     .evaluateAll((all) => all.map((el) => el.getBoundingClientRect().toJSON()));
                 expect(boxes, where).toHaveLength(4);
                 for (const [i, box] of boxes.entries()) {

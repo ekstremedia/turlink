@@ -23,10 +23,17 @@ const props = defineProps<{
     tilesUrl: string;
     label: string;
 }>();
-const { t } = useI18n();
+const i18n = useI18n();
+const { t } = i18n;
 const host = ref<HTMLDivElement>();
 const ready = ref(false);
 let map: MapLibre | undefined;
+/** Names the map in the page's language, once there is one. */
+let name: VoidFunction | undefined;
+watch(
+    () => i18n.locale,
+    () => name?.(),
+);
 let Bounds: typeof LngLatBounds;
 let focus: number | Place | undefined;
 let wheeling = false;
@@ -183,6 +190,8 @@ function show([engine, style]: Awaited<ReturnType<typeof load>>) {
             attributionControl: { compact: true },
             dragRotate: false,
         });
+        name = () => host.value && engine.nameMap(host.value, i18n.locale);
+        name();
         engine.watchLostTiles(map, { terrain: terrainOf(style, props.tilesUrl, location.origin).tiles });
         // Having a listener keeps MapLibre from writing every error to the console; a lost tile is expected, the rest is logged.
         map.on('error', (event) => {

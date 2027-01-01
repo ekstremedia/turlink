@@ -185,6 +185,10 @@ export interface LiveMap {
     zoomOut(): void;
     /** Eases to this zoom round the same middle. */
     zoomTo(zoom: number): void;
+    /** Looks a step to the right and a step down (-1, 0 or 1 each). A step is a third of the map's short side. */
+    pan(x: number, y: number): void;
+    /** Turns the map to the next eighth with the clock (1) or against it (-1), or north up (0). */
+    turn(step: 1 | 0 | -1): void;
     /** Flat or 3D: kart3d turns the terrain on and tilts the map, or takes both away. `onMode` tells the page what is on. */
     setMode(mode: MapMode): void;
     /** Moves the map to a `/kart` view link's pose and mode, marking the map as moved and holding the link's pitch in
@@ -1307,6 +1311,17 @@ export async function startLiveMap(options: LiveMapOptions): Promise<
 
         zoomTo(zoom) {
             map.easeTo({ zoom, duration: reduced() ? 0 : 600 }, looks);
+        },
+
+        pan(x, y) {
+            const step = Math.min(host.clientWidth, host.clientHeight) / 3;
+            map.panBy([x * step, y * step], { duration: reduced() ? 0 : 300 }, looks);
+        },
+
+        turn(step) {
+            // The next whole eighth. A press before the last one has come to rest counts from where the map is by then.
+            const next = step && Math.round(map.getBearing() / 45 + step * 0.9) * 45;
+            map.easeTo({ bearing: next, duration: reduced() ? 0 : 300 }, looks);
         },
 
         setMode(next) {

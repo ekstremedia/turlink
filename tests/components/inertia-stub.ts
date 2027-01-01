@@ -186,4 +186,13 @@ const Link = defineComponent({
     },
 });
 
-export const inertiaModule = { useForm, router, Link, usePage: () => inertia.page };
+/** The title a page gives itself. The real one also keeps the tags the server sent. */
+const Head = defineComponent({
+    props: { title: { type: String, required: true } },
+    setup: (props) => () => {
+        document.title = props.title;
+        return null;
+    },
+});
+
+export const inertiaModule = { useForm, router, Link, Head, usePage: () => inertia.page };

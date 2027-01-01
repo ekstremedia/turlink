@@ -576,15 +576,25 @@ describe('moderating a pending photo', () => {
         expect(document.activeElement).toBe(reject);
     });
 
+    it('shows what the photos sent in with a route are said to show, for they are published with it', async () => {
+        const dialog = await opened(ROUTE, { ...SUBMITTED, photo_texts: ['En bro', 'En foss'] });
+        for (const words of ['En bro', 'En foss']) expect(dialog.textContent).toContain(words);
+    });
+
     it('keeps a place fixed and refreshes the queue and pending count only after approval succeeds', async () => {
-        const dialog = await opened({ ...PHOTO, place_kind: 'water' }, { ...PLACEMENT, place: 'Testkilden' });
+        const description = 'En kilde under en stein';
+        const dialog = await opened(
+            { ...PHOTO, place_kind: 'water', description },
+            { ...PLACEMENT, place: 'Testkilden' },
+        );
         await vi.dynamicImportSettled();
         await pass();
+        expect(dialog.textContent).toContain(description);
         expect(dialog.querySelector('.review-marker')?.textContent).toContain('Testkilden');
         expect(dialog.querySelector('input[type=range]')).toBeNull();
         button(dialog, 'admin.reviews.approve').click();
         await pass();
-        expect(requests[1]!.body).toEqual({ id: PHOTO.photo, action: 'approve', reason: null });
+        expect(requests[1]!.body).toEqual({ id: PHOTO.photo, action: 'approve', reason: null, description });
         expect(inertia.visits).toHaveLength(0);
         requests[1]!.answer(Response.json({ status: 'accepted' }));
         await pass();
@@ -674,7 +684,13 @@ describe('refreshing the pending photo queue', () => {
         await pass();
         expect(requests[0]).toMatchObject({
             url: '/admin/reviews/routes',
-            body: { action: 'reject_selected', ids: [], photos: [PHOTO.photo], reason: reason.value },
+            body: {
+                action: 'reject_selected',
+                ids: [],
+                photos: [PHOTO.photo],
+                descriptions: [''],
+                reason: reason.value,
+            },
         });
         const duringDecision = refresh(() => true);
         expect(inertia.visits).toHaveLength(1);

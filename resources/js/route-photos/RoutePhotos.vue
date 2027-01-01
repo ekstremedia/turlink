@@ -430,6 +430,8 @@ async function approve() {
         const answer = await adminRequest('POST', base.path('/admin/reviews/photos'), {
             id: photo.id,
             action: 'approve',
+            // Refused if the sender has written something else since.
+            description: sender.value?.description,
         });
         if (answer.status !== 200 || answer.data.status !== 'accepted') {
             if (answer.status === 409) emit('changed');
@@ -718,6 +720,8 @@ async function apply() {
                                 {{ isPublic ? t('community.photos.delete_public') : t('community.photos.delete') }}
                             </p>
                             <template v-else-if="!enlarged">
+                                <!-- Approving the photo publishes these words too. -->
+                                <p v-if="sender?.description">{{ sender.description }}</p>
                                 <p
                                     v-if="sender?.photographer || active.photographer || active.taken_at_ms != null"
                                     class="photo-credit"

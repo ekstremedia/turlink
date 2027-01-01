@@ -951,7 +951,7 @@ onBeforeUnmount(() => {
     >
         <h1 class="sr-only">{{ t('map.title') }}</h1>
         <MapHeader :ctl="ctl" :ui="ui" :reviewing="reviewing" :bare="bare" :languages="languages" />
-        <div class="map-bar" :inert="(ui.fullscreen && !called) || !hasBar">
+        <div class="map-bar" :inert="(ui.fullscreen && !called) || !hasBar" data-content>
             <!-- Docked, the bar goes with the actions in it; in the navbar they go alone. -->
             <MapDock :ctl="ctl" :on="!following && (acting || (docked && !walking))" />
             <MapController :ctl="ctl" :now="now" :on="!following" :sharing="share" @share="openLive" />
@@ -993,7 +993,7 @@ onBeforeUnmount(() => {
             :ui="ui"
             :ctl="ctl"
         />
-        <div class="map-terrain">
+        <div class="map-terrain" data-content>
             <MapCanvas
                 :ctl="ctl"
                 :tiles-url="tilesUrl"
