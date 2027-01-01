@@ -246,13 +246,21 @@ test('the chip and the buttons for moving the map stand apart, also in a window 
     await weather(page, baseURL!, { rain: nowcast });
     await openMap(page);
     const pad = await askForPad(page);
-    for (const [width, height] of [
+    for (const [width, height, tilt] of [
         [1280, 800],
         [390, 844],
+        [320, 591],
+        [320, 590],
         [320, 568],
         [320, 256],
+        [320, 568, true],
+        [320, 256, true],
     ] as const) {
         await page.setViewportSize({ width, height });
+        if (tilt && !(await page.getByTestId('map-tilt-up').count())) {
+            await page.getByTestId('map-3d').click();
+            await expect(page.getByTestId('map-tilt-up')).toBeVisible();
+        }
         await expect(pad).toBeVisible();
         await expect(chip(page)).toBeVisible();
         // Not one over the other: a press in the middle of each of the buttons, and on the chip, is its own.
@@ -268,7 +276,15 @@ test('the chip and the buttons for moving the map stand apart, also in a window 
             );
         await expect.poll(covered, { message: `${width}x${height}` }).toEqual([]);
         expect((await chip(page).boundingBox())!.height, `${width}x${height}`).toBe(44);
-        if (SHOTS) await page.screenshot({ path: `${SHOTS}/pad-${width}x${height}.png` });
+        if (tilt && height === 256) {
+            const room = (await chip(page).boundingBox())!;
+            const credits = (await page.getByTestId('map-credits-button').boundingBox())!;
+            expect(room.y + room.height).toBeLessThanOrEqual(credits.y);
+            const icon = (await chip(page).locator('.wx-symbol').boundingBox())!;
+            expect(icon.x).toBeGreaterThanOrEqual(room.x);
+            expect(icon.x + icon.width).toBeLessThanOrEqual(room.x + room.width);
+        }
+        if (SHOTS) await page.screenshot({ path: `${SHOTS}/pad-${width}x${height}${tilt ? '-3d' : ''}.png` });
     }
 });
 

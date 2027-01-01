@@ -1,4 +1,4 @@
-// On the front page the theme changes the light over the ridge. The heading's first word changes at random while
+// On the front page the theme changes the light over the ridge. The heading's first word changes twice, at random, while
 // "tur." stands still (resources/views/partials/changing_words.html). Here motion is on and the clock can be stopped
 // to turn the words when the test says.
 import { expect, test, type Locator, type Page } from '@playwright/test';
@@ -28,6 +28,14 @@ async function stopTime(page: Page, random = 0) {
     await page.addInitScript((random) => (Math.random = () => random), random);
     await page.clock.install({ time: 0 });
     await page.clock.pauseAt(1000);
+}
+
+/** Lets the next word come, also after the two that come by themselves: the script counts on the heading. */
+async function nextWord(page: Page) {
+    await page.locator('.say [data-words]').evaluate((heading: HTMLElement & { n?: number }) => {
+        heading.n = (heading.n ?? 0) % 2;
+    });
+    await page.clock.runFor(REST);
 }
 
 /** Waits for the words to have come to rest: CSS moves them in real time, whatever the page's clock says. */
@@ -128,7 +136,7 @@ test('three words act what they say: one walks in, one stretches out and one gro
         }, part);
     /** The next word, at the start of its entrance and halfway through it; then it is let in. */
     const next = async () => {
-        await page.clock.runFor(REST);
+        await nextWord(page);
         const seen = { start: await entrance(0), half: await entrance(0.5) };
         await page.evaluate(() => document.getAnimations().forEach((animation) => animation.finish()));
         // At rest, every one of them is a word like any other.
@@ -170,7 +178,7 @@ test('no word twice in a row, and none comes back soon, through forty changes', 
 
     const seen = [await shown(page).textContent()];
     for (let change = 0; change < 40; change++) {
-        await page.clock.runFor(REST);
+        await nextWord(page);
         seen.push(await shown(page).textContent());
     }
 
@@ -195,41 +203,25 @@ test('it waits while the tab is hidden', async ({ page }) => {
     await expect(shown(page)).toHaveText('Gå');
 });
 
-// What moves by itself for more than five seconds must have a way to stop it (WCAG 2.2.2).
-test('a button beside the heading stops the words for good, and lets them change again', async ({ page }) => {
+// What moves by itself for more than five seconds must have a way to stop it (WCAG 2.2.2), and there is no button here.
+test('it changes twice, for less than five seconds, and then rests', async ({ page }) => {
     await stopTime(page);
     await page.goto('/');
-    const stop = page.getByRole('button', { name: 'Stopp ordene' });
-    const go = page.getByRole('button', { name: 'La ordene skifte' });
-    const place = (await stop.boundingBox())!;
-    expect(Math.min(place.width, place.height)).toBeGreaterThanOrEqual(44);
-    await page.clock.runFor(REST);
-    await expect(shown(page)).toHaveText('Gå');
-    await settled(page);
+    await page.clock.runFor(2 * REST);
+    await expect(shown(page)).toHaveText('Lang');
+    // The longest entrance counts, whichever word the last one is.
+    const lasts = await shown(page).evaluate((element) => {
+        const ends = element.parentElement!.dataset.words!.split('|').map((entry) => {
+            element.setAttribute('class', `comes ${entry.split(':')[1] ?? ''}`);
+            return Number(element.getAnimations()[0]!.effect!.getComputedTiming().endTime);
+        });
+        return Math.max(...ends);
+    });
+    expect(REST + lasts).toBeLessThan(5000);
 
-    await stop.press('Enter');
-    await expect(go).toBeFocused();
-    expect(await go.boundingBox()).toEqual(place);
-    await page.clock.runFor(10 * REST);
-    await expect(shown(page)).toHaveText('Gå');
-
-    // The choice is kept on the device, and holds in the next language too.
-    await page.reload();
-    await page.clock.runFor(10 * REST);
-    await expect(shown(page)).toHaveText('God');
-    await page.locator('.lang summary').click();
-    await page.locator('.lang a[hreflang="en"]').click();
-    await expect(page.locator('html')).toHaveAttribute('lang', 'en');
-    await page.clock.runFor(10 * REST);
-    await expect(shown(page)).toHaveText('Enjoy your');
-
-    await page.getByRole('button', { name: 'Let the words change' }).click();
-    await expect(page.getByRole('button', { name: 'Stop the words' })).toBeVisible();
-    await page.clock.runFor(REST);
-    await expect(shown(page)).not.toHaveText('Enjoy your');
-    await page.reload();
-    await page.clock.runFor(REST);
-    await expect(shown(page)).not.toHaveText('Enjoy your');
+    await page.clock.runFor(20 * REST);
+    await expect(shown(page)).toHaveText('Lang');
+    await expect(page.locator('.say button')).toHaveCount(0);
 });
 
 test('with reduced motion it stands still', async ({ page }) => {
@@ -241,11 +233,9 @@ test('with reduced motion it stands still', async ({ page }) => {
     await expect(turns(page)).toHaveText(['God', 'God']);
     await expect(turns(page).first()).not.toHaveAttribute('class');
     await expect(turns(page).last()).toHaveClass('next');
-    // Nothing changes, so there is nothing to stop.
-    await expect(page.locator('.hold')).toBeHidden();
 });
 
-test('reduced motion switched on while the page is open stops the words, and off again they go on', async ({
+test('reduced motion switched on while the page is open stops the words, and off again the last one comes', async ({
     page,
 }) => {
     await stopTime(page);
@@ -284,7 +274,6 @@ test('without scripts it says "God tur." and stands still', async ({ browser, ba
     await expect(turns(page).first()).toHaveCSS('opacity', '1');
     await expect(turns(page).last()).toHaveCSS('opacity', '0.001');
     await expect(still(page)).toHaveText('tur.');
-    await expect(page.locator('.hold')).toBeHidden();
     expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
     await context.close();
 });
@@ -330,7 +319,7 @@ for (const [width, textSize] of [
                     };
                 });
                 expect(over, `${path} "${word}"`).toEqual({ beyond: 0, lines: 1 });
-                await page.clock.runFor(REST);
+                await nextWord(page);
             }
         }
     });
@@ -376,7 +365,7 @@ async function overPicture(page: Page, part: Locator) {
         text.selectNodeContents(element);
         const { x, y, width, height } = text.getBoundingClientRect();
         // How much of its colour a part keeps that is drawn paler than the text.
-        const seen = Number(getComputedStyle(element.closest('button') ?? element).opacity);
+        const seen = Number(getComputedStyle(element).opacity);
         const lines = [...text.getClientRects()]
             .filter((line) => line.width > 0 && line.height > 0)
             .map((line) => [line.x - x, line.y - y, line.width, line.height]);
@@ -695,7 +684,6 @@ for (const theme of ['dark', 'light'] as const) {
             await page.evaluate(() => document.fonts.ready);
             const parts = [
                 ...(await page.locator('.quiet-main > p, .quiet-foot nav a:not(.github)').all()),
-                page.locator('.hold svg'),
                 page.locator('.github svg'),
             ];
             for (const part of parts) {
@@ -821,7 +809,7 @@ test('a dead share link shows the heart and way home without scripts', async ({ 
 });
 
 // Chrome times the "largest paint" of a page, and on a wide screen the heading is the largest thing there is: a long word
-// that arrives half a minute in must not count as a new one.
+// that arrives seconds later must not count as a new one.
 test('no word becomes a new largest paint after the load', async ({ page, browserName }) => {
     test.skip(browserName !== 'chromium', 'the largest paint is what Chrome measures');
     await page.setViewportSize({ width: 1440, height: 900 });
@@ -857,7 +845,7 @@ test('no word becomes a new largest paint after the load', async ({ page, browse
     expect(loaded.length, 'the browser reports the largest paint').toBeGreaterThan(0);
 
     for (let change = (await words(page)).length; change > 0; change--) {
-        await page.clock.runFor(REST);
+        await nextWord(page);
         await settled(page);
         await drawn();
     }

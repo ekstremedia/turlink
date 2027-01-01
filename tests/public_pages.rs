@@ -105,7 +105,9 @@ const SIGNED_IN: [&str; 5] = ["/statistikk", "/profil", "/profil/", "/venner", "
 /// The contribution question and its inline repository link bring this to 37,131 / 37,142 / 37,323 / 37,198.
 /// The link past the header, the foot that leads to the other pages and a menu that closes with Escape bring this to
 /// 39,477 / 39,518 / 39,708 / 39,621.
-const ABOUT_BYTES: usize = 39_900;
+/// Room in the header for words set wide apart, dialog titles that break and a foot that shares its lines evenly:
+/// 39,699 / 39,737 / 39,931 / 39,844.
+const ABOUT_BYTES: usize = 40_130;
 
 /// Every public page in every language: the page, the language and the address.
 fn addresses() -> Vec<(PublicPage, Locale, String)> {

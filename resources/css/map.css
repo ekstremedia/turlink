@@ -603,9 +603,6 @@ html:has(.map-screen) {
     .map-tools-pad .map-pad button:nth-child(12) {
         grid-area: 1 / 4;
     }
-    .map-screen:has(.map-tools-pad output) > .map-weather {
-        max-width: calc(100% - 266px);
-    }
 }
 @container (max-width: 420px) and (min-height: 150.02px) and (max-height: 194px) {
     .map-screen:has(.map-tools-pad output) .map-foot > .map-credits[data-state='shut'] {
@@ -616,6 +613,7 @@ html:has(.map-screen) {
     .map-screen:has(.map-tools-pad output) .map-credits-button {
         max-width: 100%;
         overflow-wrap: anywhere;
+        line-height: 1.05;
     }
 }
 /* The compass would reach under the edge of the smallest window. The buttons have a north of their own. */
@@ -3752,9 +3750,10 @@ dialog.pane::backdrop {
         margin: 0;
     }
 }
-/* Beside the tools they leave the weather room for its symbol, its degrees and its warning. */
+/* When the pad stands beside the tools, leave the weather its own column. The map's 474 px plus the
+   header and bottom bar are 590 px. In the shortest windows the tilt controls take another 44 px. */
 @media (max-width: 599.98px) {
-    @media (max-height: 546px) {
+    @media (max-height: 590px) {
         .map-screen:has(.map-tools-pad) > .map-weather {
             max-width: calc(100% - 222px);
         }
@@ -3764,7 +3763,21 @@ dialog.pane::backdrop {
     }
 }
 @media (max-width: 420px) {
-    @media (max-height: 546px) {
+    @media (max-height: 310px) {
+        .map-screen:has(.map-tools-pad output) > .map-weather {
+            max-width: calc(100% - 266px);
+        }
+        @media (max-width: 359.98px) {
+            .map-screen:has(.map-tools-pad output) > .map-weather {
+                justify-content: center;
+                padding-inline: 6px;
+            }
+            .map-screen:has(.map-tools-pad output) > .map-weather .map-weather-degrees {
+                display: none;
+            }
+        }
+    }
+    @media (max-height: 590px) {
         .map-screen:has(.map-tools-pad) > .map-weather :is(.map-weather-next, .map-weather-rain, .map-weather-since) {
             display: none;
         }

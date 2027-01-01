@@ -95,7 +95,7 @@ testing with assistive technology. The apps have not been reviewed yet.
 | 2.1.2 | No keyboard trap | A | Checked. Escape leaves every dialog | Not tested | Not tested |
 | 2.1.4 | Character key shortcuts | A | Checked. Single letters act only while the map, a button on it or the selected point has the focus | Not tested | Not tested |
 | 2.2.1 | Timing adjustable | A | Checked. A browser stays signed in for 400 days after its last use. Administration asks again after two hours and keeps what was typed | Not tested | Not tested |
-| 2.2.2 | Pause, stop, hide | A | Checked. The words on the front page have a pause button, and drawings come to rest | Not tested | Not tested |
+| 2.2.2 | Pause, stop, hide | A | Checked. The words on the front page rest after four seconds of change, and drawings come to rest | Not tested | Not tested |
 | 2.3.1 | Three flashes | A | Checked. Nothing flashes | Not tested | Not tested |
 | 2.4.1 | Bypass blocks | A | Checked. The first stop on every page skips to the content | Not tested | Not tested |
 | 2.4.2 | Page titled | A | Checked. Every page has its own title | Not tested | Not tested |
@@ -126,7 +126,7 @@ testing with assistive technology. The apps have not been reviewed yet.
 | 3.3.8 | Accessible authentication | AA 2.2 | Checked. Passkeys, password managers and pasting work | Not tested | Not tested |
 | 4.1.1 | Parsing | A | Checked. Always met by HTML, says W3C, which has taken it out of 2.2 | Not tested | Not tested |
 | 4.1.2 | Name, role, value | A | Checked | Not tested | Not tested |
-| 4.1.3 | Status messages | AA | Pending screen reader testing. Chromium checks inspect live region updates | Not tested | Not tested |
+| 4.1.3 | Status messages | AA | Partial. Orca spoke tilt and route goal updates. Other live regions were inspected in Chromium | Not tested | Not tested |
 
 ## What was tried
 
@@ -146,9 +146,13 @@ emulated phones and no motion. Weather, radar and warnings were made up.
 | Accounts | Signing in and up, a new password, the profile, passkeys, friends, statistics |
 | Administration | The door, the dashboard, users, the review queue, the log, and the emails |
 
-**Nobody has tried these yet.** A person has to.
+A focused Orca pass in Firefox on Linux used the English components with example data. Orca spoke the tilt controls
+and angle changes, the route goal and its distance, and the password label and instructions without speaking the
+password on focus. Other announcements and complete journeys still need a listening pass.
 
-- VoiceOver, NVDA and TalkBack by ear. The browser checks inspect the accessibility tree and DOM updates.
-- Safari, Firefox and a real phone, with its own largest text and a keyboard connected.
+**Still to test**
+
+- VoiceOver, NVDA and TalkBack by ear.
+- Full journeys in Safari and Firefox, and on a real phone with its own largest text and a keyboard connected.
 - Windows with a contrast theme. Forced colours were only emulated.
 - The satellite layer with real pictures. It was off.
