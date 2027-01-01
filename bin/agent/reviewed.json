@@ -1281,7 +1281,7 @@
         ".github/dependabot.yml": "d26519915e83ac994b97fce2",
         ".github/copilot-instructions.md": "afe25264b5a8fd1c2fd6e834",
         ".github/pull_request_template.md": "525facdcbf597db75051be4b",
-        ".github/workflows/ci.yml": "37f7e056a26ae1383c22171e",
+        ".github/workflows/ci.yml": "e4118b47f9aac0e2f4f60a54",
         ".github/workflows/pr-quality.yml": "725c6fec0f736bee74da2f77",
         ".github/workflows/auto-merge-label.yml": "4e9b2eb14642e43e958d4d8c",
         "bin/check-pr.mjs": "ed2bc57349444d8e9d38814e",
