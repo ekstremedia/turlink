@@ -505,8 +505,11 @@ for (const [width, height] of [
             await page.waitForTimeout(600);
             await page.screenshot({ path: `${SHOTS}/wait-${width}.png` });
         }
-        await page.getByTestId('route-back').click();
+        // With the list already alongside the preview, Escape steps back and X closes both.
+        if (width === 1440) await page.keyboard.press('Escape');
+        else await page.getByTestId('route-back').click();
         await expect(wait).toHaveCount(0);
+        await expect(page.getByTestId(`route-row-${uuid(THROUGH.n)}`)).toBeVisible();
         expect(net.foreign).toEqual([]);
     });
 }

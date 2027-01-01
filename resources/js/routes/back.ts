@@ -5,23 +5,25 @@ import { onBeforeUnmount, watch } from 'vue';
 
 /** Consume Back one visible step at a time, including when the map has since rewritten its fragment. */
 export function useFinderBack(open: () => boolean, step: () => void) {
-    let armed = false;
+    let origin = '';
     let closing = false;
     let url = '';
     let returningTo = '';
     function arm() {
-        if (armed || closing || !open()) return;
+        if (origin || closing || !open()) return;
         try {
             history.pushState({ ...history.state, finder: true }, '');
-            armed = true;
+            origin = location.href;
         } catch {
             // Embedded browsers may disallow history writes. Escape and the close control still work.
         }
     }
     function popped(event: PopStateEvent) {
-        if (!armed || event.state === null) return;
+        // A pasted fragment has null state. It can also be the entry we opened from,
+        // in which case its hashchange must not open the finder again on Escape.
+        if (!origin || (event.state === null && location.href !== origin)) return;
         returningTo = location.href;
-        armed = false;
+        origin = '';
         event.stopImmediatePropagation();
         if (!closing && open()) step();
         else if (closing && url) history.replaceState(history.state, '', url);
@@ -44,7 +46,7 @@ export function useFinderBack(open: () => boolean, step: () => void) {
         open,
         (shown) => {
             if (shown) arm();
-            else if (armed && !closing) {
+            else if (origin && !closing) {
                 closing = true;
                 url = location.href;
                 history.back();

@@ -1383,9 +1383,11 @@ describe('another publication', () => {
         map.layer.spots([spot('big', 9.8)]);
         vi.advanceTimersByTime(1000);
         expect(map.dotted()).toEqual([]);
-        server = async () => new Response('', { status: 404 });
+        const missing = new Response('{"message":"Not found"}', { status: 404 });
+        server = async () => missing;
         map.layer.searched();
         await vi.advanceTimersByTimeAsync(0);
+        expect(missing.bodyUsed).toBe(true);
         expect([map.ours(), map.sources.has('found-routes'), map.dotted()]).toEqual([[], false, ['big']]);
         // Published again: the next search finds it.
         server = async () => answered();
