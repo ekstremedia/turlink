@@ -194,6 +194,42 @@ describe('the favourites in their own tab', () => {
     }
     const seen = (host: HTMLElement) => id(host, 'route-favourites-view')!.hidden;
 
+    it('isolates a favourite line on hover, touch and focus, restoring the matches on leave or filtering', async () => {
+        const fake = fakeMap();
+        map.fake = fake.live;
+        server.tiles = true;
+        const walk = walkers.routes[0]!;
+        server.walkers = [walk];
+        keep({ id: walk.id, walker: true, saved_at: '2026-12-20T08:00:00.000Z' }, kept(1));
+        const { host } = await mine();
+        const front = () => {
+            const at = [0, 1].find((set) => fake.layers.get('found-front-' + set)?.['line-layer-opacity'] === 1);
+            return [...(fake.states.get('found-routes') ?? [])]
+                .flatMap(([id, state]) => (state['front' + at] ? [id] : []))
+                .sort((a, b) => String(a).localeCompare(String(b)));
+        };
+        const both = [walk.id, uuid(1)].sort((a, b) => a.localeCompare(b));
+        await vi.waitFor(() => expect(front()).toEqual(both));
+        const walker = id(host, 'route-kept-' + walk.id)!;
+        const route = id(host, 'route-kept-' + uuid(1))!;
+        walker.dispatchEvent(new PointerEvent('pointerenter', { pointerType: 'mouse' }));
+        await vi.waitFor(() => expect(front()).toEqual([walk.id]));
+        walker.dispatchEvent(new Event('pointerleave'));
+        await vi.waitFor(() => expect(front()).toEqual(both));
+        route.dispatchEvent(new PointerEvent('pointerenter', { pointerType: 'touch' }));
+        await vi.waitFor(() => expect(front()).toEqual([uuid(1)]));
+        route.dispatchEvent(new Event('pointercancel'));
+        await vi.waitFor(() => expect(front()).toEqual(both));
+        walker.focus();
+        await vi.waitFor(() => expect(front()).toEqual([walk.id]));
+        await type(host, 'Runde');
+        await vi.waitFor(() => expect(front()).toEqual([uuid(1)]));
+        await type(host, '');
+        await vi.waitFor(() => expect(front()).toEqual(both));
+        expect(previews()).toEqual([]);
+        expect(searches()).toEqual([]);
+    });
+
     it('shows all guest favourites by name after a reload and forgets withdrawn walker details', async () => {
         map.fake = fakeMap().live;
         server.tiles = true;

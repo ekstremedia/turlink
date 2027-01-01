@@ -6228,11 +6228,16 @@ describe('pointing at a trip of one’s own', () => {
         await vi.waitFor(() => expect(asked()).toBeNull());
     });
 
-    it('takes the focus for the pointer, and nothing from a finger', async () => {
+    it('highlights on focus and touch hold, releasing when the list scrolls', async () => {
         const { row, pointer, asked } = await screen();
         await pointer('g1', 'pointerenter', 'touch');
+        await pointer('g1', 'pointercancel', 'touch');
         await rest();
-        expect(map.pointed).toEqual([]);
+        expect(asked()).toBeNull();
+        await pointer('g1', 'pointerenter', 'touch');
+        await vi.waitFor(() => expect(asked()).toBe('g1'));
+        await pointer('g1', 'pointercancel', 'touch');
+        await vi.waitFor(() => expect(asked()).toBeNull());
 
         row('g0').focus();
         await vi.waitFor(() => expect(asked()).toBe('g0'));

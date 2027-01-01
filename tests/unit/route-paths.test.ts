@@ -2697,12 +2697,11 @@ describe('approved walker paths', () => {
         ).toEqual([]);
     });
 
-    it('keeps routes clickable in grey beneath the heat and restores their usual style when the heat goes', async () => {
+    it('keeps purple routes visible and clickable beneath the heat and restores their width when it goes', async () => {
         const map = setup();
         document.body.append(map.container);
         made.push(() => map.container.remove());
         map.container.style.setProperty('--found-route', '#8a2f6b');
-        map.container.style.setProperty('--heat-route', '#4e6358');
         await map.open();
         map.layer.walkers([walk()]);
         const main = map.layers.get('found-routes')!;
@@ -2712,12 +2711,13 @@ describe('approved walker paths', () => {
         expect(main['line-opacity']).toEqual([
             'step',
             ['zoom'],
-            ['case', expect.any(Array), 0.6, 0],
+            ['case', expect.any(Array), 0.9, 0],
             10,
-            ['case', expect.any(Array), 0.6, 0.4],
+            ['case', expect.any(Array), 0.9, 0.78],
         ]);
-        expect(main['line-color']).toBe('#4e6358');
-        expect(map.layers.get('found-walkers')!['line-color']).toBe('#4e6358');
+        expect(main['line-color']).toBe('#8a2f6b');
+        expect(map.layers.get('found-walkers')!['line-color']).toBe('#8a2f6b');
+        expect(map.layers.get('found-walkers')!['line-opacity']).toBe(0.9);
         map.features.push(path('route'));
         map.fire('click', on());
         expect(map.pressed).toEqual([['route']]);

@@ -13,6 +13,7 @@ import { useDialogDraft } from '../../dialog-draft';
 import { useLeaving } from '../../motion';
 import { editOffer } from './review-actions';
 import type { Controller } from '../../record/controller';
+import { routeSelection } from '../../routes/selection';
 import { distanceKmText, metresText, runningTimeText, tidyName } from '../../record/format';
 import AppDialog from '../ui/AppDialog.vue';
 import AppIcon from '../ui/AppIcon.vue';
@@ -23,6 +24,7 @@ const props = defineProps<{ ctl: Controller; ui: ScreenUi }>();
 const { t, number, path } = useI18n();
 
 const review = computed(() => props.ctl.trips.state.review);
+const routes = routeSelection(props.ctl).state;
 const trip = computed(() => (review.value?.status === 'ready' ? review.value.trip : null));
 
 const numbers = computed(() =>
@@ -209,7 +211,21 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
             :aria-label="card.trip.name"
         >
             <div class="map-review-head">
-                <h2 tabindex="-1" data-testid="map-review-title">{{ card.trip.name }}</h2>
+                <h2 tabindex="-1" data-testid="map-review-title" :title="card.trip.name">
+                    <span>{{ card.trip.name }}</span>
+                </h2>
+                <button
+                    v-if="routes.reviewChoices"
+                    class="map-review-choices"
+                    type="button"
+                    data-testid="map-review-choices"
+                    :aria-label="routes.reviewChoices.label"
+                    :title="routes.reviewChoices.label"
+                    @click="routes.reviewChoices.show()"
+                >
+                    <AppIcon name="list" :size="18" />
+                    {{ number(routes.reviewChoices.count) }}
+                </button>
                 <div v-if="hasMenu" ref="menuRoot" class="map-review-menu" @focusout="focusOut">
                     <button
                         type="button"

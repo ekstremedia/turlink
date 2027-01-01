@@ -402,7 +402,7 @@ describe('the map', () => {
     });
 
     /** The same trail belongs to both a marked route and one of the map's walk layers. */
-    async function mixed(shared: boolean) {
+    async function mixed(shared: boolean, whileReviewing?: () => void) {
         const screen = await paths([9]);
         const { ctl, fake } = screen;
         const line: [number, number][] = [at, [10.31, 60.011]];
@@ -424,16 +424,59 @@ describe('the map', () => {
         };
         refresh(walk.lines);
         await settle();
+        const selection = routeSelection(ctl);
+        // The synthetic track has no backing trip. Keep the review loading while returning to the picker.
+        if (!shared)
+            vi.spyOn(ctl.trips, 'openReview').mockImplementation(async (uuid) => {
+                ctl.openPanel('none');
+                ctl.trips.state.review = { uuid, status: 'loading', trip: null, progress: 0, playing: false };
+            });
         await screen.click();
-        expect(text(screen.host, 'route-pages')).toBe('1 av 2 her');
-        return { ...screen, refresh, walk, selection: routeSelection(ctl) };
+        if (shared) expect(text(screen.host, 'route-pages')).toBe('1 av 2 her');
+        else {
+            expect(ctl.trips.state.review?.uuid).toBe(walk.uuid);
+            expect(id(screen.host, 'route-card')).toBeNull();
+            expect(selection.state.reviewChoices?.label).toBe('2 på samme sted');
+            whileReviewing?.();
+            selection.state.reviewChoices!.show();
+            await settle();
+            expect(ctl.trips.state.review).toBeNull();
+            expect(selection.state.reviewChoices).toBeNull();
+            if (!whileReviewing) expect(id(screen.host, 'route-pick')).not.toBeNull();
+        }
+        return { ...screen, refresh, walk, selection };
     }
+    it.each([false, true])(
+        'rechecks published alternatives when leaving a personal review (withdrawn %s)',
+        async (withdrawn) => {
+            const walk = {
+                id: uuid(9),
+                name: 'Sammen ved bekken',
+                grade: 'easy',
+                activity: 'walking',
+                total_m: 640,
+                community_revision: '12',
+                walker_path: [at, [10.31, 60.011]],
+            };
+            server.walkers = [walk];
+            const { host, selection } = await mixed(false, () => {
+                if (withdrawn) server.walkers = [];
+            });
+            if (withdrawn) {
+                await vi.waitFor(() => expect(selection.state.hits).toHaveLength(0));
+                expect(id(host, 'route-choice-' + walk.id)).toBeNull();
+            } else {
+                await vi.waitFor(() => expect(text(host, 'route-choice-' + walk.id)).toContain(walk.name));
+                expect(selection.state.hits[1]?.lines).toEqual([walk.walker_path]);
+            }
+        },
+    );
     it.each([true, false])(
         'keeps a public route open across walk refreshes and drops revoked pages (shared %s)',
         async (shared) => {
             const { host, refresh, walk, selection } = await mixed(shared);
             server.queue.push(reply(preview({ id: uuid(9), name: 'Hele stien' })));
-            await press(id(host, 'route-next'));
+            await press(id(host, shared ? 'route-next' : 'route-choice-' + uuid(9)));
             await press(id(host, 'route-preview-title'));
             await vi.waitFor(() => expect(id(host, 'route-open')).not.toBeNull());
             refresh([...walk.lines]);

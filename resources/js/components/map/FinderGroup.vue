@@ -19,10 +19,6 @@ export interface GroupRow {
 defineProps<{ heading: string; rows: GroupRow[]; testid: string; list?: boolean; lifted?: string | null }>();
 const emit = defineEmits<{ open: [uuid: string]; point: [uuid: string | null, button?: Element] }>();
 
-/** A finger does not point: it presses, or it scrolls the list. */
-function entered(event: PointerEvent, uuid: string) {
-    if (event.pointerType !== 'touch') emit('point', uuid, event.target as Element);
-}
 /** Focus points where it is shown: not on a row that was given the focus by a press with a pointer. */
 function focused({ target }: FocusEvent, uuid: string) {
     if ((target as Element).matches(':focus-visible')) emit('point', uuid, target as Element);
@@ -42,7 +38,8 @@ function focused({ target }: FocusEvent, uuid: string) {
                     :data-state="row.state"
                     :disabled="!row.openable"
                     @click="emit('open', row.uuid)"
-                    @pointerenter="entered($event, row.uuid)"
+                    @pointerenter="emit('point', row.uuid, $event.currentTarget as Element)"
+                    @pointercancel="emit('point', null)"
                     @pointerleave="emit('point', null)"
                     @focus="focused($event, row.uuid)"
                     @focusout="emit('point', null)"

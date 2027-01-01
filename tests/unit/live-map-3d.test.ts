@@ -683,6 +683,29 @@ describe('what is drawn on the viewer’s map', () => {
         expect(world.map.getSource(HEAT_SOURCE).data.features).toHaveLength(1);
     });
 
+    it('keeps other tracks and heat behind a review until it closes', async () => {
+        const { live } = await start();
+        const lines: [number, number][][] = [
+            [
+                [8.8, 61.5],
+                [8.81, 61.51],
+            ],
+        ];
+        live.setTracks(lines, ['test-walk']);
+        const opacity = (layer: string, value: number) =>
+            expect(world.map.setPaintProperty).toHaveBeenCalledWith(layer, 'line-layer-opacity', value);
+        live.setReview(lines, null);
+        opacity('my-tracks', 0.32);
+        live.selectTrack(undefined, false);
+        live.setHeatTrails(heatTrails(parseHeat(heatAnswer(2, lines[0]!))!));
+        opacity('heat-cells', 0.32);
+        world.map.setPaintProperty.mockClear();
+        live.setReview(null, null);
+        opacity('heat-cells', 1);
+        live.setHeatTrails(null);
+        opacity('my-tracks', 1);
+    });
+
     it('keeps one heat source below My tracks, refreshes it in place and cuts a fade on sign-out', async () => {
         const { live } = await start();
         const ids = layerIds();

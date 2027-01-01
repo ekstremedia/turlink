@@ -645,12 +645,11 @@ export function routePaths(
 
     /** Nameless paths get a lighter stroke. They have no edge on the outdoor map. */
     function strength() {
-        const named = view?.heat ? 0.6 : 0.9;
-        const plain = (view?.heat ? 0.4 : 0.78) * (dim ? 0.3 / DIM : 1);
+        const named = 0.9;
+        const plain = 0.78 * (dim ? 0.3 / DIM : 1);
         return ['step', ['zoom'], ['case', NAMED, named, 0], 10, ['case', NAMED, named, plain]] as unknown as number;
     }
-    function ink(walker: boolean, heat: boolean) {
-        if (heat) return color('--heat-route');
+    function ink(walker: boolean) {
         const usual = color('--found-route') || '#8a2f6b';
         const waits = walker && color('--waiting-route');
         return waits ? tinted(usual, waits) : usual;
@@ -663,7 +662,7 @@ export function routePaths(
     }
     /** Different route sections in the same tile share the same feature state. */
     function lineOpacity(set: string, at: number | undefined, walker: boolean) {
-        if (set === SOURCE) return walker ? (view?.heat ? 0.6 : 0.9) : strength();
+        if (set === SOURCE) return walker ? 0.9 : strength();
         if (at === undefined) return 1;
         if (walker) return inFront(at, 1);
         const part = ['feature-state', `part${at}`];
@@ -676,7 +675,7 @@ export function routePaths(
         const waits = walker && color('--waiting-ring');
         for (const [layer, stroke, width] of [
             [`${name}-casing`, waits ? tinted(edge, waits) : edge, casing!],
-            [name, ink(walker, set === SOURCE && !!view?.heat), line!],
+            [name, ink(walker), line!],
         ] as const) {
             map.addLayer(
                 {
@@ -842,12 +841,7 @@ export function routePaths(
                 if (map.getLayer(id)) {
                     map.setPaintProperty(`${id}-casing`, 'line-width', casing);
                     map.setPaintProperty(id, 'line-width', line);
-                    map.setPaintProperty(id, 'line-color', ink(id === WALKERS, heating));
-                    if (id === WALKERS)
-                        for (const stroke of linesOf(id))
-                            map.setPaintProperty(stroke, 'line-opacity', heating ? 0.6 : 0.9);
                 }
-            tone();
         }
         arrange();
         // The map may have gone out or come in while there was no style.

@@ -12,7 +12,7 @@ import RouteRow from './RouteRow.vue';
 
 const LIMIT = 4;
 const props = defineProps<{ open: boolean; id: string; author: string; may: () => Promise<boolean> }>();
-const emit = defineEmits<{ close: []; select: [id: string, title: string] }>();
+const emit = defineEmits<{ close: []; select: [id: string, title: string]; point: [id: string | null] }>();
 const i18n = useI18n();
 const { t, date, number, path } = i18n;
 const entries = shallowRef<AuthorRoute[]>([]);
@@ -46,7 +46,7 @@ watch(
     (open) => {
         request?.abort();
         request = undefined;
-        if (!open) return;
+        if (!open) return emit('point', null);
         entries.value = [];
         pending.value = false;
         void read();
@@ -86,7 +86,7 @@ async function read(retry = false) {
                 :key="row.id"
                 :row="row"
                 testid="author-route"
-                :lifted="false"
+                @point="(on: boolean) => emit('point', on ? row.id : null)"
                 :aria-current="row.id === id ? 'true' : undefined"
                 @press="emit('select', row.id, row.title)"
             />

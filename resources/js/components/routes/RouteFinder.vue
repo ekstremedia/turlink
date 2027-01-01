@@ -739,22 +739,35 @@ const lights = (id: string) => {
 };
 
 // What the map shows of the finder. The row under the pointer or with the focus lifts its marker, and the other way round.
-const row = ref<string | null>(null);
+const row = shallowRef<string[] | null>(null);
 const marker = computed(() => routes.pointed);
 // The rows a marker lifts, kept apart so that pointing at one redraws those rows alone.
 const pointed = shallowReactive(new Set<string>());
 // The map is told of the row that what points at it rests on (`REST_MS`), and not of those passing.
 let resting: ReturnType<typeof setTimeout> | undefined;
-function point(id: string | null) {
+function point(id: string | null, route?: string) {
     clearTimeout(resting);
-    resting = setTimeout(() => (row.value = id), REST_MS);
+    resting = setTimeout(() => {
+        row.value = id ? (route && route !== id ? [id, route] : [id]) : null;
+    }, REST_MS);
 }
+watch(
+    () => routes.pointedFavourite,
+    (item) => point(item?.opens ?? null, item?.id),
+);
+watch(
+    () => props.tab,
+    () => {
+        clearTimeout(resting);
+        row.value = null;
+    },
+);
 onBeforeUnmount(() => clearTimeout(resting));
 watch(marker, (now) => {
     pointed.clear();
     for (const id of now) pointed.add(id);
 });
-const lifted = computed(() => (row.value ? [row.value] : marker.value));
+const lifted = computed(() => row.value ?? marker.value);
 // What the map is given, while the public view is before the person: each route of the list, and which paths to draw.
 const onShow = publicList;
 const spots = computed(() => (onShow() ? [...inReview.value, ...(state.results ?? [])].map(spot) : []));
@@ -1740,6 +1753,7 @@ onBeforeUnmount(() => (step.value = null));
                     @reveal="!props.open && ctl.openPanel('finder')"
                     @friend="addAuthor"
                     @point="pointPart"
+                    @point-route="point"
                     @back="back"
                 />
             </RouteCard>

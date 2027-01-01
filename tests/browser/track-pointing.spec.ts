@@ -42,6 +42,7 @@ const look = (page: Page) =>
         };
     });
 const AT_REST = { others: 1, front: [] as number[] };
+const IN_REVIEW = { others: 0.32, front: [] as number[] };
 const inFront = (trip: { lon: number }) => ({ others: 0.5, front: [Number(trip.lon.toFixed(3))] });
 
 /** Signs in, puts the two walks on the account, opens the map with both of them in the middle of it. */
@@ -112,7 +113,7 @@ test('a row brings its walk forward and the other steps back, with the pointer a
     await expect.poll(() => look(page)).toEqual(inFront(WEST));
     await page.keyboard.press('Enter');
     await expect(page.getByTestId('map-review')).toBeVisible();
-    await expect.poll(() => look(page)).toEqual(AT_REST);
+    await expect.poll(() => look(page)).toEqual(IN_REVIEW);
     expect(problems.filter((problem) => !/Failed to load resource/.test(problem))).toEqual([]);
 });
 
@@ -184,25 +185,25 @@ test('a line and its footprints under the pointer come forward, name the walk an
     await expect(label(page).locator('strong')).toHaveText('Vestrunden');
     await expect(row(page, west)).toHaveClass(/trip-lifted/);
 
-    // The map alone opens a card first. The selected walk alone gets footprints.
+    // A press opens the review and leaves the underlying tracks quiet.
     await pointAt(page, BETWEEN);
     await page.getByTestId('map-finder-close').click();
     await pointAt(page, ON_EAST);
     await expect(label(page).locator('strong')).toHaveText('Østrunden');
     await page.mouse.down();
     await page.mouse.up();
-    await expect(page.getByTestId('route-card')).toContainText('Østrunden');
-    const marker = page.getByTestId(`map-marker-${east}`);
-    await expect(marker).toBeVisible();
+    await expect(page.getByTestId('map-review-title')).toHaveText('Østrunden');
+    await expect(page.getByTestId('route-card')).toHaveCount(0);
     await expect(page.getByTestId(`map-marker-${west}`)).toHaveCount(0);
-    await marker.hover();
-    await expect(label(page)).toContainText('Østrunden');
-    await page.getByTestId('route-preview-title').click();
     await expect(page.getByTestId('map-review')).toBeVisible();
-    await expect.poll(() => look(page)).toEqual(AT_REST);
+    await expect.poll(() => look(page)).toEqual(IN_REVIEW);
     await expect(label(page)).toHaveCount(0);
     // And nothing comes forward while the walk is reviewed.
     await pointAt(page, BETWEEN);
     await pointAt(page, ON_WEST);
+    await expect.poll(() => look(page)).toEqual(IN_REVIEW);
+    const empty = await projectOnScreen(page, BETWEEN);
+    await page.mouse.click(empty.x, empty.y);
+    await expect(page.getByTestId('map-review')).toBeHidden();
     await expect.poll(() => look(page)).toEqual(AT_REST);
 });

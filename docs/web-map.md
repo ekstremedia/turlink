@@ -137,9 +137,11 @@ action opens the full preview or review while the recorder is idle.
 After the base map draws, `routes/on-map.ts` starts the public layer independently of the finder. Marked routes
 use [vector tiles](route-catalogue.md). All visitors get the same short-lived public set of walkers’ lines.
 The map alone sends no search rectangle. `routes/selection.ts` holds the pressed point, nearby pages and step.
-A single route opens straight into details, fitting the pressed section. A walk or several choices open the card
-or picker first. Back returns to a card only when one was shown. The list stays mounted to preserve its search
-and scroll.
+A single route opens straight into details, fitting the pressed section. My tracks opens the trip review directly,
+even over a public route. The review count reopens the choices at the original press. Recheck public walker
+editions before restoring their names and lines. Pressing empty ground outside the reviewed line closes it.
+Shared walks, grouped heatmap visits and multiple public routes retain the card. Above five choices the list
+opens first. Back returns to a card only when one was shown.
 Only the public tab starts an area search. Mine reads the person's trips and the shared list. Favourites uses the
 saved list. For a guest, join saved walker route ids to the current public overview for their names, distances,
 grades and drawings. The tab can request the overview while the route layer is hidden. Keep those details in
@@ -304,11 +306,12 @@ the ends of each segment in place, including cuts. My tracks and the opened walk
 `track-pointing.ts` and the public paths share a nearest-line hit test. Heatmap walks at a press use the same
 pages and short list as other walks. A new answer replaces each walk’s cut. A missing walk leaves the list,
 closing its card if selected. The heatmap draws each trail once in a thin stroke, from sky blue to red.
-Public routes turn grey. The ground keeps its original colours on both base maps. My tracks use solid green strokes with a white edge.
+Public routes stay purple at their usual opacity. The ground keeps its original colours on both base maps. My tracks use solid green strokes with a white edge.
 
 While a trail is selected the other routes, walks and heat trails fade. They still answer presses.
-The chooser temporarily brings a row’s line forward on hover, keyboard focus or touch. It keeps the
-selection and camera in place and requests no preview until the row is chosen.
+All lists bring the row’s line forward on hover, keyboard focus or touch, preserving the selection and camera.
+A saved outing can also highlight the catalogue route it covers. When the pointer leaves, restore all matching
+favourites. Pointing alone never requests a preview.
 A preview draws the coarse line first. The complete line replaces it and supplies the extent of a chosen part.
 A single continuous marked route can use terrain heights. The recording core computes ascent. Walking time
 assumes four kilometres per hour plus ten minutes per hundred metres climbed, rounded to ten minutes.

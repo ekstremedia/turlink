@@ -10,6 +10,12 @@ export type RouteTab = 'public' | 'mine' | 'favourites';
 type Level = 'small' | 'half' | 'full';
 type Step = 'map' | 'list' | 'pick' | 'card' | 'open';
 
+/** Keep personal walks first, then shared walks and public routes, shortest first in each group. */
+export function trailPages(hits: TrailHit[]) {
+    const order = (item: TrailHit) => (!item.walk ? 2 : item.shared ? 1 : 0);
+    return [...hits].sort((a, b) => order(a) - order(b) || (a.length_m ?? Infinity) - (b.length_m ?? Infinity));
+}
+
 /** State shared by the map, the dock and the lazily loaded finder of one screen. */
 export function createSelection() {
     const state = shallowReactive({
@@ -20,6 +26,9 @@ export function createSelection() {
         returnedAt: -Infinity,
         tab: 'public' as RouteTab,
         hits: [] as TrailHit[],
+        /** Other trails at the map press that opened a personal trip review. */
+        reviewChoices: null as { count: number; label: string; show: () => void } | null,
+        reviewWalk: null as ((walk: TrailHit, hits: TrailHit[], at?: [number, number]) => void) | null,
         /** A list row, favourite or address opens a preview without any map hits. */
         singleWalker: null as (() => PreviewAnswer['result'] | undefined) | null,
         index: 0,
@@ -33,6 +42,8 @@ export function createSelection() {
         onPart: null as ((part: number) => void) | null,
         filters: null as import('../map/route-paths').PathsView | null,
         favouriteIds: [] as string[],
+        /** A saved outing can also stand for the catalogue route underneath it. */
+        pointedFavourite: null as { id: string; opens: string } | null,
         /** Guest favourites resolve names against the same short-lived public overview as the map. */
         walkers: [] as readonly Spot[],
         needsWalkerNames: false,
@@ -75,10 +86,7 @@ export function createSelection() {
         if (state.step === 'card' && hit && hits.some((other) => other.id === hit.id && other.part === hit.part)) {
             return open();
         }
-        const order = (item: TrailHit) => (!item.walk ? 2 : item.shared ? 1 : 0);
-        const pages = [...hits].sort(
-            (a, b) => order(a) - order(b) || (a.length_m ?? Infinity) - (b.length_m ?? Infinity),
-        );
+        const pages = trailPages(hits);
         fromCard = false;
         const direct = pages.length === 1 && !pages[0]!.walk;
         const step = direct ? 'open' : pages.length > 5 ? 'pick' : 'card';
@@ -116,6 +124,12 @@ export function createSelection() {
         /** A row or address names exactly one route, independent of any pages at the last map press. */
         openSingle() {
             clear('open');
+        },
+        /** Resume the list at the walk just reviewed. There was no intermediate card to go back to. */
+        resumeChoices(hits: TrailHit[], id: string, at?: [number, number]) {
+            fromCard = false;
+            const index = hits.findIndex((item) => item.walk && item.id === id);
+            Object.assign(state, { step: 'pick', hits, index, at, full: false });
         },
         choose() {
             fromCard = true;

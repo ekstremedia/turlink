@@ -271,6 +271,36 @@ for (const [screen, size] of [
         await page.getByTestId('route-tab-favourites').click();
         await expect(group(page).locator('li strong')).toHaveText([walk.name, 'Furukollveten', 'Testmoen øst']);
         await expect(keptRow(page, walk.name).locator('svg.route-drawing path')).toBeVisible();
+        const front = () =>
+            page.evaluate(() => {
+                const host = document.querySelector('[data-map="host"]') as unknown as Record<symbol, any>;
+                const map = host[Symbol.for('turlink.live-map')].map;
+                const at = [0, 1].find(
+                    (set) =>
+                        map.getLayer('found-front-' + set) &&
+                        map.getPaintProperty('found-front-' + set, 'line-layer-opacity') === 1,
+                );
+                if (at === undefined || !map.getSource('found-walkers')) return [];
+                return [...document.querySelectorAll<HTMLElement>('[data-testid^="route-kept-"]')].flatMap((button) => {
+                    const id = button.dataset.testid!.slice('route-kept-'.length);
+                    const source = button.querySelector('.from-walkers')
+                        ? { source: 'found-walkers' }
+                        : { source: 'found-routes', sourceLayer: 'routes' };
+                    return map.getFeatureState({ ...source, id })?.['front' + at]
+                        ? [button.querySelector('strong')!.textContent]
+                        : [];
+                });
+            });
+        const all = [walk.name, 'Furukollveten', 'Testmoen øst'];
+        await expect.poll(front).toEqual(all);
+        const before = await mapCentre(page);
+        await keptRow(page, walk.name).hover();
+        await expect.poll(front).toEqual([walk.name]);
+        await keptRow(page, 'Furukollveten').hover();
+        await expect.poll(front).toEqual(['Furukollveten']);
+        await field(page).hover();
+        await expect.poll(front).toEqual(all);
+        expect(await mapCentre(page)).toEqual(before);
         await field(page).fill('gran');
         await expect(group(page).locator('li strong')).toHaveText([walk.name]);
         expect(await page.evaluate(() => localStorage.getItem('turlink-favourites'))).not.toContain(walk.name);

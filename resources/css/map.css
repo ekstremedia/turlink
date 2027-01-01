@@ -1126,6 +1126,25 @@ hr.map-layers-zoom {
 .map-review-head h2:focus-visible {
     outline: none;
 }
+/* On a phone the playback controls stand below this card. Keep the map between them usable. */
+.map-review:not(:has(> .map-review-controller)) .map-review-head:has(.map-review-choices) h2 span {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+}
+.map-review-choices {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 4px;
+    min-width: 44px;
+    min-height: 44px;
+    padding-inline: 4px;
+    color: var(--accent);
+    font-size: 0.875rem;
+    font-weight: 700;
+}
 /* Who shared a friend's trip: a line under the name, in the muted ink the numbers' labels have. */
 .map-review-owner {
     margin: 0 6px 2px 0;

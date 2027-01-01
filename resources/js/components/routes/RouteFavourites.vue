@@ -47,7 +47,10 @@ const needsName = (entry: Favourite) =>
 watchEffect(() => {
     routes.needsWalkerNames = !!favourites.list()?.some(needsName);
 });
-onBeforeUnmount(() => (routes.needsWalkerNames = false));
+onBeforeUnmount(() => {
+    routes.needsWalkerNames = false;
+    routes.pointedFavourite = null;
+});
 
 function rowOf(entry: Favourite) {
     const { id, gone, result, name, number, saved_at } = entry;
@@ -95,6 +98,18 @@ const drawn = useLeavingRows(
     list,
 );
 const rows = computed(() => drawn.value.filter(({ row }) => matches(row)));
+// A filtered or unmounted row may never receive pointerleave.
+watch([rows, () => routes.tab, () => routes.step], () => {
+    const held = routes.pointedFavourite;
+    if (
+        held &&
+        (routes.tab !== 'favourites' ||
+            routes.step !== 'list' ||
+            !rows.value.some(({ row, leaving }) => !leaving && row.id === held.id && row.opens === held.opens))
+    ) {
+        routes.pointedFavourite = null;
+    }
+});
 /** An account's list could not be read. Nothing is asked during a walk, so nothing is said of it then. */
 const unread = computed(() => app.recorder.phase === 'idle' && !!favourites.unread());
 const credit = computed(() => {
@@ -187,7 +202,10 @@ watchEffect(() => {
                         :inert="leaving"
                         :row="row"
                         :testid="`route-kept-${row.id}`"
-                        :lifted="false"
+                        :lifted="routes.pointed.includes(row.opens) || routes.pointed.includes(row.id)"
+                        @point="
+                            (on: boolean) => (routes.pointedFavourite = on ? { id: row.id, opens: row.opens } : null)
+                        "
                         @press="open(row)"
                     />
                     <li

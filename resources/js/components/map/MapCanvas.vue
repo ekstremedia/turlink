@@ -392,6 +392,11 @@ async function load() {
                 emit('settled');
             },
             onMarker: (uuid) => void props.ctl.trips.openReview(uuid),
+            onReviewOutside: () => {
+                const trips = props.ctl.trips;
+                if (trips.state.review?.trimming || state.dialog || state.panel !== 'none' || state.placing) return;
+                trips.closeReview();
+            },
             onHeat: (ids) => {
                 if (!tracksPointable() || props.ctl.trips.state.follow) return;
                 const walks = ids.flatMap((id) => {

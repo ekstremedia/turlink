@@ -6,7 +6,7 @@ import type { MapView } from '../map/view';
 import { routeLayer } from '../map/route-layer';
 import type { I18n } from '../i18n';
 import { numberTitle, pathTitle, routeDistanceText } from './describe';
-import { routeSelection } from './selection';
+import { routeSelection, trailPages } from './selection';
 import { walkerLines } from './walkers';
 import '../../css/route-lines.css';
 
@@ -19,6 +19,39 @@ export function showRoutes(ctl: Controller, view: MapView, words: I18n) {
     const trips = ctl.trips.state;
     const active = () => app.ready && app.recorder.phase === 'idle' && !trips.follow && !trips.review && !app.placing;
     const may = async () => active() && (await ctl.gateState()).recording === false && active();
+    // The review replaces the finder. Keep a way back to the other choices for just this walk.
+    const clearChoices = watch(
+        [
+            () => trips.review?.uuid,
+            () => trips.review?.trimming,
+            () => app.account.owner,
+            () => app.settings.tracks,
+            () => app.settings.routes,
+            () => app.settings.heat,
+        ],
+        () => (s.reviewChoices = null),
+        { flush: 'sync' },
+    );
+    s.reviewWalk = (walk, hits, at) => {
+        void ctl.trips.openReview(walk.id);
+        if (trips.review?.uuid !== walk.id || hits.length < 2) return;
+        // Walker publications can be withdrawn while the review is open. Read their names and lines
+        // from the next public overview, never from a snapshot of the previous edition.
+        const choices = hits.map((hit) =>
+            hit.community && !hit.waiting
+                ? { id: hit.id, community: true, community_revision: hit.community_revision }
+                : hit,
+        );
+        s.reviewChoices = {
+            count: choices.length,
+            label: words.t('routes.here', { count: words.number(choices.length) }),
+            show() {
+                ctl.trips.closeReview();
+                selection.resumeChoices(choices, walk.id, at);
+                ctl.openPanel('finder');
+            },
+        };
+    };
     const layer = routeLayer(live, {
         words: {
             processed: words.t('routes.credit.processed'),
@@ -37,6 +70,16 @@ export function showRoutes(ctl: Controller, view: MapView, words: I18n) {
             const current = selection.current();
             if (s.step === 'card' && current?.walk && hits.some((entry) => entry.id === current.id)) {
                 void ctl.trips.openReview(current.id);
+                return;
+            }
+            // A heat trail summarises several visits. Keep its comparison and the busy-trail list.
+            if (
+                hits.length <= 5 &&
+                (hits.length === 1 || !app.settings.heat) &&
+                hits.some((item) => item.walk && !item.shared)
+            ) {
+                const pages = trailPages(hits);
+                s.reviewWalk?.(pages[0]!, pages, at);
                 return;
             }
             selection.pick(hits, at);
@@ -84,20 +127,37 @@ export function showRoutes(ctl: Controller, view: MapView, words: I18n) {
         }
         // An overview that started before a new edition was opened cannot revoke its preview.
         const single = s.singleWalker?.();
-        const pages = s.hits.filter((item) => item.community && !item.waiting);
+        const previous = s.hits;
         const { signal } = (request = new AbortController());
         void walkerLines(may, signal).then((lines) => {
             if (signal.aborted) return;
             s.walkers = lines;
             layer.walkers(lines);
             // A withdrawn or replaced route may be a different page, with its previous detailed line cached.
+            // Closing the review starts this request just before the chooser restores its bare ids.
+            const pages = s.hits.filter(
+                (item) => item.community && !item.waiting && (!item.lines || previous.includes(item)),
+            );
             if (!pages.length && !single) return;
-            const editions = new Map(lines.map(({ id, walker }) => [id, walker!.revision]));
+            const overview = new Map(lines.map((spot) => [spot.id, spot]));
             if (
-                (single && single === s.singleWalker?.() && editions.get(single.id) !== single.community_revision) ||
-                pages.some((item) => editions.get(item.id) !== item.community_revision && s.hits.includes(item))
-            )
+                (single &&
+                    single === s.singleWalker?.() &&
+                    overview.get(single.id)?.walker?.revision !== single.community_revision) ||
+                pages.some((item) => overview.get(item.id)?.walker?.revision !== item.community_revision)
+            ) {
                 selection.close();
+                return;
+            }
+            if (pages.some((item) => !item.lines)) {
+                s.hits = s.hits.map((item) => {
+                    if (!item.community || item.waiting || item.lines) return item;
+                    const spot = overview.get(item.id);
+                    return spot?.walker
+                        ? { ...item, name: spot.name, lines: [spot.walker.line], length_m: spot.length_m }
+                        : item;
+                });
+            }
         });
         timer = setTimeout(update, 60_000);
     }
@@ -113,6 +173,9 @@ export function showRoutes(ctl: Controller, view: MapView, words: I18n) {
         clearTimeout(timer);
         request?.abort();
         walkers();
+        clearChoices();
+        s.reviewChoices = null;
+        s.reviewWalk = null;
         tracks();
         live.matchTracks(undefined);
         paths();

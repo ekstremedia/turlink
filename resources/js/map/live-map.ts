@@ -121,6 +121,8 @@ export interface LiveMapOptions {
     onSettled?(view: Box & { zoom: number; at: { lat: number; lon: number; zoom: number } }): void;
     /** A footprints marker was pressed: the review of that trip opens. */
     onMarker?(uuid: string): void;
+    /** A press outside the line in review closes it, unless another interaction owns the map. */
+    onReviewOutside?(): void;
     /** A press hit several walks on the heatmap. The chooser uses only their local summaries. */
     onHeat?(uuids: string[]): void;
     /** Whether a press on the route that is followed is for the page just now (`onFollowed`); else it is the map's own. */
@@ -609,7 +611,8 @@ export async function startLiveMap(options: LiveMapOptions): Promise<
     /** Pointing at one of My tracks (`track-pointing.ts`): made once the map is there, and put on with each style. */
     let pointing: ReturnType<typeof trackPointing> | undefined;
     /** What else of ours comes and goes: made with the map, as `pointing` is. */
-    let quietHeat = false;
+    let quietTracks = false;
+    const behindReviewOrCard = () => quietTracks || !!reviewLine;
     let fades: Record<'heat' | 'review' | 'followed', ReturnType<typeof layerFade>> | undefined;
     /**
      * Puts a source of ours on the style, and says whether it is new and so lacks its layers. One that is there is given what it
@@ -761,7 +764,7 @@ export async function startLiveMap(options: LiveMapOptions): Promise<
             });
         }
         fades ??= {
-            heat: layerFade(map, HEAT_LAYERS, { full: () => (quietHeat ? 0.32 : 1) }),
+            heat: layerFade(map, HEAT_LAYERS, { full: () => (behindReviewOrCard() ? 0.32 : 1) }),
             review: layerFade(map, [`${REVIEW_SOURCE}-casing`, REVIEW_SOURCE]),
             followed: layerFade(map, [`${FOLLOW_SOURCE}-casing`, FOLLOW_SOURCE, WALKED_SOURCE]),
         };
@@ -959,15 +962,31 @@ export async function startLiveMap(options: LiveMapOptions): Promise<
         marker.remove();
         withdrawn.delete(marker);
     }
+    /** A finger can land a little to either side of the visible stroke. */
+    function onLine(layer: string, { x, y }: { x: number; y: number }) {
+        return (
+            map.getLayer(layer) &&
+            map.queryRenderedFeatures(
+                [
+                    [x - PRESS_PX, y - PRESS_PX],
+                    [x + PRESS_PX, y + PRESS_PX],
+                ],
+                { layers: [layer] },
+            ).length > 0
+        );
+    }
     // A press on the followed route, while the page asks for a goal on it. Before the tracks', which may lie under it.
     map.on('click', (event) => {
-        if (!options.followedPressable?.() || !map.getLayer(FOLLOW_SOURCE)) return;
+        const target = event.originalEvent?.target;
+        if (target instanceof Element && target.closest('.map-marker')) return event.preventDefault();
+        if (event.defaultPrevented) return;
+        if (reviewLine) {
+            event.preventDefault();
+            if (!map.isMoving() && !onLine(REVIEW_SOURCE, event.point)) options.onReviewOutside?.();
+            return;
+        }
+        if (!options.followedPressable?.() || !onLine(FOLLOW_SOURCE, event.point)) return;
         const { x, y } = event.point;
-        const about = (by: number): [[number, number], [number, number]] => [
-            [x - by, y - by],
-            [x + by, y + by],
-        ];
-        if (!map.queryRenderedFeatures(about(PRESS_PX), { layers: [FOLLOW_SOURCE] }).length) return;
         event.preventDefault();
         const goal = followGoal && map.project(followGoal);
         const again = !!goal && Math.hypot(goal.x - x, goal.y - y) <= 2 * PRESS_PX;
@@ -976,8 +995,6 @@ export async function startLiveMap(options: LiveMapOptions): Promise<
     // A press on one of My tracks' lines opens that trip, as its footprints do (R41). A press on a footprints button is theirs
     // alone (its element is in the map's container, so the click reaches the map too), and a drag is no click.
     map.on('click', (event) => {
-        const target = event.originalEvent?.target;
-        if (target instanceof Element && target.closest('.map-marker')) return event.preventDefault();
         if (event.defaultPrevented || picking) return;
         // What is in front under a mouse is what a press there opens (`track-pointing.ts`); a finger has nothing in front.
         const hits = heat ? new Set<string>() : undefined;
@@ -1273,11 +1290,10 @@ export async function startLiveMap(options: LiveMapOptions): Promise<
         selectTrack(uuid, quiet) {
             const previous = selectedTrack;
             selectedTrack = uuid;
-            pointing!.select(uuid, quiet);
-            if (quietHeat !== quiet) {
-                quietHeat = quiet;
-                fades!.heat.dress();
-            }
+            const before = behindReviewOrCard();
+            quietTracks = quiet;
+            pointing!.select(uuid, behindReviewOrCard());
+            if (before !== behindReviewOrCard()) fades!.heat.dress();
             if (previous !== uuid) footprint();
         },
 
@@ -1344,7 +1360,12 @@ export async function startLiveMap(options: LiveMapOptions): Promise<
         setReview(line, dot) {
             // The handle and play move the dot ten times a second: the same line is not sent to the map's worker again.
             if (line !== reviewLine) {
+                const before = behindReviewOrCard();
                 reviewLine = line;
+                if (before !== behindReviewOrCard()) {
+                    pointing!.select(selectedTrack, behindReviewOrCard());
+                    fades!.heat.dress();
+                }
                 fades!.review.show(!!line, () => {
                     redraw(REVIEW_SOURCE, linesData(line));
                 });

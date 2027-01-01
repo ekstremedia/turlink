@@ -102,7 +102,13 @@ const props = defineProps<{
     /** How long to wait for dry weather at the start of a reviewed outing; `minutes` is `null` under five. */
     wait?: { minutes: number | null } | null;
 }>();
-const emit = defineEmits<{ reveal: []; back: []; point: [part: number | null]; friend: [username: string] }>();
+const emit = defineEmits<{
+    reveal: [];
+    back: [];
+    point: [part: number | null];
+    pointRoute: [id: string | null];
+    friend: [username: string];
+}>();
 const i18n = useI18n();
 const { t, number, date, has, path } = i18n;
 const state = props.model.state;
@@ -843,6 +849,7 @@ const note = computed(() => {
             :may="may"
             @close="authorOpen = false"
             @select="visitRoute"
+            @point="emit('pointRoute', $event)"
         />
         <RoutePlaceDialog
             v-if="places.length"

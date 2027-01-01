@@ -139,6 +139,13 @@ function open() {
     if (hit.value?.walk) void props.ctl.trips.openReview(hit.value.id);
     else selection.open();
 }
+function choose(index: number) {
+    const item = s.hits[index];
+    if (item?.walk && !item.shared && s.reviewWalk && !props.ctl.state.settings.heat) {
+        return s.reviewWalk(item, s.hits, s.at);
+    }
+    selection.page(index);
+}
 async function star() {
     const said = await props.star?.press();
     if (said) emit('say', said);
@@ -199,7 +206,7 @@ function press(e: MouseEvent) {
                 :testid="'route-choice-' + item.id"
                 :current="s.index === index"
                 @point="(on: boolean) => emit('point', on ? item.id : null)"
-                @press="selection.page(index)"
+                @press="choose(index)"
             />
             <li v-if="choices.length < s.hits.length">
                 <button
