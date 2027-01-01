@@ -318,7 +318,9 @@ and again when the answer comes.
 - **None of them is sent while a walk is recorded or paused**, nor when the client cannot tell.
 - The map asks for route tiles and `GET /api/routes/walkers` after the base map is ready, even with the finder closed.
   The overview is the same everywhere. It takes no location, login or referring URL. The web map refreshes visible
-  lines once a minute and discards stale lines if the next request fails.
+  lines once a minute and discards stale lines if the next request fails. Monitor the decoded size as the
+  catalogue grows. The browser rejects the whole overview above 8 MiB. Move to smaller snapshots well before
+  that point to keep the minute-by-minute transfer affordable on a phone.
 - The map checks the recorder before fetching each path tile, including retries. An address it learnt earlier gives it
   no permission to fetch tiles during a walk in another tab. A tile request already sent can still finish.
 - Only a public list search sends the visible area, rounded outwards to thousandths of a degree, the typed text
