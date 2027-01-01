@@ -63,7 +63,8 @@ test('every heat stop stays distinct from the routes and roads on the outdoor ma
     const fill = layers.find(({ id }) => id === 'landcover').paint['fill-color'];
     const ground = fill.filter((value) => typeof value === 'string' && value.startsWith('#'));
     const roads = layers.filter(({ id }) => /^road-.*-fill$/.test(id)).map(({ paint }) => rgb(paint['line-color']));
-    const routes = ground.flatMap((hex) => [0.4, 0.6].map((alpha) => over(tokens.route, rgb(hex), alpha)));
+    assert.ok(tokens.route, 'the route colour beneath the heatmap is defined');
+    const routes = ground.flatMap((hex) => [0.78, 0.9].map((alpha) => over(tokens.route, rgb(hex), alpha)));
     const stops = ['low', 'two', 'three', 'mid', 'six', 'eight', 'high'].map((name) => lab(tokens[name]));
     const minimum = (colours) =>
         Math.min(...colours.flatMap((colour) => stops.map((stop) => difference(lab(colour), stop))));

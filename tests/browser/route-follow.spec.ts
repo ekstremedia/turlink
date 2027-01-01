@@ -151,6 +151,26 @@ for (const [kind, width, height] of [
     test.describe(kind, () => {
         test.use({ viewport: { width, height } });
 
+        test('About the trip opens only the followed route and closes straight back to guidance', async ({ page }) => {
+            await outings(page);
+            await open(page);
+            await follow(page, ROUND);
+            await openHalf(page, 'route');
+            await page.getByTestId('map-follow-about').click();
+            const details = page.getByTestId('route-open');
+            await expect(details).toContainText(ROUND.name);
+            await expect(details.getByTestId('route-favourite')).toBeVisible();
+            await expect(page.getByTestId('route-tab-public')).toBeHidden();
+            await page.keyboard.press('Escape');
+            await expect(page.getByTestId('map-finder')).toBeHidden();
+            await expect(bar(page)).toContainText(ROUND.name);
+            await openHalf(page, 'route');
+            await page.getByTestId('map-follow-about').click();
+            await details.getByTestId('map-finder-close').click();
+            await expect(page.getByTestId('map-finder')).toBeHidden();
+            await expect(bar(page)).toContainText(ROUND.name);
+        });
+
         test(`a round trip is followed from its start to its end, asking for nothing on the way, on ${kind}`, async ({
             page,
             context,

@@ -649,8 +649,9 @@ export function routePaths(
         const plain = 0.78 * (dim ? 0.3 / DIM : 1);
         return ['step', ['zoom'], ['case', NAMED, named, 0], 10, ['case', NAMED, named, plain]] as unknown as number;
     }
-    function ink(walker: boolean) {
-        const usual = color('--found-route') || '#8a2f6b';
+    function ink(walker: boolean, underHeat: boolean) {
+        // A deeper purple keeps the background routes distinct from the four-walk heat colour.
+        const usual = (underHeat && color('--heat-route')) || color('--found-route') || '#8a2f6b';
         const waits = walker && color('--waiting-route');
         return waits ? tinted(usual, waits) : usual;
     }
@@ -675,7 +676,7 @@ export function routePaths(
         const waits = walker && color('--waiting-ring');
         for (const [layer, stroke, width] of [
             [`${name}-casing`, waits ? tinted(edge, waits) : edge, casing!],
-            [name, ink(walker), line!],
+            [name, ink(walker, set === SOURCE && !!view?.heat), line!],
         ] as const) {
             map.addLayer(
                 {
@@ -841,6 +842,7 @@ export function routePaths(
                 if (map.getLayer(id)) {
                     map.setPaintProperty(`${id}-casing`, 'line-width', casing);
                     map.setPaintProperty(id, 'line-width', line);
+                    map.setPaintProperty(id, 'line-color', ink(id === WALKERS, heating));
                 }
         }
         arrange();

@@ -2697,11 +2697,12 @@ describe('approved walker paths', () => {
         ).toEqual([]);
     });
 
-    it('keeps purple routes visible and clickable beneath the heat and restores their width when it goes', async () => {
+    it('uses deeper purple beneath the heat and restores the usual route colour and width when it goes', async () => {
         const map = setup();
         document.body.append(map.container);
         made.push(() => map.container.remove());
         map.container.style.setProperty('--found-route', '#8a2f6b');
+        map.container.style.setProperty('--heat-route', '#552044');
         await map.open();
         map.layer.walkers([walk()]);
         const main = map.layers.get('found-routes')!;
@@ -2715,8 +2716,8 @@ describe('approved walker paths', () => {
             10,
             ['case', expect.any(Array), 0.9, 0.78],
         ]);
-        expect(main['line-color']).toBe('#8a2f6b');
-        expect(map.layers.get('found-walkers')!['line-color']).toBe('#8a2f6b');
+        expect(main['line-color']).toBe('#552044');
+        expect(map.layers.get('found-walkers')!['line-color']).toBe('#552044');
         expect(map.layers.get('found-walkers')!['line-opacity']).toBe(0.9);
         map.features.push(path('route'));
         map.fire('click', on());
@@ -2724,6 +2725,7 @@ describe('approved walker paths', () => {
         map.layer.paths(VIEW);
         expect(main['line-width']).toEqual(width);
         expect(main['line-color']).toBe('#8a2f6b');
+        expect(map.layers.get('found-walkers')!['line-color']).toBe('#8a2f6b');
     });
 
     it('forgets a withdrawn overview even when a previous search still lists it', async () => {

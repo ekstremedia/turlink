@@ -386,8 +386,9 @@ available. They make no route or trip request, even while recording. Label heigh
 the walker's own trip saved to the account. Photos belong to the route being followed. Opening the gallery leaves
 recording and guidance running.
 
-The separate **About the trip** action opens the full finder preview for a public route or the review for a saved
-trip. It is available only while the recorder is idle and is absent for a share link.
+The separate **About the trip** action opens the full details of a public route or the review of a saved
+trip. Keep the route list closed. Closing the details returns directly to guidance. The action is available
+only while the recorder is idle and is absent for a share link.
 
 On a loop or an out-and-back the nearest point does not say where along the route somebody is, so the core weighs the
 whole walk. The full rules are the comments at the top of `follow.rs`, `guide.rs` and `ways.rs` in
@@ -426,7 +427,8 @@ for drawing, highlighting and hit testing. Draw each part separately with rounde
 Keep place names above the lines and show the matching colour scale under the switch.
 
 - **[web]** **[Android]** Draw one line without an outline or glow. Leave the base map unchanged.
-  Keep unselected routes purple (#8a2f6b) at their usual strength beneath the heatmap.
+  Use a deeper purple (#552044) at the usual opacity for unselected routes beneath the heatmap.
+  Restore the usual purple (#8a2f6b) when the heatmap closes.
   Use 1.1 px at zoom 6 through 2.4 px at zoom 16 (dp on Android). One, two, three, four, six, eight and twelve
   or more walks use #37a6ff, #3677e8, #7057d1, #b143a3, #e83563, #ef2f35 and #eb2e12.
 - **[iPhone]** Use #7139ac, #b026c9, #d61fa8, #f0246e, #f5333f, #fa4b1e and #ff7d00 for the same counts.
@@ -588,7 +590,9 @@ thousandths of a degree. Hide the other routes and stop discovery while recordin
 - **[Android]** Open route details at compact height so the route stays visible. Keep the title on one line
   and end it with an ellipsis if it is too long. Drag down from compact to leave only the handle, title, star
   and close button. The handle follows the finger continuously from this lowest position to full height.
-  Tapping switches heights. Keep its background steady during presses and drags.
+  Tapping switches heights. Keep its background steady during presses and drags. Use the same handle
+  (`route-handle`) for the finder, the route chooser, trip reviews and the active route and recording sheets.
+  For a route with several parts, put Follow beside the current part's distance, above the strip.
 - On a low landscape phone use a 320 px left column, the actions in the header and the card at bottom left.
   From 744 px the card sits below the weather and the list stands at the left. From 1112 px details can stand
   beside that list.

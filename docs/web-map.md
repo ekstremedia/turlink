@@ -132,7 +132,8 @@ checked once a minute, except while a walk is recorded (`share-watch.ts`). The r
 `FollowDetails.vue` opens beside the map or as a phone sheet. The title brings up the facts kept for that line,
 including a walker's published profile and places, without opening the finder or fetching the trip again.
 Only a public catalogue path can use terrain tiles for an estimated profile. The separate **About the trip**
-action opens the full preview or review while the recorder is idle.
+action opens the full preview or review while the recorder is idle. Set the route id before opening the
+finder so its synchronous panel watcher skips the list and Back returns to guidance.
 
 After the base map draws, `routes/on-map.ts` starts the public layer independently of the finder. Marked routes
 use [vector tiles](route-catalogue.md). All visitors get the same short-lived public set of walkers’ lines.
@@ -306,7 +307,8 @@ the ends of each segment in place, including cuts. My tracks and the opened walk
 `track-pointing.ts` and the public paths share a nearest-line hit test. Heatmap walks at a press use the same
 pages and short list as other walks. A new answer replaces each walk’s cut. A missing walk leaves the list,
 closing its card if selected. The heatmap draws each trail once in a thin stroke, from sky blue to red.
-Public routes stay purple at their usual opacity. The ground keeps its original colours on both base maps. My tracks use solid green strokes with a white edge.
+Public routes use a deeper purple at their usual opacity to distinguish them from the four-walk colour.
+The ground keeps its original colours on both base maps. My tracks use solid green strokes with a white edge.
 
 While a trail is selected the other routes, walks and heat trails fade. They still answer presses.
 All lists bring the row’s line forward on hover, keyboard focus or touch, preserving the selection and camera.

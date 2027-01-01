@@ -637,16 +637,17 @@ function stopFollowing() {
         }
     });
 }
-/** "About the trip": the panel the route was chosen in. */
+/** Open the full details of the followed route directly from guidance. */
 function aboutFollowed() {
     const { source, uuid } = props.ctl.trips.state.follow ?? {};
     ui.pair = null;
     if (source === 'trip') return void props.ctl.trips.openReview(uuid!);
     const id = followedRoute();
     if (!id) return;
-    props.ctl.openPanel('finder');
+    // The finder decides synchronously whether to open a list or a single route.
     ui.linkRoute = { id, seq: ++linkRouteSeq };
     ui.previewRoute = id;
+    props.ctl.openPanel('finder');
 }
 // A tap on a trip's line or marker ends full screen, which would hide the review it opens.
 watch(
