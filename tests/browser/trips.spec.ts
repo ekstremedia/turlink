@@ -677,6 +677,20 @@ for (const phone of [false, true]) {
             await expect(page.getByTestId('map-review-title')).toHaveText('Bjørkestien');
             await expect(card).toHaveCount(0);
             await expect(page.getByTestId('map-review-date')).toBeVisible();
+            if (phone) {
+                // The owner's publish action needs room above playback even on a small phone turned sideways.
+                const portrait = page.viewportSize()!;
+                await page.setViewportSize({ width: 600, height: 360 });
+                await expect(page.getByTestId('map-review-publish')).toBeVisible();
+                await expect
+                    .poll(async () => {
+                        const review = (await page.getByTestId('map-review').boundingBox())!;
+                        const controls = (await page.getByTestId('map-review-controller').boundingBox())!;
+                        return controls.y - (review.y + review.height);
+                    })
+                    .toBeGreaterThan(0);
+                await page.setViewportSize(portrait);
+            }
             await page.getByTestId('map-review-choices').click();
             await expect(next).toHaveAttribute('aria-current', 'true');
             await expect.poll(highlighted).toBe(birch);

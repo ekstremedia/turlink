@@ -770,12 +770,12 @@ hr.map-layers-zoom {
     right: var(--toast-right);
     max-width: min(24rem, 100% - var(--inset) - var(--toast-right));
 }
-@media (min-width: 640px) {
+@media (min-width: 600px) {
     .map-screen:has(.map-review:not([inert])) .map-toast-region {
         max-width: min(24rem, 100% - 2 * var(--inset) - var(--toast-right) - var(--review-width));
     }
 }
-@media (max-width: 639.98px) {
+@media (max-width: 599.98px) {
     .map-screen:not(.immersive):has(.map-review:not([inert])) .map-toast-region {
         top: calc(var(--safe-top) + var(--nav) + 2 * var(--inset) + var(--review-height, 0px));
     }
@@ -3104,7 +3104,25 @@ dialog.pane::backdrop {
 }
 /* A phone on its side has no room for a pane under the card and over the scale's line. The pane stands at the left on the map's
    lower edge, the credits beside it, and the rest of the map is free at the right (`map/room.ts` frames a line there). */
-@media (max-height: 510px) and (min-width: 640px) {
+@media (max-height: 510px) and (min-width: 600px) {
+    /* A synced walk has one more action. Use the controller's width to keep it beside the numbers. */
+    .map-screen:has(.map-review > .map-publish) {
+        --review-width: 400px;
+    }
+    .map-review:has(> .map-publish) {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 7rem;
+        column-gap: 8px;
+    }
+    .map-review-head {
+        grid-column: 1 / -1;
+    }
+    .map-review .map-publish {
+        grid-area: 2 / 2 / 4;
+        flex-direction: column;
+        gap: 2px;
+        margin-top: 0;
+    }
     .map-screen .map-foot > .map-review-controller {
         align-self: flex-start;
         max-width: 400px;
@@ -3130,7 +3148,7 @@ dialog.pane::backdrop {
     }
 }
 /* Beside the pane a small phone has room for the credits' words alone, and in their box OK stands under the text. */
-@media (max-height: 510px) and (min-width: 640px) and (max-width: 743.98px) {
+@media (max-height: 510px) and (min-width: 600px) and (max-width: 743.98px) {
     .has-pane .map-foot:has(> .map-review-controller) .map-scale {
         display: none;
     }
@@ -3140,8 +3158,8 @@ dialog.pane::backdrop {
         overflow-wrap: anywhere;
     }
 }
-/* A low window has more room beside the card than under it: the review's menu stands there, whole. */
-@media (max-height: 510px) and (min-width: 640px) {
+/* A low window has more room beside the card than under it once even the wider owner's card fits. */
+@media (max-height: 510px) and (min-width: 744px) {
     .map-review-menu-list {
         transform-origin: 0 30px;
         top: 0;

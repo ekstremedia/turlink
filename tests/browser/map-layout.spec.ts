@@ -127,9 +127,11 @@ for (const [language, path] of LANGUAGES)
         await page.getByTestId('route-tab-mine').click();
         await page.locator('[data-testid^="map-trip-"]').first().click();
         await expect(page.getByTestId('map-review-controller')).toBeVisible();
-        // What is said meanwhile stands beside the review's card, and not over it.
+        await expect(page.getByTestId('map-review-date')).toBeVisible();
+        // Notifications leave the card, playback controls and tools clear.
         for (const [width, height] of [
             [390, 844],
+            [600, 360],
             [667, 375],
             [740, 360],
             [844, 390],
@@ -140,30 +142,34 @@ for (const [language, path] of LANGUAGES)
                 const toast = Object.assign(document.createElement('p'), { className: 'app-toast' });
                 toast.textContent = document.querySelector('.map-review h2')!.textContent!.padEnd(44, ' og');
                 document.querySelector('.map-toast-region')!.append(toast);
-                const [said, card, tools] = [toast, ...document.querySelectorAll('.map-review, .map-tools')].map(
-                    (part) => part!.getBoundingClientRect(),
-                );
+                const said = toast.getBoundingClientRect();
                 toast.remove();
-                return [card!, tools!].some(
-                    (part) =>
-                        said!.left < part.right &&
-                        part.left < said!.right &&
-                        said!.top < part.bottom &&
-                        part.top < said!.bottom,
-                );
+                return [...document.querySelectorAll('.map-review, .map-review-controller, .map-tools')]
+                    .map((part) => part.getBoundingClientRect())
+                    .some(
+                        (part) =>
+                            said.left < part.right &&
+                            part.left < said.right &&
+                            said.top < part.bottom &&
+                            part.top < said.bottom,
+                    );
             });
-            if (over) found[`a toast in review ${width}x${height}`] = ['over the card or the tools'];
+            if (over)
+                found[`a toast in review ${width}x${height}`] = ['over the card, the playback controls or the tools'];
         }
         await look('in review');
         // Beside the pane of a phone on its side there is little room for the credits' words, open too.
         await page.getByTestId('map-credits-button').press('Enter');
         for (const [width, height] of [
+            [600, 360],
             [640, 360],
             [667, 375],
             [740, 360],
             [844, 390],
         ] as const) {
             await page.setViewportSize({ width, height });
+            // On a low map the save notification temporarily hides the open credits.
+            await expect(page.locator('.map-credits-box')).toBeVisible({ timeout: 10_000 });
             await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
             const over = await page.evaluate(() => {
                 const box = document.querySelector('.map-credits-box')!.getBoundingClientRect();
