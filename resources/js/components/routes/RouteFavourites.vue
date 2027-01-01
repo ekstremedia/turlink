@@ -128,7 +128,7 @@ watchEffect(() => {
     <div ref="root">
         <p
             v-if="!rows.length && !unread && favourites.list()"
-            class="map-empty"
+            class="map-empty route-empty"
             role="status"
             data-testid="route-favourites-empty"
         >

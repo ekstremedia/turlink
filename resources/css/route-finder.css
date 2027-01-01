@@ -275,6 +275,34 @@
 .route-action:disabled {
     opacity: 0.6;
 }
+/* Give a first failure and an empty answer the room above the list. A failure over kept rows
+   still fits on the compact line, leaving the same results in reach. */
+.route-line.route-empty {
+    padding: 22px 34px 10px;
+}
+.route-empty .route-said,
+.map-empty.route-empty {
+    text-align: center;
+    font-size: 0.96875rem;
+    line-height: 1.375rem;
+    font-weight: 400;
+}
+.map-empty.route-empty {
+    margin: 26px 18px;
+}
+.route-list .map-finder-scroll > .route-action {
+    margin: 0 auto;
+    padding-inline: 18px;
+    border-radius: 12px;
+    box-shadow: inset 0 0 0 1px var(--edge);
+    color: var(--ink);
+    text-align: center;
+}
+@container (max-height: 17rem) {
+    .route-line.route-empty {
+        padding: 4px var(--side);
+    }
+}
 /*
  * Thousands of rows, in blocks of 50: a block that is out of sight is neither laid out nor painted. `--high` is what it is
  * guessed to be until it has been drawn.

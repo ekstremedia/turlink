@@ -226,10 +226,49 @@ function walkWords(walk: Ghost) {
         length_m: walk.distanceM ?? undefined,
     };
 }
-// If the optional route layer is still loading, heat presses use the same picker without a contact point.
-watch([heatShown, tracksPointable], () => {
-    if (selection.state.hits.some((item) => item.walk)) selection.close();
-});
+// Fitting an open route starts another viewport read. Replace a friend's cut even if the UUID is
+// unchanged, but leave an open public route alone when a walk disappears.
+function refreshWalkPages() {
+    const heat = !!heatShown.value?.lines.length;
+    const local = !heat && new Set(state.trips.map((walk) => walk.uuid));
+    const walks = heat ? heatWalks.value : new Map(props.ctl.trips.state.ghosts.map((walk) => [walk.uuid, walk]));
+    selection.refreshWalks((item) => {
+        if (!heat && (item.shared || !showsTracks())) return;
+        if (local && local.has(item.id)) return item;
+        const walk = walks.get(item.id);
+        return walk && { ...item, ...walkWords(walk), lines: walk.lines };
+    });
+}
+// Also covers heat presses while the optional route layer is loading. Observe private data only
+// while a walk is among the pages, and forget it immediately on a change of owner or visibility.
+watch(
+    () => selection.state.hits.some((item) => item.walk),
+    (hasWalk, _, cleanup) => {
+        if (!hasWalk) return;
+        const trips = props.ctl.trips.state;
+        cleanup(
+            watch(
+                [
+                    () => state.account.owner,
+                    () => state.settings.tracks,
+                    () => state.settings.heat,
+                    () => state.settings.heatFriends,
+                    () => state.ready && tracksPointable() && !trips.follow,
+                ],
+                selection.close,
+                { flush: 'sync' },
+            ),
+        );
+        cleanup(
+            watch(
+                () => (heatShown.value?.lines.length ? heatShown.value : [state.trips, trips.ghosts]),
+                refreshWalkPages,
+                { flush: 'sync' },
+            ),
+        );
+    },
+    { flush: 'sync' },
+);
 /** The trip whose cut the trimmer has drawn on the map. */
 function cutOnMap() {
     const review = props.ctl.trips.state.review;

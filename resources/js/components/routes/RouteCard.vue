@@ -5,12 +5,13 @@ import type { Controller } from '../../record/controller';
 import { useI18n } from '../../i18n';
 import { listDistanceText } from '../../record/format';
 import type { TrailHit } from '../../map/route-layer';
-import { pathTitle, pictureOf, titleOf } from '../../routes/describe';
+import { pathTitle, pictureOf, routeMetres, titleOf } from '../../routes/describe';
 import { isListed, type RouteFinderModel } from '../../routes/finder';
 import { drawingOf } from '../../routes/parts';
 import { routePath } from '../../trips/geometry';
 import { routeSelection } from '../../routes/selection';
 import { keepFromMap, keepSecondPressFrom } from '../map/double-press';
+import { routeCount } from '../map/route-finder-source';
 import type { PanelStar } from '../map/panel-head';
 import RouteRow from './RouteRow.vue';
 import AppIcon from '../ui/AppIcon.vue';
@@ -29,7 +30,7 @@ const picking = computed(() => s.step === 'pick');
 const distance = (metres: number) => listDistanceText(metres, number);
 const nameOf = (item: TrailHit) => item.name || pathTitle(item.activity ?? 'walking', i18n, item.place);
 const result = computed(() => state.preview?.result);
-const total = computed(() => result.value?.length_m ?? result.value?.mapped_m);
+const total = computed(() => result.value && routeMetres(result.value));
 const title = computed(() => {
     const row = state.selected;
     if (result.value) return titleOf(result.value, i18n);
@@ -44,7 +45,7 @@ const strip = computed(() => {
 });
 const direction = computed(() => (result.value?.axis === 'ns' ? ['south', 'north'] : ['west', 'east']));
 function walkFacts(item: TrailHit) {
-    const facts = [t(item.shared ? 'map.finder.shared' : 'routes.yours')];
+    const facts = [item.shared ? t('map.finder.shared') : t('routes.yours')];
     if (item.length_m != null) facts.push(distance(item.length_m));
     if (item.startedAtMs != null) facts.push(date(item.startedAtMs, { day: 'numeric', month: 'short' }));
     return facts;
@@ -55,7 +56,7 @@ const facts = computed(() => {
     const r = result.value;
     const current = part.value;
     const position = current?.position ?? (current ? current.section + 1 : !r ? item?.position : undefined);
-    const length = current?.length_m ?? total.value ?? item?.length_m;
+    const length = current ? routeMetres(current) : r ? total.value : item?.length_m;
     const activity = r?.activity ?? item?.activity;
     const grade = r?.grade ?? item?.grade;
     const words: string[] = [];
@@ -66,12 +67,12 @@ const facts = computed(() => {
                 count: number(r?.sections ?? item?.parts ?? 1),
             }),
         );
-    if (!opened.value && length != null) words.push(distance(length));
+    if (!opened.value && length) words.push(distance(length));
     if (state.preview?.community || item?.community) words.push(t('routes.community.walkers'));
     else if (!position || opened.value) {
-        if (opened.value && activity) words.push(t('routes.activity.' + activity));
+        if (opened.value && activity) words.push(t(`routes.activity.${activity}`));
         if (!opened.value && props.estimate) words.push(t('routes.time.about', { time: props.estimate }));
-        if (!position && grade && i18n.has('routes.grade.' + grade)) words.push(t('routes.grade.' + grade));
+        if (!position && grade && i18n.has(`routes.grade.${grade}`)) words.push(t(`routes.grade.${grade}`));
     }
     return words;
 });
@@ -87,9 +88,9 @@ const choices = computed(() =>
         : s.hits.slice(0, Math.max(limit.value, s.index + 1)).map((item) => ({
               id: item.id,
               title: nameOf(item),
-              facts: (item.walk ? walkFacts(item) : item.length_m != null ? [distance(item.length_m)] : []).map(
-                  (text) => ({ text }),
-              ),
+              facts: (item.walk ? walkFacts(item) : item.length_m ? [distance(item.length_m)] : []).map((text) => ({
+                  text,
+              })),
               walk: item.walk,
               path: !item.lines?.length ? '' : item.walk ? routePath(item.lines) : pictureOf(drawingOf(item.lines)),
               contributed: item.community,
@@ -114,13 +115,15 @@ watch(
     { flush: 'post' },
 );
 const heading = useTemplateRef<HTMLElement>('heading');
+const openButton = useTemplateRef<HTMLButtonElement>('openButton');
 watch(
     [() => s.step, () => s.index, () => state.selected?.id],
     async ([step], before) => {
         await nextTick();
         if (panel.value) panel.value.scrollTop = 0;
         if (step === 'pick') panel.value?.querySelector<HTMLElement>('.trip-lifted')?.focus();
-        else if (step === 'open' || before?.[0] !== step) heading.value?.focus({ preventScroll: true });
+        else if (step === 'open') heading.value?.focus({ preventScroll: true });
+        else if (before?.[0] !== step) openButton.value?.focus({ preventScroll: true });
     },
     { immediate: true },
 );
@@ -195,7 +198,7 @@ function press(e: MouseEvent) {
                 :key="item.id"
                 :row="item"
                 :testid="'route-choice-' + item.id"
-                :lifted="s.index === index"
+                :current="s.index === index"
                 @press="selection.page(index)"
             />
             <li v-if="choices.length < s.hits.length">
@@ -235,16 +238,19 @@ function press(e: MouseEvent) {
             >
                 <AppIcon name="chevron-right" :size="18" />{{
                     s.tab === 'public'
-                        ? t(s.count === 1 ? 'routes.count_one' : 'routes.count', { count: number(s.count) })
+                        ? routeCount(i18n, s.count)
                         : s.tab === 'favourites'
                           ? t('routes.favourite.heading')
                           : t('map.finder.tab_mine')
                 }}
             </button>
             <div class="route-cap-row">
-                <h2 class="route-card-heading">
+                <h2 v-if="opened" ref="heading" class="route-name" tabindex="0" data-testid="route-preview-title">
+                    {{ title }}
+                </h2>
+                <h2 v-else class="route-card-heading">
                     <button
-                        ref="heading"
+                        ref="openButton"
                         type="button"
                         class="route-name"
                         data-testid="route-preview-title"
@@ -319,11 +325,11 @@ function press(e: MouseEvent) {
                 ></span>
             </div>
             <div v-if="opened && part && result" class="route-compass">
-                <span>{{ strip.length ? t('routes.parts.' + direction[0]) : '' }}</span>
+                <span>{{ strip.length ? t(`routes.parts.${direction[0]}`) : '' }}</span>
                 <button type="button" data-testid="route-whole" @click="model.choosePart(null)">
                     {{ t('routes.parts.whole') }}<template v-if="total != null">, {{ distance(total) }}</template>
                 </button>
-                <span>{{ strip.length ? t('routes.parts.' + direction[1]) : '' }}</span>
+                <span>{{ strip.length ? t(`routes.parts.${direction[1]}`) : '' }}</span>
             </div>
         </div>
         <slot />

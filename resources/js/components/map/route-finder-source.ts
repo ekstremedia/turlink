@@ -12,10 +12,25 @@ import type { I18n, Messages } from '../../i18n';
 import { mayFetchAhead } from '../../record/ahead';
 import { textsOnce } from './share-sheet-source';
 
-/** What the favourites tab of "Mine and shared" is drawn with, of the load that brought the route views. */
+/** The favourite rows and the extra texts for the three tabs come with the route views. */
 export interface FavouritesGroup {
     view: Component;
     texts: Messages;
+}
+
+/** The same number appears on the collapsed list and on the way back to it. */
+export function routeCount({ t, number }: I18n, count: number): string {
+    return count === 1 ? t('routes.count_one') : t('routes.count', { count: number(count) });
+}
+
+/** Only the loaded finder has these labels. The map document keeps its own offline search prompt. */
+export function finderLabels({ t }: I18n) {
+    return {
+        size: t('routes.panel_size'),
+        favourites: t('routes.favourite.heading'),
+        search: t('routes.favourite.search'),
+        mine: t('routes.mine.search'),
+    };
 }
 
 /** The public finder and the two views that can still be shown outside its tab. */

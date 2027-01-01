@@ -3306,6 +3306,13 @@ dialog:has(> .map-friends-panel)::backdrop {
     .map-screen[data-routes]:is([data-routes='open'], [data-routes='list']) .map-finder {
         height: min(400px, 55dvh);
     }
+    /* Large text puts the tabs and activity on new lines. Keep two results in view on tall phones,
+       leaving the map tools and both 12px insets clear. */
+    @media (min-height: 728px) {
+        .map-screen[data-routes='list'][data-height='half'] .map-finder {
+            height: clamp(400px, 17.5rem, min(560px, 100dvh - var(--nav) - var(--safe-top) - 246px));
+        }
+    }
     .map-screen[data-routes][data-height='full'] .map-finder {
         height: calc(100dvh - var(--nav) - var(--safe-top) - 8px);
     }

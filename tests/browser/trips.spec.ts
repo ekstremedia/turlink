@@ -355,6 +355,10 @@ test('the heat card and the list distinguish a friend’s walk on the same trail
     const at = await projectOnScreen(page, { ...START, lon: START.lon + 0.001 });
     await page.mouse.click(at.x, at.y);
     const card = page.getByTestId('route-card');
+    await expect(card).toContainText(mine.name);
+    await expect(card).toContainText(t('routes.yours'));
+    await expect(card).not.toContainText(t('map.finder.shared'));
+    await page.getByTestId('route-next').click();
     await expect(card).toContainText(shared.name);
     await expect(card).toContainText(t('map.finder.shared'));
     await expect(card).not.toContainText(t('routes.yours'));

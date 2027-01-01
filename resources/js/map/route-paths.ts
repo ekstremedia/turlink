@@ -59,7 +59,6 @@ export interface PathsView {
     favourites?: readonly string[];
     /** A missing filter means all, an empty one means none. */
     matches?: readonly string[];
-    own?: readonly string[];
     heat?: boolean;
     /** The public list is open. My tracks step back for its rows. */
     listing?: boolean;

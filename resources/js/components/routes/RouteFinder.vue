@@ -37,6 +37,7 @@ import {
     askedText,
     followFacts,
     pathTitle,
+    routeMetres,
     rowOf,
     titleOf,
     wayOf,
@@ -49,7 +50,7 @@ import { linesOf, marksOf, outingOf, routeOf } from '../../routes/follow';
 import { ACTIVITIES, createRouteFinder, isListed, TEXT_MAX, type Block, type Problem } from '../../routes/finder';
 import { lineOf, type Line } from '../../routes/line';
 import { closeWhenLeft } from '../map/dismiss';
-import { PANEL_SHEET, type PanelStar } from '../map/panel-head';
+import { PANEL_BACK, type PanelStar } from '../map/panel-head';
 import { ROUTE_PREVIEW, type LinkedRoute } from '../map/screen';
 import AppIcon from '../ui/AppIcon.vue';
 import RouteCard from './RouteCard.vue';
@@ -230,7 +231,11 @@ watch(
     ([link, ready, open, tab, idle]) => {
         if (!link || link.seq === handledLinkSeq) return;
         if (link.id === null) {
-            if (routes.step === 'open') selection.find();
+            // A camera alone returns to the map or the existing list. Only an explicit list sends the view.
+            if (routes.step !== 'list' && routes.step !== 'map') {
+                if (routes.list) selection.find();
+                else selection.close();
+            }
             handledLinkSeq = link.seq;
             if (state.selected) model.back();
             return;
@@ -583,14 +588,16 @@ function closeSheet() {
     filtering.value = false;
     filter.value?.focus({ preventScroll: true });
 }
-// While the sheet is open it is a step the screen's own Escape knows of, wherever the focus is (`MapFinder.vue`).
-const step = inject(PANEL_SHEET)!;
-watchEffect(() => (step.value = filtering.value && props.tab === 'public' ? closeSheet : null));
-onBeforeUnmount(() => (step.value = null));
 /** None chosen is all of them (`routes/finder.ts`). */
 const all = computed(() => state.activities.length === ACTIVITIES.length);
 /** Several, but not all: the eye sees how many, a screen reader is told which. */
 const several = computed(() => !all.value && state.activities.length > 1);
+const searchPrompt = computed(() => {
+    if (!routes.count) return t('routes.search');
+    return routes.count === 1
+        ? t('routes.search_count_one')
+        : t('routes.search_count', { count: number(routes.count) });
+});
 const chosenNames = computed(() => state.activities.map((activity) => t(`routes.activity.${activity}`)).join(', '));
 const chosenText = computed(() => {
     if (all.value) return t('routes.activities.all');
@@ -781,7 +788,7 @@ function spot(result: SearchResult): Spot {
                 bounds,
                 name: title,
                 facts: told,
-                length_m: result.length_m ?? result.total_m ?? result.mapped_m,
+                length_m: routeMetres(result),
                 grade: result.grade,
                 ...outing,
             }),
@@ -1358,22 +1365,14 @@ watch(at, async (now, before) => {
     }
 });
 
-/** Escape is one step back here: from a preview to the list, from the sheet of activities to its button. */
-function onKey(event: KeyboardEvent) {
-    // The person's own view has no step of ours to take.
-    if (event.key !== 'Escape' || !inView.value) return;
-    // An open menu is drawn inside this view, and has the step itself.
-    if ((event.target as Element | null)?.closest?.('dialog[open]')) return;
-    if (state.selected || state.choices || hit.value) back();
-    else if (filtering.value) closeSheet();
-    else return;
-    event.preventDefault();
-}
-// Listened on the panel, whose head is part of this view while something stands in the list's place, so that it is heard
-// before the screen's own Escape on the document.
-let heard: HTMLElement | undefined;
-onMounted(() => (heard = panel() ?? undefined)?.addEventListener('keydown', onKey));
-onBeforeUnmount(() => heard?.removeEventListener('keydown', onKey));
+// Only the screen handles Escape, so layers and dialogs come first wherever the focus is.
+// On a wide screen the activities can open beside a card. Close them before leaving the card.
+const step = inject(PANEL_BACK)!;
+watchEffect(() => {
+    if (filtering.value && props.tab === 'public') step.value = closeSheet;
+    else step.value = inView.value && (state.selected || state.choices || hit.value) ? back : null;
+});
+onBeforeUnmount(() => (step.value = null));
 </script>
 
 <template>
@@ -1393,16 +1392,7 @@ onBeforeUnmount(() => heard?.removeEventListener('keydown', onKey));
                                     data-testid="route-search"
                                     :value="state.text"
                                     :maxlength="TEXT_MAX"
-                                    :placeholder="
-                                        routes.count
-                                            ? t(
-                                                  routes.count === 1
-                                                      ? 'routes.search_count_one'
-                                                      : 'routes.search_count',
-                                                  { count: number(routes.count) },
-                                              )
-                                            : t('routes.search')
-                                    "
+                                    :placeholder="searchPrompt"
                                     autocomplete="off"
                                     class="keeper-ignore"
                                     data-1p-ignore="true"
@@ -1492,6 +1482,7 @@ onBeforeUnmount(() => heard?.removeEventListener('keydown', onKey));
                     class="route-line"
                     :class="{
                         'route-free': !offered,
+                        'route-empty': !count && !listedReviews.length && !offered,
                         'sr-only': (!offered && told.words === 'count') || (!count && state.status === 'loading'),
                     }"
                     tabindex="-1"

@@ -542,10 +542,10 @@ screen, and then what full screen hid.
 ### R39. The finder
 
 Walking routes appear after the base map is ready, whether or not the finder is open. Draw named and numbered
-routes at 90% strength, unnamed paths thinner at 78% from zoom 10. Place names stay above them. The lines come from
-versioned public tiles and a common answer for published walkers’ routes. Only a public list search sends the map
-box, rounded out to thousandths of a degree. Hide the other routes and stop discovery while recording, paused or
-following a route.
+routes at 90% strength, unnamed paths thinner at 78% from zoom 10. Place names stay above them. Draw the catalogue
+from versioned public tiles. **[web]** Add the same overview of published walkers’ routes for everyone.
+**[Android]** Get walkers’ routes with the list. Only a public list search sends the map box, rounded out to
+thousandths of a degree. Hide the other routes and stop discovery while recording, paused or following a route.
 
 - A press within 18 px (9 with a mouse) picks only the nearest trail. Keep the camera still. Lift the pressed part
   and mark the spot. Other routes, the heatmap and saved tracks fade and can still be pressed. Show footprints only
@@ -556,18 +556,20 @@ following a route.
 - Press the card or the same line to open it. A list row opens directly. A walk opens its review. Keep the heading,
   fit the part clear of the header, weather, controls, credits and panel, and fit again when the screen changes.
   Give a part its place along the trail and an action for the whole route. Keep the geometry section id stable.
-  Mark the part on a strip (`route-part-strip`), simplified above 24 parts. Use `route-whole` to see the whole route and `route-parts-all` for all listed parts. Without a clear order use words alone.
+  Mark the part on a strip (`route-part-strip`), simplified above 24 parts. Use `route-whole` to see the whole route
+  and `route-parts-all` for all listed parts. Without a clear order use words alone.
 - Show length, climb, estimated time and a profile where known. For walking use 4 km/h plus 10 minutes per 100 m
-  climbed, rounded to ten minutes. Put Follow and More (`route-more`) together and the report action in one place. The full view
-  has markings, roads, dates and source.
+  climbed, rounded to ten minutes. Put Follow and More (`route-more`) together and the report action in one place.
+  The full view has markings, roads, dates and source.
 - Back and Escape take one step through full, half and the card or list of origin, returning to the previous map.
-  Close and a press on empty ground clear the selection. Panning and zooming do not. A selection always has a visible
-  card or details. Only the open details show the places and report pins.
+  Close (`map-finder-close`) and a press on empty ground clear the selection. Panning and zooming keep it.
+  A selection always has a visible card or details. Only the open details show the places and report pins.
 - Find routes always opens the list. Keep the last tab, Routes (`route-tab-public`), Mine (`route-tab-mine`) or
   Favourites (`route-tab-favourites`). Highlight its lines. Filter the map too when searching. Show the count in the
   field, activity beside it and a drawing, name, length, parts and grade in a row. Named routes come before unnamed
   paths, which use nearby place names where possible. If only the list fails, say so and offer another try.
-- On a phone drag or press the handle for small, half or full. Moving the map by hand makes the list small.
+- On a phone drag or press the handle (`route-handle`) for small, half or full. Moving the map by hand makes
+  the list small.
   Search expands it. Keep the search, activity and scroll position. On a low landscape phone use a 320 px left
   column, the actions in the header and the card at bottom left. From 744 px the card sits below the weather and
   the list stands at the left. From 1112 px details can stand beside that list.

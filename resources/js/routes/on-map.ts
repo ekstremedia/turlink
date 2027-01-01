@@ -49,6 +49,12 @@ export function showRoutes(ctl: Controller, view: MapView, words: I18n) {
     });
     s.layer = layer;
     const enabled = () => active() && app.settings.routes;
+    // Mine filters walks already drawn by My tracks or the heatmap, independently of the public layer.
+    const tracks = watch(
+        () => (active() ? s.own : undefined),
+        (ids) => live.matchTracks(ids),
+        { immediate: true, flush: 'sync' },
+    );
     const paths = watch(
         () =>
             enabled()
@@ -57,7 +63,6 @@ export function showRoutes(ctl: Controller, view: MapView, words: I18n) {
                       named: false,
                       ...s.filters,
                       heat: app.settings.heat && !!trips.heat.trails,
-                      own: s.own,
                       favourites: s.list && s.tab === 'favourites' ? s.favouriteIds : undefined,
                       listing: s.list,
                       quiet: s.list && s.tab === 'mine',
@@ -65,22 +70,6 @@ export function showRoutes(ctl: Controller, view: MapView, words: I18n) {
                 : null,
         (value) => layer.paths(value),
         { immediate: true, flush: 'sync' },
-    );
-    // A change of account, a revoked cut or a layer being hidden invalidates any private pages at this spot.
-    const privatePages = watch(
-        [
-            () => app.account.owner,
-            () => app.settings.tracks,
-            () => app.settings.heat,
-            () => app.settings.heatFriends,
-            () => trips.heat.trails,
-            () => trips.ghosts,
-            active,
-        ],
-        () => {
-            if (s.hits.some((item) => item.walk)) selection.close();
-        },
-        { flush: 'sync' },
     );
     let request: AbortController | undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -114,8 +103,9 @@ export function showRoutes(ctl: Controller, view: MapView, words: I18n) {
         window.removeEventListener('online', update);
         clearTimeout(timer);
         request?.abort();
-        privatePages();
         walkers();
+        tracks();
+        live.matchTracks(undefined);
         paths();
         layer.dispose();
         s.layer = null;

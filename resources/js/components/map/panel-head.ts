@@ -46,5 +46,5 @@ export interface PanelFavourites {
 
 export const PANEL_HEAD: InjectionKey<ShallowRef<PanelHead | null>> = Symbol('turlink.panel-head');
 
-/** While the sheet of activities is open, what closes it: a step of the screen's Escape, as the head's is. */
-export const PANEL_SHEET: InjectionKey<ShallowRef<(() => void) | null>> = Symbol('turlink.panel-sheet');
+/** The finder’s next step back, shared by Escape and browser Back. */
+export const PANEL_BACK: InjectionKey<ShallowRef<(() => void) | null>> = Symbol('turlink.panel-back');

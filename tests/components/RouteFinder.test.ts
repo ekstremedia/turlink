@@ -45,6 +45,7 @@ import { accountWith, setupMap } from './map-support';
 import { mountPage } from './mount';
 import { startLiveMap } from '../../resources/js/map/live';
 import { farZoom } from '../../resources/js/map/route-paths';
+import { routeSelection } from '../../resources/js/routes/selection';
 
 describe('before the press', () => {
     afterEach(() => Reflect.deleteProperty(navigator, 'connection'));
@@ -124,6 +125,53 @@ describe('before the press', () => {
 });
 
 describe('the three views', () => {
+    it('loads Mine when the collapsed phone sheet becomes visible in a wider window', async () => {
+        const actual = window.matchMedia.bind(window);
+        const phone = Object.assign(new EventTarget(), { matches: true });
+        vi.stubGlobal('matchMedia', (query: string) => (query.includes('max-width') ? phone : actual(query)));
+        const harness = setupMap({ discovered: accountWith(0) });
+        const shared = vi.spyOn(harness.api, 'sharedTrips');
+        const { host, ctl } = await mountFinder({ harness });
+        routeSelection(ctl).state.level = 'small';
+        await settle();
+        expect(host.querySelector('.route-summary')).not.toBeNull();
+        phone.matches = false;
+        phone.dispatchEvent(new Event('change'));
+        await settle();
+        expect(host.querySelector('.route-summary')).toBeNull();
+        expect(shared).not.toHaveBeenCalled();
+        await press(tab(host, 'mine'));
+        expect(shared).toHaveBeenCalledTimes(1);
+    });
+
+    it('filters tracks and shared heat walks by Mine even when the public routes layer is off', async () => {
+        const matchTracks = vi.fn();
+        map.fake = Object.assign(fakeMap().live, { matchTracks });
+        const harness = setupMap({ discovered: accountWith(0) });
+        const shared = { uuid: uuid(19), name: 'Bjørkestien', owner: { name: 'Furu' }, started_at_ms: 1700000000000 };
+        harness.api.sharedTrips = async () => ({ status: 200, body: { trips: [shared], server_time: 'T' } });
+        const { host, ctl } = await mountFinder({ harness });
+        await press(tab(host, 'mine'));
+        await vi.waitFor(() => expect(id(host, `map-trip-${shared.uuid}`)).not.toBeNull());
+        const search = id(host, 'map-finder-search') as HTMLInputElement;
+        async function enter(text: string) {
+            search.value = text;
+            search.dispatchEvent(new Event('input', { bubbles: true }));
+            await settle();
+        }
+        await enter('Bjørk');
+        expect(matchTracks).toHaveBeenLastCalledWith([shared.uuid]);
+        ctl.setSetting('routes', false);
+        await settle();
+        expect(matchTracks).toHaveBeenLastCalledWith([shared.uuid]);
+        await enter('Gran');
+        expect(matchTracks).toHaveBeenLastCalledWith([]);
+        await enter('Furu');
+        expect(matchTracks).toHaveBeenLastCalledWith([shared.uuid]);
+        await press(tab(host, 'public'));
+        expect(matchTracks).toHaveBeenLastCalledWith(undefined);
+    });
+
     it('open on the public one, and ask for and mark seen what is shared only when the second is shown', async () => {
         const harness = setupMap({ discovered: accountWith(4) });
         const shared = vi.spyOn(harness.api, 'sharedTrips');

@@ -695,7 +695,6 @@ export function routeLayer(
         /** The paths of the marked routes, wherever the map goes, or `null` while they are not to be shown or asked for. */
         paths(next: PathsView | null) {
             view = next;
-            live.matchTracks?.(view?.own);
             named = !!view?.named;
             paths.set(view);
             find();
@@ -860,7 +859,6 @@ export function routeLayer(
             clearTimeout(refitting);
             if (pick) live.pickTrails?.(false);
             live.selectTrack?.(undefined, false);
-            live.matchTracks?.(undefined);
             map.off('click', partPressed);
             map.off('mousemove', movedOverPart);
             map.off('mouseout', leftParts);

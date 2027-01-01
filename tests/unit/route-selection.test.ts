@@ -7,6 +7,16 @@ const shared = [
     { id: 'short', length_m: 10 },
     { id: 'own', walk: true as const },
 ];
+it('keeps an own walk first even when a shared walk and a marked route are shorter', () => {
+    const selection = createSelection();
+    selection.pick([
+        { id: 'friend', walk: true, shared: true, length_m: 25 },
+        { id: 'long', length_m: 20 },
+        { id: 'own', walk: true, length_m: 50 },
+        { id: 'short', length_m: 10 },
+    ]);
+    expect(selection.state.hits.map(({ id }) => id)).toEqual(['own', 'friend', 'short', 'long']);
+});
 it('puts walks first, pages both ways and opens a repeated press on the same part', () => {
     const s = createSelection();
     s.pick(shared, [1, 2]);

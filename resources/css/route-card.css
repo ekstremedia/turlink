@@ -79,6 +79,7 @@
     flex: none;
 }
 .route-cap-row button:focus-visible,
+.route-cap-row .route-name:focus-visible,
 .route-compass button:focus-visible {
     outline-offset: -3px;
 }

@@ -61,9 +61,19 @@ function away(metres: number, number: I18n['number']): string {
     return metres < 995 ? metresText(Math.round(metres / 10) * 10, number) : listDistanceText(metres, number);
 }
 
+const withoutBoat = (metres: number, byBoat?: number) => Math.max(0, metres - (byBoat ?? 0));
+
+/** A card and its map marker show the length travelled without a boat. Mapped segments already exclude crossings. */
+export function routeMetres(result: Pick<Summary, 'length_m' | 'total_m' | 'mapped_m' | 'crossing' | 'crossing_m'>) {
+    if (result.crossing === 'all') return;
+    const length = result.total_m ?? result.length_m;
+    return length === undefined ? result.mapped_m : withoutBoat(length, result.crossing_m);
+}
+
 /** A walk's length as it is told: what is by boat is not part of it, and it says so. */
 export function lengthText(metres: number, byBoat: number | undefined, { t, number }: I18n): string {
-    return byBoat ? t('routes.boat.without', { distance: away(metres - byBoat, number) }) : away(metres, number);
+    const distance = away(withoutBoat(metres, byBoat), number);
+    return byBoat ? t('routes.boat.without', { distance }) : distance;
 }
 
 /**

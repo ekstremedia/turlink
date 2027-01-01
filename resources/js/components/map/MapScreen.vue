@@ -721,18 +721,6 @@ const asking = () =>
     root.value?.querySelector('dialog[open]') != null;
 
 /**
- * The finder takes Escape for a step of its own, in the panel and so before the screen hears it (`RouteFinder.vue`). The
- * forecast closes first: heard here on the way in, with the focus left where it is for the next press.
- */
-function onFinderKey(event: KeyboardEvent) {
-    const stepping = ui.finderBack && (event.target as Element).closest('.map-finder');
-    if (event.key !== 'Escape' || !stepping || !ui.weatherOpen || ui.layersOpen || asking()) return;
-    event.preventDefault();
-    event.stopPropagation();
-    closeWeather(ui, false);
-}
-
-/**
  * Escape (R38): the layers panel, then the bar's sheet, then the friend or forecast panel, then full screen, then what it hid,
  * the trimmer, the review and the finder; one for each press. In the finder a route that is open, or a list to choose from, is a
  * step of its own, wherever the focus is.
@@ -747,7 +735,9 @@ function onKey(event: KeyboardEvent) {
     } else if (state.live?.state.profile) {
         state.live.dismiss();
     } else if (ui.weatherOpen) {
-        closeWeather(ui);
+        // Leave the focus in the finder for the next press.
+        const stepping = ui.finderBack && (event.target as Element).closest?.('.map-finder');
+        closeWeather(ui, !stepping);
     } else if (ui.fullscreen) {
         ui.fullscreen = false;
         focusTestId('map-layers');
@@ -832,6 +822,13 @@ let cancelHashApply: (() => void) | null = null;
  */
 function onHashChange({ newURL }: HashChangeEvent) {
     const parsed = readView(newURL ? new URL(newURL).hash : location.hash);
+    // A person can paste a finder link over an existing card, even one opened without the list.
+    if (!walking.value && parsed.find && !parsed.view?.route) {
+        ui.fullscreen = false;
+        ui.linkRoute = null;
+        ui.previewRoute = null;
+        routeSelection(props.ctl).find();
+    }
     if (parsed.view) {
         linkedView = parsed.view;
         cancelHashApply?.();
@@ -850,8 +847,8 @@ function onHashChange({ newURL }: HashChangeEvent) {
             ui.linkRoute = { id: parsed.view.route, seq: ++linkRouteSeq };
             ui.previewRoute = parsed.view.route;
         } else if (parsed.view.route === null) {
-            // Even a collapsed selection may still be waiting for its public preview id.
-            ui.linkRoute = { id: null, seq: ++linkRouteSeq };
+            // Clear even a card still waiting for its preview, but never the next press on the map.
+            ui.linkRoute = state.panel === 'finder' ? { id: null, seq: ++linkRouteSeq } : null;
             ui.previewRoute = null;
         }
         const finish = () => {
@@ -914,7 +911,6 @@ onMounted(() => {
     window.addEventListener('beforeunload', beforeUnload);
     // In the capture phase, before any link's own handler; a template listener (`@click.capture`) is not honoured by Vapor.
     root.value?.addEventListener('click', onLinkClick, true);
-    root.value?.addEventListener('keydown', onFinderKey, true);
 });
 onBeforeUnmount(() => {
     saveView();
@@ -928,7 +924,6 @@ onBeforeUnmount(() => {
     document.removeEventListener('keydown', onKey);
     window.removeEventListener('beforeunload', beforeUnload);
     root.value?.removeEventListener('click', onLinkClick, true);
-    root.value?.removeEventListener('keydown', onFinderKey, true);
 });
 </script>
 

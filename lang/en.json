@@ -1814,7 +1814,7 @@
     "map.finder.tab_label": "What do you want to see?",
     "map.finder.tab_public": "Routes",
     "map.finder.tab_mine": "Mine",
-    "map.finder.search": "Search for a route",
+    "map.finder.search": "Search trips",
     "map.finder.unavailable": "Route unavailable",
     "map.finder.empty": "No match. Try another name.",
     "map.finder.add": "Add GPX tracks",

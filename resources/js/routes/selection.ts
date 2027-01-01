@@ -42,6 +42,22 @@ export function createSelection() {
     function current() {
         return state.hits[state.index];
     }
+    /** A new viewport may change or withdraw walks without changing the public page being read. */
+    function refreshWalks(refresh: (item: TrailHit) => TrailHit | undefined) {
+        const selected = current();
+        const hits: TrailHit[] = [];
+        let index = -1;
+        for (const item of state.hits) {
+            const next = item.walk ? refresh(item) : item;
+            if (!next) continue;
+            if (item === selected) index = hits.length;
+            hits.push(next);
+        }
+        if (index < 0) return clear('map');
+        if (hits.length === state.hits.length && hits.every((item, i) => item === state.hits[i])) return;
+        state.hits = hits;
+        state.index = index;
+    }
     function pick(hits: TrailHit[], at?: [number, number]) {
         if (!hits.length) return;
         const hit = current();
@@ -49,8 +65,9 @@ export function createSelection() {
             state.step = 'open';
             return;
         }
+        const order = (item: TrailHit) => (!item.walk ? 2 : item.shared ? 1 : 0);
         const pages = [...hits].sort(
-            (a, b) => Number(!!b.walk) - Number(!!a.walk) || (a.length_m ?? Infinity) - (b.length_m ?? Infinity),
+            (a, b) => order(a) - order(b) || (a.length_m ?? Infinity) - (b.length_m ?? Infinity),
         );
         fromCard = false;
         Object.assign(state, { step: pages.length > 5 ? 'pick' : 'card', hits: pages, index: 0, at, full: false });
@@ -72,6 +89,7 @@ export function createSelection() {
     return {
         state,
         current,
+        refreshWalks,
         pick,
         page,
         back,

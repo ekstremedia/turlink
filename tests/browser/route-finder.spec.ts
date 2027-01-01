@@ -1488,8 +1488,17 @@ test('lists what stands on one spot to choose among, and makes the dot of the ro
     await picker.getByTestId(`route-choice-${uuid(2)}`).click();
     await expect(card).toBeVisible();
     await expect(title(page)).toHaveText('Testløypa');
+    const titleStyle = () =>
+        title(page).evaluate((node) => {
+            const style = getComputedStyle(node);
+            return [style.font, style.letterSpacing, style.color, style.textAlign];
+        });
+    const compact = await titleStyle();
     await title(page).click();
     await expect(page.getByTestId('route-preview')).toBeVisible();
+    await expect(title(page)).toHaveRole('heading');
+    await expect(title(page)).toHaveText('Testløypa');
+    expect(await titleStyle()).toEqual(compact);
     await page.keyboard.press('Escape');
     await expect(card).toBeVisible();
     await expect(counter).toHaveText('2 av 2 her');
@@ -1550,6 +1559,24 @@ test.describe('without permission and without a position', () => {
         }
         expect(asked.searches.length).toBeLessThanOrEqual(2);
     });
+});
+
+test('an empty list centres its message and retry action and recovers in place', async ({ page }) => {
+    const asked = await catalogue(page);
+    asked.queue.push({ status: 503 }, part(1, 3, 3));
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/kart#find');
+    const retry = page.getByTestId('route-retry');
+    const message = page.getByTestId('route-line-state');
+    await expect(retry).toBeInViewport();
+    await expect(message).toHaveCSS('text-align', 'center');
+    const button = (await retry.boundingBox())!;
+    const panel = (await page.getByTestId('map-finder').boundingBox())!;
+    expect(Math.abs(button.x + button.width / 2 - panel.x - panel.width / 2)).toBeLessThan(5);
+    expect(button.height).toBeGreaterThanOrEqual(44);
+    await retry.click();
+    await expect(rowOf(page, 1)).toBeInViewport();
+    await expect(retry).toHaveCount(0);
 });
 
 test('widens a search that found nothing, only when that is pressed', async ({ page }) => {
@@ -1810,6 +1837,7 @@ for (const theme of ['dark', 'light'] as const) {
         await expect.poll(() => strong(page)).toEqual([idsOf(3)]);
         await page.keyboard.press('Enter');
         await expect(title(page)).toBeFocused();
+        await expect(title(page)).toHaveRole('heading');
         await expect(page.getByTestId('route-preview-reason')).toBeVisible();
         expect(await axeViolations(page, '[data-testid="map-finder"]')).toEqual([]);
         // Keyboard users can reach the favourite and close buttons directly from the heading.
@@ -1825,8 +1853,18 @@ for (const theme of ['dark', 'light'] as const) {
         await expect(rowOf(page, 3)).toBeFocused();
         await pressDot(page, 1, 2);
         await expect(title(page)).toBeFocused();
+        await expect(title(page)).toHaveRole('button');
+        // The activity menu is the top step even with a card still open beside it.
+        const activities = page.getByTestId('route-activities');
+        await activities.press('Enter');
+        await expect(activities).toHaveAttribute('aria-expanded', 'true');
+        await page.getByTestId('route-activity-walking').press('Escape');
+        await expect(activities).toBeFocused();
+        await expect(activities).toHaveAttribute('aria-expanded', 'false');
+        await expect(page.getByTestId('route-card')).toBeVisible();
         await page.getByTestId('route-pages').press('Enter');
         await expect(page.getByTestId(`route-choice-${uuid(1)}`)).toBeFocused();
+        await expect(page.getByTestId(`route-choice-${uuid(1)}`)).toHaveAttribute('aria-current', 'true');
         expect(await axeViolations(page, '[data-testid="map-finder"]')).toEqual([]);
         await page.keyboard.press('Escape');
         await expect(page.getByTestId('route-card')).toBeVisible();
@@ -2111,6 +2149,19 @@ test('the phone list opens halfway, search fills it and a map drag leaves just t
     await expect(open).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(rowOf(page, 1)).toBeFocused();
+});
+
+test('the half sheet makes space for larger text and still leaves the tools clear', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await catalogue(page);
+    await open(page);
+    await page.addStyleTag({ content: 'html { font-size: 200% }' });
+    await page.evaluate(() => document.fonts.ready);
+    await expect(rowOf(page, 2)).toBeInViewport({ ratio: 1 });
+    const panel = await box(page, '.map-finder');
+    const tools = await box(page, '.map-tools');
+    expect(panel.y).toBeGreaterThanOrEqual(tools.y + tools.height + 12);
+    expect(panel.height).toBeGreaterThan(500);
 });
 
 test('the three tabs work from the keyboard and keep Mine and Favourites searches separate', async ({ page }) => {

@@ -17,7 +17,9 @@ defineProps<{
         waiting?: boolean;
     };
     testid: string;
-    lifted: boolean;
+    lifted?: boolean;
+    /** The current page in the chooser, independent of which item has focus. */
+    current?: boolean;
     /** What the small star of a favourite is read out as; a row of another has no star. */
     starred?: string;
 }>();
@@ -34,7 +36,8 @@ function focused({ target }: FocusEvent) {
         <button
             type="button"
             class="map-trip"
-            :class="{ 'trip-lifted': lifted, arrives: row.waiting }"
+            :class="{ 'trip-lifted': lifted || current, arrives: row.waiting }"
+            :aria-current="current || undefined"
             :data-testid="testid"
             @click="emit('press')"
             @pointerenter="emit('point', true)"
