@@ -7,7 +7,8 @@ import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { register } from './accounts-support';
 import { databaseMissing } from './database';
-import { jumpTo, liveMapReady, showOwnWalks, sourceData, watchForProblems } from './support';
+import { withoutForecast } from './outings-support';
+import { emptyCatalogue, jumpTo, liveMapReady, showOwnWalks, sourceData, watchForProblems } from './support';
 import { START, projectOnScreen, routeFrom, seedTrip } from './trips-support';
 
 test.setTimeout(120_000);
@@ -47,6 +48,8 @@ const inFront = (trip: { lon: number }) => ({ others: 0.5, front: [Number(trip.l
 async function open(page: Page) {
     const missing = databaseMissing();
     test.skip(missing !== null, missing ?? '');
+    await withoutForecast(page.context());
+    await emptyCatalogue(page);
     await register(page, (key) => texts[key]!);
     const west = randomUUID();
     const east = randomUUID();

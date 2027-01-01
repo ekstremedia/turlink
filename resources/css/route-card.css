@@ -42,6 +42,19 @@
 .route-panel[data-open='false'] .route-cap {
     cursor: pointer;
 }
+/* Drag from anywhere on a compact card. Its grip is a cue, not a separate control. */
+@media (width < 744px) and (min-height: 511px), (width < 600px) {
+    .route-panel[data-open='false'] .route-cap::before {
+        content: '';
+        position: absolute;
+        top: 5px;
+        left: calc(50% - 17px);
+        width: 34px;
+        height: 4px;
+        background: var(--edge);
+        border-radius: 2px;
+    }
+}
 .route-cap-row,
 .route-pager,
 .route-pick-title,
@@ -172,18 +185,35 @@
     margin: -18px auto 0;
 }
 .route-panel .map-trip-list {
-    padding: 0 16px 12px;
+    margin: 0;
+    padding: 0 6px 12px;
 }
-.route-panel .trip-lifted {
-    background: var(--wash);
+.route-panel .map-trip.trip-lifted {
+    background: var(--selected);
+}
+/* A row sliding under a stationary pointer is not the walk on the card. */
+.route-panel .map-trip:not(.trip-lifted):hover {
+    background: transparent;
+}
+.route-panel .map-trip:hover strong {
+    color: var(--accent);
+}
+@media (max-width: 743.98px) and (min-height: 511px), (max-width: 599.98px) {
+    /* Keep the scale and credits below the tools, even with more walks than fit on one screen. */
+    .map-screen[data-routes] .map-finder.route-only[data-step='pick'] {
+        max-height: min(
+            50dvh,
+            max(
+                140px,
+                100dvh - var(--nav) - var(--dock) - var(--safe-top) - var(--safe-bottom) - var(--picker-clear, 300px)
+            )
+        );
+    }
 }
 @container card (width < 18em) {
     .route-cap-details {
         flex-direction: column;
         align-items: stretch;
-    }
-    .route-pager {
-        align-self: flex-end;
     }
     .route-quick {
         flex: auto;
@@ -196,6 +226,8 @@
     }
     .route-pages {
         min-width: 0;
+        margin-right: auto;
+        padding-left: 0;
     }
 }
 @media (min-width: 744px) and (min-height: 511px) {
@@ -217,11 +249,10 @@
     .route-beside .route-panel {
         left: 404px;
     }
+    /* The fixed panel is anchored to the viewport. Even an identity transform on either
+       ancestor would put its top edge below the list header a second time. */
     .route-beside,
     .route-beside .route-public {
-        transform: none;
-        translate: none;
-        scale: none;
         overflow: visible;
     }
     .route-beside .route-return {
@@ -262,7 +293,7 @@
 }
 .map-finder > .route-grip {
     flex: none;
-    margin: -2px auto -28px;
+    margin: 0 auto -16px;
 }
 .route-list .route-line.sr-only {
     position: absolute;
@@ -286,7 +317,7 @@
     width: 44px;
     height: 44px;
 }
-.map-finder-mine .map-trip-drawing:not(.route-drawing) {
+.map-finder svg.map-trip-drawing:not(.route-drawing) {
     stroke-dasharray: 5 4;
 }
 .route-skeleton > div {
@@ -339,8 +370,24 @@
 .route-beside .map-finder-view:has(.map-finder-mine:not([hidden])) :is(.route-root, .route-public) {
     display: contents;
 }
+.map-finder-mine {
+    container-type: inline-size;
+}
 .map-finder-view > .map-finder-mine .map-finder-field {
     display: flex;
+}
+/* A hidden clear button still takes room from the count in a narrow, empty search. */
+.map-finder-find input:placeholder-shown::-webkit-search-cancel-button {
+    display: none;
+}
+@container (width < 22rem) {
+    .route-list .route-acts {
+        padding-inline: 9px;
+    }
+    .route-list .map-finder-find {
+        gap: 8px;
+        padding-right: 3px;
+    }
 }
 @container (width < 18rem) {
     .route-list .map-finder-field {
@@ -358,15 +405,13 @@
         width: 100%;
         justify-content: space-between;
         border-top: 1px solid var(--line);
+        border-radius: 0 0 10px 10px;
     }
-    .route-list .map-finder-find input {
-        font-size: 0.85rem;
+    :is(.route-list, .map-finder-mine) .map-finder-find input::placeholder {
+        font-size: min(0.85rem, 7.5cqi);
     }
 }
 
-.map-finder > .route-grip {
-    margin: 0 auto -16px;
-}
 .map-finder .route-drawing {
     stroke: #8a2f6b;
 }

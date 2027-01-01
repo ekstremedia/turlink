@@ -16,8 +16,8 @@ import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { register } from './accounts-support';
 import { databaseMissing } from './database';
-import { HERE, outings, ROUND, uuid as outingId } from './outings-support';
-import { jumpTo, liveMapReady, sourceData, stubImagery, watchForProblems } from './support';
+import { HERE, outings, ROUND, uuid as outingId, withoutForecast } from './outings-support';
+import { emptyCatalogue, jumpTo, liveMapReady, sourceData, stubImagery, watchForProblems } from './support';
 import { START, hideStart, projectOnScreen, routeFrom, seedTrip } from './trips-support';
 
 test.setTimeout(120_000);
@@ -67,6 +67,8 @@ async function selectWalk(page: Page) {
 test('My tracks draws the account’s walks with footprints only at a selected start', async ({ page, baseURL }) => {
     needDatabase();
     const problems = watchForProblems(page, baseURL!);
+    await withoutForecast(page.context());
+    await emptyCatalogue(page);
     await register(page, t);
     const uuid = randomUUID();
     await seedTrip(page, uuid, 'Gammel rundtur', routeFrom(START));
@@ -359,6 +361,66 @@ test('the heat card and the list distinguish a friend’s walk on the same trail
     await page.getByTestId('route-pages').click();
     await expect(page.getByTestId(`route-choice-${shared.uuid}`)).toContainText(t('map.finder.shared'));
     await expect(page.getByTestId(`route-choice-${mine.uuid}`)).toContainText(t('routes.yours'));
+});
+
+test('a busy heat trail keeps the map controls clear and the selected walk marked as the list scrolls', async ({
+    page,
+}) => {
+    needDatabase();
+    await register(page, t);
+    const walks = Array.from({ length: 12 }, (_, i) => ({
+        uuid: randomUUID(),
+        name: `Granstien ${i + 1}`,
+        started_at_ms: 1_700_000_000_000,
+        distance_m: 1000 + 50 * i,
+    }));
+    const line = [START.lon - 0.003, START.lon + 0.003].map((lon) => [lon, START.lat]);
+    await page.route('**/account/trips/heat?**', (route) =>
+        route.fulfill({ json: { trails: [{ walks, parts: [{ n: walks.length, line }] }] } }),
+    );
+    await page.setViewportSize({ width: 390, height: 844 });
+    await openMap(page);
+    await jumpTo(page, START, 14);
+    await page.getByTestId('map-layers').click();
+    await page.getByTestId('map-layer-heatmap').click();
+    await page.keyboard.press('Escape');
+    await expect.poll(async () => (await sourceData(page, 'heat-cells'))?.features?.[0]?.properties.n).toBe(12);
+    const at = await projectOnScreen(page, { ...START, lon: START.lon + 0.001 });
+    await page.mouse.click(at.x, at.y);
+    const list = page.getByTestId('route-pick');
+    await expect(list.getByRole('listitem')).toHaveCount(walks.length);
+    const row = (i: number) => page.getByTestId(`route-choice-${walks[i]!.uuid}`);
+    for (const [width, height] of [
+        [390, 844],
+        [320, 568],
+    ] as const) {
+        await page.setViewportSize({ width, height });
+        await expect
+            .poll(async () => {
+                const tools = (await page.getByTestId('map-tools').boundingBox())!;
+                const credits = (await page.getByTestId('map-credits-button').boundingBox())!;
+                return credits.y - tools.y - tools.height;
+            })
+            .toBeGreaterThanOrEqual(0);
+        expect(await list.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+    }
+    const picture = row(0).locator('svg.map-trip-drawing');
+    await expect(picture).toHaveCSS('stroke-dasharray', '5px, 4px');
+    for (const [colorScheme, green] of [
+        ['light', 'rgb(35, 102, 68)'],
+        ['dark', 'rgb(140, 219, 179)'],
+    ] as const) {
+        await page.emulateMedia({ colorScheme });
+        await expect(picture).toHaveCSS('stroke', green);
+    }
+    await row(11).click();
+    await expect(page.getByTestId('route-preview-title')).toHaveText(walks[11]!.name);
+    await page.getByTestId('route-pages').click();
+    await expect(row(11)).toBeInViewport();
+    await row(10).hover();
+    await expect(row(11)).toHaveClass(/trip-lifted/);
+    await expect(row(11)).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
+    await expect(row(10)).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)');
 });
 
 test('heat includes old and new walks over a saved zone with My tracks off', async ({ page }) => {

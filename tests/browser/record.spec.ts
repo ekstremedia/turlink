@@ -2,7 +2,7 @@
 // route, played into the page with Playwright's own geolocation, and what comes of it.
 //
 //   * a guest records: the line on the map grows, the numbers on the bar move, Finish and Save trip keep the walk on the device,
-//     the GPX file holds every fix, and nothing goes to the server (not even a question about an account);
+//     the GPX file holds every fix, and the server sees neither the trip nor a question about an account;
 //   * a reload in the middle of a walk picks it up again, with the line it had;
 //   * the location is asked for on the first press of locate, never when the page loads, and a refusal shows the note;
 //   * the guest's fourth trip warns before the oldest goes;
@@ -30,8 +30,10 @@ import { administrator } from './administrator';
 import { databaseMissing, readMarker } from './database';
 import { openHalf } from './follow-support';
 import { nextFix, steadyGeolocation, walkingClock } from './geolocation';
+import { withoutForecast } from './outings-support';
 import {
     ESRI_HOST,
+    buildManifest,
     jumpTo,
     lineLength,
     liveLayers,
@@ -44,6 +46,7 @@ import {
     stubImagery,
     watchForProblems,
     zoneMade,
+    type Logged,
     type Place,
 } from './support';
 
@@ -85,11 +88,50 @@ const moveTo = (page: Page, place: Place) => nextFix(page, { latitude: place.lat
 
 // `moveTo` moves the emulated position and the page's clock, on every test's own context.
 test.beforeEach(async ({ context }) => {
+    await withoutForecast(context);
     await steadyGeolocation(context);
     await walkingClock(context);
 });
-// The finder's public view asks for marked routes when it opens; these tests are about the walks.
+// An idle map asks for the two public overviews. The finder also asks for a search when opened.
 test.beforeEach(({ page }) => emptyCatalogue(page));
+
+/** A public overview never includes an area, a query or the walk. */
+const overview = ({ method, path, body }: Logged) =>
+    method === 'GET' && body === null && (path === '/api/routes/map' || path === '/api/routes/walkers');
+/** During a recording even public reads, including map tiles, must stop. */
+const routeRead = ({ path }: Logged) => /^\/(api\/routes|account\/(favourites|routes-in-review))\b/.test(path);
+
+/** Only the finder opening may send an area. Its first page asks for public paths with the default filters. */
+function expectPublicSearch(body: string) {
+    const search = JSON.parse(body) as { box: number[] };
+    expect(search).toEqual({
+        box: [expect.any(Number), expect.any(Number), expect.any(Number), expect.any(Number)],
+        activities: ['walking'],
+        paths: true,
+        source: 'all',
+        limit: 50,
+    });
+    for (const edge of search.box) expect(Number(edge.toFixed(3))).toBe(edge);
+}
+
+/** Opening Mine offline first tries to load the finder and its static imports, split by the current build. */
+function offlineFinder(baseURL: string) {
+    const manifest = buildManifest();
+    const seen = new Set(['resources/js/app.ts', 'resources/js/pages/Map.vue']);
+    const failed = new Set<string>();
+    function visit(name: string) {
+        if (seen.has(name)) return;
+        seen.add(name);
+        const entry = manifest[name]!;
+        for (const file of [entry.file, ...(entry.css ?? [])]) {
+            const url = new URL('/build/' + file, baseURL);
+            failed.add(`request failed: ${url} (net::ERR_INTERNET_DISCONNECTED)`);
+        }
+        for (const part of entry.imports ?? []) visit(part);
+    }
+    visit('resources/js/components/routes/RouteFinder.vue');
+    return failed;
+}
 
 /** Opens `/kart` and waits for the whole screen: the buttons, and the map behind them. */
 async function openMap(page: Page, path = '/kart') {
@@ -176,7 +218,7 @@ test.describe('with the location allowed', () => {
         await page.addInitScript(FAST_FIXES);
     });
 
-    test('a guest records a walk: the line grows, the numbers move, stop saves it on the device, and nothing goes to the server', async ({
+    test('a guest records a walk, sees the line and numbers grow and saves the trip on this device alone', async ({
         page,
         baseURL,
     }) => {
@@ -184,15 +226,23 @@ test.describe('with the location allowed', () => {
         const requests = logRequests(page);
         await openMap(page);
 
-        // A guest makes no request about an account, and an allowed location shows the position at once.
+        // An idle guest asks only for the two public overviews, with no location or account.
         await expect(page.getByTestId('map-position')).toBeVisible();
-        expect(requests.entries.filter(({ path }) => path.startsWith('/account') || path.startsWith('/api'))).toEqual(
-            [],
-        );
+        const api = () => requests.entries.filter(({ path }) => path.startsWith('/account') || path.startsWith('/api'));
+        await expect
+            .poll(() =>
+                api()
+                    .filter(overview)
+                    .map(({ path }) => path)
+                    .sort(),
+            )
+            .toEqual(['/api/routes/map', '/api/routes/walkers']);
+        expect(api().filter((read) => !overview(read))).toEqual([]);
         // Neither the module nor a trip is fetched before a recording is about to start.
         expect(requests.entries.filter(({ path }) => path.endsWith('.wasm'))).toEqual([]);
 
         await startRecording(page);
+        const recording = requests.entries.length;
         await expect(page.getByTestId('map-browser-note')).toContainText(t('map.note.browser_only_open'));
         // Until the first fix the bar says what it waits for, in the place of the numbers.
         await expect(page.getByTestId('map-status')).toHaveText(t('map.status.waiting'));
@@ -213,6 +263,7 @@ test.describe('with the location allowed', () => {
         await page.getByTestId('map-finish-back').click();
         await expect(page.getByTestId('map-finish-dialog')).toHaveCount(0);
         await expect(page.getByTestId('map-numbers')).toBeVisible();
+        expect(requests.entries.slice(recording).filter(routeRead)).toEqual([]);
         await finishWalk(page);
         await expect(page.getByRole('status').getByText(/^Turen er lagret på denne enheten/)).toBeVisible();
 
@@ -225,21 +276,12 @@ test.describe('with the location allowed', () => {
         // Opening the finder asked once for the marked routes round about (docs/route-catalogue.md, "What leaves the
         // device"): a coarse box and public filters for both sources, and nothing of the walk.
         const searched = requests.entries.filter(({ path }) => path === '/api/routes/search');
-        expect(searched.map(({ body }) => Object.keys(JSON.parse(body!)))).toEqual([
-            ['box', 'activities', 'source', 'limit'],
-        ]);
-        expect(JSON.parse(searched[0]!.body!).source).toBe('all');
-        for (const edge of JSON.parse(searched[0]!.body!).box) expect(Number(edge.toFixed(3))).toBe(edge);
+        expect(searched).toHaveLength(1);
+        expect(searched[0]!.method).toBe('POST');
+        expectPublicSearch(searched[0]!.body!);
 
-        // Nothing was written to the server: no other request to it, and none at all to the account's routes. Beside the
-        // search, the finder asked where the paths' tiles are, which says nothing of anyone.
-        expect(
-            requests.entries.filter(
-                ({ path }) =>
-                    path.startsWith('/account') ||
-                    (path.startsWith('/api') && !['/api/routes/search', '/api/routes/map'].includes(path)),
-            ),
-        ).toEqual([]);
+        // Only the explicit search and public overviews. The guest's trip stayed on this device.
+        expect(api().filter((read) => !overview(read))).toEqual(searched);
         expect(problems).toEqual([]);
     });
 
@@ -282,6 +324,7 @@ test.describe('with the location allowed', () => {
         await expect.poll(() => lineLength(page)).toBe(3);
         const before = await distance(page).textContent();
 
+        const recovery = logRequests(page);
         await page.reload();
         await walkRecovered(page);
         await liveMapReady(page);
@@ -292,6 +335,7 @@ test.describe('with the location allowed', () => {
         );
         await walk(page, 3, 3);
         await expect.poll(() => lineLength(page)).toBe(4);
+        expect(recovery.entries.filter(routeRead)).toEqual([]);
 
         await finishWalk(page);
         // One trip, not two: the walk before the reload and the walk after it are the same trip.
@@ -876,9 +920,7 @@ test.describe('signed in', () => {
         const [latitude, longitude] = cell(centre).split(',') as [string, string];
         // The editor shares the recorder's zones module. Only an exact built file name can contain that word.
         // A query, including one on a script request, is still checked in full.
-        const manifest: Record<string, { file: string }> = JSON.parse(
-            readFileSync('public/build/manifest.json', 'utf8'),
-        );
+        const manifest = buildManifest();
         const assets = new Set(Object.values(manifest).map(({ file }) => `/build/${file}`));
         for (const { method, path, body } of requests.entries) {
             const where = `${method} ${path}`;
@@ -892,10 +934,8 @@ test.describe('signed in', () => {
                 // The one body that says an area: what is on the screen when the finder opens, which may lie over the zone
                 // (docs/route-catalogue.md, "What leaves the device"). It is that and the public filters, so
                 // nothing says that there is a zone.
-                const search = JSON.parse(body) as { box: number[]; source: string };
-                expect(Object.keys(search), where).toEqual(['box', 'activities', 'source', 'limit']);
-                expect(search.source, where).toBe('all');
-                for (const edge of search.box) expect(Number(edge.toFixed(3)), where).toBe(edge);
+                expect(method).toBe('POST');
+                expectPublicSearch(body);
             } else if (/\/account\/trips\/[^/]+\/points$/.test(path)) {
                 const points = (JSON.parse(body) as { points: Place[] }).points;
                 expect(points.map(cell), where).not.toContain(cell(centre));
@@ -952,9 +992,10 @@ test.describe('signed in', () => {
         // routes in review and its public view's code and texts, since it opens while the network is away, and the map's
         // tiles around the saved trip, which it is framed in (R37) at a zoom not seen before (and the console's line about
         // each of them).
+        const finder = offlineFinder(baseURL!);
         const expected =
-            /^request failed: \S+\/(?:account\/trips[/?]|account\/(?:favourites|routes-in-review) |tiles\/basemap-[\d-]+\.pmtiles(?:\?lane=\d+)? |build\/assets\/RouteFinder-[\w-]+\.(?:js|css) |map\/route-texts )|^console: Failed to load resource: net::ERR_INTERNET/;
-        expect(problems.filter((problem) => !expected.test(problem))).toEqual([]);
+            /^request failed: \S+\/(?:account\/trips[/?]|account\/(?:favourites|routes-in-review) |tiles\/basemap-[\d-]+\.pmtiles(?:\?lane=\d+)? |map\/route-texts )|^console: Failed to load resource: net::ERR_INTERNET/;
+        expect(problems.filter((problem) => !expected.test(problem) && !finder.has(problem))).toEqual([]);
     });
 
     test('a walk that a ban cuts off stays on the device, and is sent after the unban and a new sign-in', async ({
@@ -1024,6 +1065,7 @@ test.describe('signed in', () => {
         const requests = logRequests(page);
         await openMap(page);
         await startRecording(page);
+        const recording = requests.entries.length;
 
         // Four fixes, three steps of about 68 m, then Pause.
         await walk(page, 0, 3);
@@ -1043,6 +1085,7 @@ test.describe('signed in', () => {
         await expect(page.getByTestId('map-pause')).toHaveAttribute('data-state', 'recording');
         await walk(page, 10, 13);
         await expect.poll(() => lineLength(page)).toBe(8);
+        expect(requests.entries.slice(recording).filter(routeRead)).toEqual([]);
         await finishWalk(page);
 
         // On the device: one trip, two `<trkseg>` in its GPX, all eight fixes.
@@ -1194,8 +1237,9 @@ test.describe('signed in', () => {
         expect(await rows(page)).toEqual([]);
         // The only failures are the requests the offline stretch could not make, the code and texts of the finder's public view
         // among them.
+        const finder = offlineFinder(baseURL!);
         const expected =
-            /^request failed: \S+\/(?:account\/|build\/assets\/RouteFinder-[\w-]+\.(?:js|css) |map\/route-texts )|^console: Failed to load resource: net::ERR_INTERNET/;
-        expect(problems.filter((problem) => !expected.test(problem))).toEqual([]);
+            /^request failed: \S+\/(?:account\/|map\/route-texts )|^console: Failed to load resource: net::ERR_INTERNET/;
+        expect(problems.filter((problem) => !expected.test(problem) && !finder.has(problem))).toEqual([]);
     });
 });

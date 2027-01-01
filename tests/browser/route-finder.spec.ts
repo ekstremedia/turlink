@@ -749,6 +749,44 @@ for (const [why, refusal, said, button] of [
 }
 
 for (const lang of ['nb', 'nn', 'en', 'es'] as const) {
+    test(`keeps the three searches and the card readable on a narrow phone with large text, ${lang}`, async ({
+        page,
+    }) => {
+        const asked = await catalogue(page);
+        asked.queue.push({ ...page1(), total: 175 });
+        await page.setViewportSize({ width: 320, height: 568 });
+        await page.goto(`${lang === 'nb' ? '' : `/${lang}`}/kart#find`);
+        await expect(rowOf(page, 1)).toBeVisible();
+        await page.addStyleTag({ content: 'html { font-size: 200% }' });
+        await page.evaluate(() => document.fonts.ready);
+        const scale = await box(page, '.map-scale');
+        const credit = await box(page, '.map-credits-button > span');
+        expect(scale.x + scale.width <= credit.x || scale.y + scale.height <= credit.y).toBe(true);
+        for (const tab of ['mine', 'favourites', 'public']) {
+            await page.getByTestId(`route-tab-${tab}`).click();
+            const search = page.locator('.map-finder-field input:visible');
+            await expect(search).toBeInViewport({ ratio: 1 });
+            // The input's scroll width ignores a clipped placeholder.
+            const room = await search.evaluate((input: HTMLInputElement) => {
+                const measure = document.createElement('canvas').getContext('2d')!;
+                measure.font = getComputedStyle(input, '::placeholder').font;
+                return input.clientWidth - measure.measureText(input.placeholder).width;
+            });
+            expect(room, tab).toBeGreaterThanOrEqual(0);
+        }
+        await pressDot(page, 1, 2);
+        await expect(title(page)).toBeFocused();
+        const [name, facts, pages] = await Promise.all(
+            ['.route-card-heading', '.route-quick', '.route-pages'].map((selector) => box(page, selector)),
+        );
+        expect(facts!.y).toBeGreaterThanOrEqual(name!.y + name!.height);
+        expect(pages!.y).toBeGreaterThanOrEqual(facts!.y + facts!.height);
+        expect(pages!.x).toBe(name!.x);
+        for (const key of ['route-next', 'route-previous', 'route-favourite', 'map-finder-close']) {
+            await expect(page.getByTestId(key)).toBeInViewport({ ratio: 1 });
+        }
+    });
+
     test(`cuts nothing in the field or the line under it on a narrow phone, ${lang}`, async ({ page }) => {
         const texts = JSON.parse(readFileSync(`lang/${lang}.json`, 'utf8')) as Record<string, string>;
         const asked = await catalogue(page);
@@ -1601,6 +1639,26 @@ test('a pan during a wider search leaves the next empty view alone', async ({ pa
     await page.waitForTimeout(1300);
     expect(asked.searches).toHaveLength(3);
     await expect(page.getByTestId('route-widen')).toBeEnabled();
+});
+
+test('wide details sit directly under the weather beside the list, even with a short window', async ({
+    page,
+    baseURL,
+}) => {
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await weather(page, baseURL!);
+    await catalogue(page);
+    await open(page);
+    const chip = page.getByTestId('map-weather');
+    await expect(chip).toBeVisible();
+    await rowOf(page, 3).click();
+    await expect(title(page)).toHaveText(ROUTES[2].name);
+    const weatherBox = (await chip.boundingBox())!;
+    const panel = (await page.getByTestId('route-open').boundingBox())!;
+    expect(panel.x).toBe(weatherBox.x);
+    expect(panel.y).toBe(weatherBox.y + weatherBox.height + 12);
+    expect(panel.y + panel.height).toBeLessThanOrEqual(720 - 12);
+    expect(panel.width).toBe(368);
 });
 
 for (const width of [320, 1280]) {

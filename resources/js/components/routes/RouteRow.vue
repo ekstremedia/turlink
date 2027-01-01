@@ -11,6 +11,7 @@ defineProps<{
         title: string;
         facts: Fact[];
         path: string;
+        walk?: boolean;
         source?: string;
         contributed?: boolean;
         waiting?: boolean;
@@ -41,7 +42,13 @@ function focused({ target }: FocusEvent) {
             @focus="focused"
             @blur="emit('point', false)"
         >
-            <svg v-if="row.path" class="map-trip-drawing route-drawing" viewBox="-30 -30 300 300" aria-hidden="true">
+            <svg
+                v-if="row.path"
+                class="map-trip-drawing"
+                :class="{ 'route-drawing': !row.walk }"
+                :viewBox="row.walk ? '0 0 48 48' : '-30 -30 300 300'"
+                aria-hidden="true"
+            >
                 <path :d="row.path" />
             </svg>
             <span v-else class="map-trip-drawing route-symbol"><AppIcon name="route" :size="24" /></span>

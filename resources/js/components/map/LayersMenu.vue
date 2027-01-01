@@ -167,7 +167,7 @@ function full() {
                 :aria-checked="settings.routes"
                 @click="ctl.setSetting('routes', !settings.routes)"
             >
-                <AppIcon name="route" /><span
+                <AppIcon name="signpost" /><span
                     >{{ t('map.finder.tab_public')
                     }}<small v-if="routes.activity"> · {{ routes.activity }}</small></span
                 ><i aria-hidden="true"></i>

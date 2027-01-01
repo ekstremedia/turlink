@@ -519,6 +519,10 @@ html:has(.map-screen) {
     .map-tool-zoom {
         display: none;
     }
+    .map-screen {
+        /* Three tools (134 px), a 44 px credits button and the gaps above the picker. */
+        --picker-clear: 212px;
+    }
 }
 @media (hover: hover) and (pointer: fine) and (min-width: 360px) and (min-height: 480.02px),
     (hover: hover) and (pointer: fine) and (min-height: 640.02px) {
@@ -617,6 +621,10 @@ html:has(.map-screen) {
     flex: 1 1 auto;
     min-width: 0;
     overflow-wrap: anywhere;
+}
+.map-layer > span small {
+    color: var(--muted);
+    font-size: 0.875rem;
 }
 .map-layer > svg:first-child {
     color: var(--accent);
@@ -1896,6 +1904,7 @@ hr.map-layers-zoom {
 .map-finder-tabs button {
     position: relative;
     flex: 1 1 min-content;
+    gap: 6px;
     max-width: max-content;
     min-height: 52px;
     padding: 0;
@@ -1913,11 +1922,13 @@ hr.map-layers-zoom {
 .map-finder-tabs button:focus-visible {
     outline-offset: -3px;
 }
-/* Beside its word, and no part of the row: the words stand where they did. */
+/* The count goes with Mine when the tabs wrap. Leave room for it before Favourites. */
 .map-finder-tabs .map-badge {
-    position: absolute;
-    top: 6px;
-    left: calc(100% - 4px);
+    position: static;
+    min-width: max(18px, 1.5em);
+    height: auto;
+    line-height: max(18px, 1.5em);
+    border-radius: 2em;
 }
 /* One bar for both words, 100 px wide and scaled to the chosen one, on the head's line. */
 .map-finder-bar {
@@ -2341,6 +2352,21 @@ dialog:has(> .map-settings) {
     flex: none;
     width: var(--scale);
     transition: translate var(--t-stage, var(--t-pane)) var(--ease);
+}
+/* At the largest text sizes the scale needs its own line and both must clear the map tools. */
+@media (max-width: 379.98px) {
+    .map-screen[data-routes] .map-credits-line {
+        flex-wrap: wrap;
+        row-gap: 0;
+    }
+    .map-screen[data-routes] .map-credits-button {
+        min-width: min(100%, 9em);
+    }
+}
+@container (width < 12rem) {
+    .map-screen:is([data-routes='card'], [data-routes='pick']) .map-credits {
+        margin-right: var(--beside);
+    }
 }
 /* The layers panel hangs down to the foot of most maps, and on a phone it is as wide. What it lies over fades while it is open,
    so that no corner looks out from under it: the line, and where the map is no wider the weather chip and the notes (and the
@@ -3351,7 +3377,8 @@ dialog:has(> .map-friends-panel)::backdrop {
 }
 
 .heat-legend {
-    margin: 2px 12px 8px;
+    /* Align the scale with the switch's wording and its right edge. */
+    margin: 2px 7px 8px 38px;
     display: flex;
     flex-wrap: wrap;
     gap: 5px;

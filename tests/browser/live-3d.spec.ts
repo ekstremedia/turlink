@@ -10,7 +10,11 @@
 // It never reaches an outside host: the shared stub answers Esri's tiles and refuses every other origin, and the spec fails on any
 // request, console error or page error of its own.
 import { expect, test, type Page } from '@playwright/test';
-import { liveMapReady, stubImagery, watchForProblems } from './support';
+import { withoutForecast } from './outings-support';
+import { emptyCatalogue, liveMapReady, stubImagery, watchForProblems } from './support';
+
+test.beforeEach(({ context }) => withoutForecast(context));
+test.beforeEach(({ page }) => emptyCatalogue(page));
 
 // Software WebGL on a CI machine is slow; a map needs room.
 test.setTimeout(90_000);

@@ -551,10 +551,15 @@ test('share view button copies on desktop, reports refused clipboard, sits last 
     });
 
     await page.setViewportSize({ width: 1280, height: 800 });
-    await page.goto('/kart');
+    // The map's two public reads can start after the base map is ready. Count the share gesture separately.
+    await Promise.all([
+        page.waitForResponse('**/api/routes/map'),
+        page.waitForResponse('**/api/routes/walkers'),
+        page.goto('/kart'),
+    ]);
     await liveMapReady(page);
 
-    // Works on an untouched /kart without any server request.
+    // Copying the link needs no request or stored share.
     const apiRequests: string[] = [];
     page.on('request', (request) => {
         if (request.url().includes('/api/') || request.url().includes('/account/')) apiRequests.push(request.url());

@@ -21,7 +21,9 @@ import { axeViolations, faults, lowContrast, nameOf, tabThrough } from './access
 import { register } from './accounts-support';
 import { databaseMissing, psqlConnection, readMarker } from './database';
 import { ends, openHalf, stopFollowing } from './follow-support';
+import { withoutForecast } from './outings-support';
 import {
+    emptyCatalogue,
     inViewer,
     liveMapReady,
     mapStill,
@@ -774,6 +776,8 @@ test('the review’s menu on the map has "Share", which opens the sheet, and "Op
     await register(page, t);
     const uuid = randomUUID();
     await seedTrip(page, uuid, 'Fra kartet', routeFrom(START));
+    await withoutForecast(page.context());
+    await emptyCatalogue(page);
     await page.goto('/kart');
     await expect(page.getByTestId('map-record')).toBeVisible();
     await liveMapReady(page);

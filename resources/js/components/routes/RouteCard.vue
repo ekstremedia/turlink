@@ -8,6 +8,7 @@ import type { TrailHit } from '../../map/route-layer';
 import { pathTitle, pictureOf, titleOf } from '../../routes/describe';
 import { isListed, type RouteFinderModel } from '../../routes/finder';
 import { drawingOf } from '../../routes/parts';
+import { routePath } from '../../trips/geometry';
 import { routeSelection } from '../../routes/selection';
 import { keepFromMap, keepSecondPressFrom } from '../map/double-press';
 import type { PanelStar } from '../map/panel-head';
@@ -89,7 +90,8 @@ const choices = computed(() =>
               facts: (item.walk ? walkFacts(item) : item.length_m != null ? [distance(item.length_m)] : []).map(
                   (text) => ({ text }),
               ),
-              path: item.lines?.length ? pictureOf(drawingOf(item.lines as Parameters<typeof drawingOf>[0])) : '',
+              walk: item.walk,
+              path: !item.lines?.length ? '' : item.walk ? routePath(item.lines) : pictureOf(drawingOf(item.lines)),
               contributed: item.community,
               source: item.community ? t('routes.community.walkers') : undefined,
           })),
