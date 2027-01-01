@@ -361,6 +361,12 @@ The bar has two halves. The route's half says "On the route", or how far it is t
 towards it. With no position it says so. The walk's half has the time and distance, or Record trip. A press on a half
 opens its sheet.
 
+**[Android]** On a phone, the route and walk sheets above the bar have a small handle (`map-sheet-minimize`)
+centred at the top. It stays in reach as the sheet scrolls. Tap it or pull it down to hide the sheet. Following
+and recording continue, with the same goal and alert setting. Press the same half of the bar to open the sheet
+again. Cards beside the map or under the header have no handle. The app labels the handle (`map.sheet.minimize`)
+“Minimer panelet” in Bokmål and Nynorsk, “Minimize panel” in English and “Minimizar panel” in Spanish.
+
 | What | When |
 | --- | --- |
 | Off the route | Two fixes in a row more than 50 m from its nearest point. The first fix decides alone |

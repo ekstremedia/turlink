@@ -5,6 +5,9 @@ written as [Release notes](docs/changelog.md) says.
 
 ## Unreleased
 
+- Document the handle on Android’s route and walk sheets so a person can return to the map without stopping
+  route guidance or recording (#95).
+
 - Put passkeys first on `/admin/bekreft` and let any passkey on an administrator account open the panel directly
   without a separate approval step. Hide the email field off screen for password managers (verified with Keeper),
   and offer to add a passkey after password confirmation when the account has none (#76).
