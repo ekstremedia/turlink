@@ -55,7 +55,9 @@ watch(
 watch(
     () => routes.step,
     (step, before) => {
-        if (before === 'open' && step !== 'open') routes.layer?.restore();
+        // Follow commits the outing before it closes the finder. The map now belongs to that line.
+        const following = step === 'map' && trips.state.follow?.source === 'outing';
+        if (before === 'open' && step !== 'open' && !following) routes.layer?.restore();
         if (step === 'map') {
             routes.layer?.card(null);
             routes.layer?.choose(null);

@@ -596,11 +596,16 @@ watch(
     },
 );
 // A fix makes another `follow` of the same line: nothing is drawn again for it before there is more to draw.
-watch(
-    () => props.ctl.trips.state.follow?.segments,
-    () => drawFollowed(),
-);
 const followed = () => props.ctl.trips.state.follow;
+watch(
+    () => followed()?.segments,
+    (segments) => {
+        drawFollowed();
+        // The bar replaces the finder. Frame the actual route in its new room, also after a pasted view link.
+        if (segments && followed()?.source === 'outing')
+            void frameClear(segments, () => followed()?.segments === segments);
+    },
+);
 watch(
     [
         () => followed()?.walked,
