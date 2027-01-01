@@ -166,6 +166,7 @@ const checking = ref(!ctl && !direct);
 const verificationFailed = ref(false);
 // Retain the draft in memory. A reopened panel conceals it and the rows until the viewer is verified.
 const listsReady = ref(!ctl);
+const canInvite = computed(() => !props.api && i18n.has('friends_invite.open'));
 const draftHidden = ref(false);
 let keepResult = false;
 let historyVersion = 0;
@@ -742,6 +743,9 @@ onBeforeUnmount(() => {
     document.removeEventListener('visibilitychange', visibility);
     window.removeEventListener('pageshow', shown);
 });
+const view = useTemplateRef<HTMLElement>('view');
+const { shown: drawnOpen, leaving } = useLeaving(() => props.open, view);
+let closingHeight = 0;
 watch(
     () => props.open,
     (open) => {
@@ -756,6 +760,8 @@ watch(
             conceal();
             void refresh();
         } else {
+            // Activity and invitations unmount immediately. Keep their space until the inert dialog has faded.
+            if (ctl && view.value && leaving.value) closingHeight = view.value.offsetHeight;
             confirming.value = null;
             // What a request still on its way comes to is said at the next opening.
             if (state.working && !reading) keepResult = true;
@@ -764,8 +770,6 @@ watch(
         showing = false;
     },
 );
-const view = useTemplateRef<HTMLElement>('view');
-const { shown: drawnOpen } = useLeaving(() => props.open, view);
 watch(drawnOpen, (still) => !still && ctl && conceal());
 
 let reading = false;
@@ -1193,6 +1197,8 @@ async function confirmed() {
         v-else-if="!retired && !verificationFailed && sameViewer()"
         ref="view"
         class="friends-view"
+        :class="{ 'with-invitation': canInvite }"
+        :style="ctl && leaving ? { height: closingHeight + 'px' } : undefined"
         data-testid="friends-page"
     >
         <p v-if="!ctl && listsReady" class="sr-only" role="status" data-testid="friend-request-announcement">
@@ -1638,10 +1644,7 @@ async function confirmed() {
             @empty-focus="focusAdd"
         />
 
-        <FriendInvitation
-            v-if="!props.api && i18n.has('friends_invite.open') && listsReady && (!ctl || open)"
-            :api="client"
-        />
+        <FriendInvitation v-if="canInvite && listsReady && (!ctl || open)" :api="client" />
 
         <p class="account-links">
             <!-- Both navigation paths would lose the pending result and its duplicate guard. -->
