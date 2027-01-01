@@ -68,7 +68,8 @@ gh issue edit 123 -R ekstremedia/turlink --add-label pr-ready --remove-label in-
   documentation, licences and API compatibility. A revert or a corrected note may need no bullet. Then write
   `No changelog:` and the reason on a line of its own in the description.
 - For API, map and recording changes, check the shared fixtures and name the affected clients. Say which
-  Android and iOS checks you ran or skipped. You can contribute without access to the app repositories.
+  Android and iOS checks you ran or skipped. You can contribute without them: the
+  [Android app](https://github.com/ekstremedia/turlink-android) is public, and the iPhone app's repository is private.
 - Read the complete diff against the base, including generated files. Check privacy, access control, races,
   query costs and unintended files. Never lower a budget, skip a test or change coverage exclusions to get green.
 
