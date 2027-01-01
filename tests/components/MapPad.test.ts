@@ -46,6 +46,20 @@ it('keeps the focus on a zoom button that has reached the end, and says that it 
     expect(document.activeElement).toBe(zoom);
 });
 
+it('only offers tilt in 3D and keeps focus at the limit', () => {
+    expect(pad().host.querySelector('[data-testid=map-tilt-up]')).toBeNull();
+    const onTilt = vi.fn();
+    const { host } = pad({ pitch: 0, onTilt });
+    const down = host.querySelector<HTMLButtonElement>('[data-testid=map-tilt-down]')!;
+    down.focus();
+    down.click();
+    expect(document.activeElement).toBe(down);
+    expect(down.ariaDisabled).toBe('true');
+    expect(onTilt).not.toHaveBeenCalled();
+    host.querySelector<HTMLButtonElement>('[data-testid=map-tilt-up]')!.click();
+    expect(onTilt).toHaveBeenCalledWith(1);
+});
+
 it('points its needle to the north', () => {
     const { host } = pad({ bearing: 45 });
     expect(host.querySelector<HTMLElement>('.map-needle')!.style.rotate).toBe('-45deg');

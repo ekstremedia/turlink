@@ -4428,6 +4428,25 @@ describe('following', () => {
         expect(id(host, 'map-pair-route')!.ariaExpanded).toBe('false');
     });
 
+    it('gives the finish its own slider stop and lets the keyboard pick a goal on a short route', async () => {
+        const { host, ctl, script } = await follow([{ endM: 480 }]);
+        await press(id(host, 'map-pair-route'));
+        const slider = id(host, 'map-goal-along') as HTMLInputElement;
+        for (const lengthM of [1230, 80]) {
+            const current = ctl.trips.state.follow!;
+            ctl.trips.state.follow = { ...current, way: { ...current.way!, lengthM } };
+            if (current.goal) ctl.trips.aimFollow(null);
+            await settle();
+            await press(id(host, 'map-goal-end'));
+            expect(slider.valueAsNumber).toBe(Number(slider.max));
+            expect(slider.valueAsNumber).toBeGreaterThan(1);
+            slider.valueAsNumber--;
+            slider.dispatchEvent(new Event('input'));
+            await settle();
+            expect(script.aim).toHaveBeenLastCalledWith(expect.objectContaining({ lat: expect.any(Number) }));
+        }
+    });
+
     it('says in the route’s sheet how far each end is, takes one for a goal, and lets it go by the same press', async () => {
         const { host, fix, script } = await follow([{ endM: 480 }]);
         await fix(0);

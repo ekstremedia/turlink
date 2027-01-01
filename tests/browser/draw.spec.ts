@@ -323,6 +323,30 @@ test('a route is drawn from the map itself: the arrow keys move it under the cro
     expect(await cross()).toBe('28px');
 });
 
+test('Enter snaps to the path under the crosshair and Alt+Enter bypasses it', async ({ page }) => {
+    await startDrawing(page);
+    await viewOver(page, { lon: 8.5, lat: 61.5 });
+    await tool(page, 'snap').click();
+    const road = await inViewer(page, (viewer) => {
+        const map = viewer.getMap();
+        const { x, y } = map.project(map.getCenter());
+        const coordinates = [x - 40, x + 40].map((at) => map.unproject([at, y + 7]).toArray());
+        const original = map.queryRenderedFeatures.bind(map);
+        map.queryRenderedFeatures = (box: unknown, options: { layers?: string[] }) =>
+            options?.layers?.includes('track')
+                ? [{ geometry: { type: 'LineString', coordinates } }]
+                : original(box, options);
+        return coordinates[0][1];
+    });
+    const canvas = page.locator('.map-host canvas').first();
+    await canvas.press('Enter');
+    await expect.poll(async () => (await dots(page))[0]?.[1]).toBeCloseTo(road as number, 7);
+    await canvas.press('Alt+Enter');
+    await expect
+        .poll(async () => (await routeCoordinates(page)).at(-1))
+        .toEqual([expect.closeTo(8.5, 6), expect.closeTo(61.5, 6)]);
+});
+
 test.describe('drawing with the mouse', () => {
     test('a click adds a point at the end, with the height of the terrain, and the route has no time, speed or pause', async ({
         page,

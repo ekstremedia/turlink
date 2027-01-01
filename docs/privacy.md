@@ -72,7 +72,8 @@ the photo and emails it privately to the uploader. The message includes a route 
 The uploader can describe what a photo shows, for people who cannot see it. The text is stored with the photo and has
 the same readers. It is deleted with the photo. A new text on a public photo sends both back to review, and
 nobody else sees the photo until they are approved. A reviewer approves the text they read: if it has changed
-since, the approval is refused.
+since, the approval is refused. Only captions explicitly sent with a route suggestion go to review with that route.
+Leaving a caption out keeps the album text private, even when the photo itself is selected.
 
 A photo attached to a place on a finished walk follows that place privately. Removing the place unpins the
 photo. Submitting the photo requires selecting its place too, with the same visibility and hidden-end checks

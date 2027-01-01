@@ -567,11 +567,13 @@ async fn the_map_page_stays_small_in_every_language(app: Application) {
     // So is where a followed friend walks, who has come to the map, that a track is being fetched for trimming, that a trip is
     // deleted and that the goal of a route is reached (WCAG 1.1.1, 4.1.3): some 430 bytes, heard while the map is in use.
     // Measured at 30,598 / 30,702 / 30,968 / 32,330 bytes after the build.
+    // Two tilt labels and the shared view-link preload for the 3D pitch limit take the built pages to
+    // 30,834 / 30,934 / 31,186 / 32,579 bytes. Keep the 0.5% margin.
     const PINS: [(&str, usize); 4] = [
-        ("/kart", 30_751),
-        ("/nn/kart", 30_856),
-        ("/en/kart", 31_123),
-        ("/es/kart", 32_492),
+        ("/kart", 30_989),
+        ("/nn/kart", 31_089),
+        ("/en/kart", 31_342),
+        ("/es/kart", 32_742),
     ];
     let mut sizes = Vec::new();
     for (path, pin) in PINS {

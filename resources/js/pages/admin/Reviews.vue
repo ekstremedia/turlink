@@ -42,6 +42,7 @@ interface Row {
     place_kind?: string;
     /** What the sender says the photo shows. Sent back with an approval, which is refused if it has changed since. */
     description?: string;
+    has_photo_texts?: boolean;
     route_id: string;
     revision: number | null;
     title: string;
@@ -132,8 +133,8 @@ const detailOf = (row: Row) =>
     ]
         .filter(Boolean)
         .join(' · ');
-const selectable = (row: Row) => !row.report && row.status === 'pending';
-const checked = (row: Row) => selectable(row) && row.reviewed;
+const selectable = (row: Row) => !row.report && !row.has_photo_texts && row.status === 'pending';
+const checked = (row: Row) => !row.report && row.status === 'pending' && row.reviewed;
 const picked = computed(() => props.rows.filter((row) => selectable(row) && selected.value.includes(row.id)));
 const canSelect = computed(() => props.rows.some(selectable));
 const bulk = ref(false);
@@ -287,12 +288,12 @@ watch(
 watch(
     () => props.rows,
     (rows, previous) => {
-        // A photo's table key is its page position. Keep the selection attached to its UUID.
+        // A photo's table key is its page position. Keep a selection only while its UUID and text still match.
         const prior = selected.value.length;
         selected.value = selected.value.flatMap((id) => {
             const old = previous.find((row) => row.id === id);
             const next = rows.find((row) => selectable(row) && (old?.photo ? row.photo === old.photo : row.id === id));
-            return next ? [next.id] : [];
+            return next && next.description === old?.description ? [next.id] : [];
         });
         const open = current.value;
         if (

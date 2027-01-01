@@ -84,6 +84,23 @@ test('a finger zooms, moves and turns the map with single presses, and the pad i
     await expect(pad(page)).toHaveCount(0);
 });
 
+test('a trip in 3D has tilt buttons beside the other controls on a narrow phone', async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await openPage(page);
+    await openTrip(page, 'loop');
+    await mapStill(page);
+    await toggle(page).tap();
+    await toggle(page).press('3');
+    const tilt = pad(page).getByTestId('map-tilt-down');
+    await expect(tilt).toBeVisible();
+    await mapStill(page);
+    await expect.poll(() => crowded(page)).toEqual([]);
+    const pitch = () => inViewer(page, (viewer) => viewer.getMap().getPitch()) as Promise<number>;
+    const before = await pitch();
+    await tilt.tap();
+    await expect.poll(pitch).toBeCloseTo(before - 10);
+});
+
 test('a place is put where the map is moved to with the buttons, which can be asked for while it is placed', async ({
     page,
 }) => {

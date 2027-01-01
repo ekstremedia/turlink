@@ -63,7 +63,7 @@ import {
 import { watchLostTiles } from './lost-tiles';
 import { followContourWorkers, registerProtocols, startContours, terrainFetcher, whenContours } from './protocols';
 import { createRetry, STYLE_MS } from './retry';
-import { panStep, turnStep } from './steps';
+import { panStep, tiltStep, turnStep } from './steps';
 import { kartStrings, nameMap } from './strings';
 import { terrainFade } from './terrain-fade';
 import {
@@ -109,7 +109,13 @@ export interface LiveMapOptions {
      */
     onMode?(mode: MapMode): void;
     /** The zoom is at an end of its range, every tile of the view failed, or the map is turned another way (in steps of 5°). */
-    onView?(view: { atMinZoom: boolean; atMaxZoom: boolean; tilesFailed: boolean; bearing: number }): void;
+    onView?(view: {
+        atMinZoom: boolean;
+        atMaxZoom: boolean;
+        tilesFailed: boolean;
+        bearing: number;
+        pitch: number;
+    }): void;
     /**
      * Who made what is drawn, and the scale bar: two elements the map keeps current, for the page to put on its own line at the
      * foot of the map. Once, when the map is up.
@@ -193,6 +199,8 @@ export interface LiveMap {
     pan(x: number, y: number): void;
     /** Turns the map to the next eighth with the clock (1) or against it (-1), or north up (0). */
     turn(step: 1 | 0 | -1): void;
+    /** Tilt a 3D view further from or back towards the vertical. */
+    tilt(step: 1 | -1): void;
     /** Flat or 3D: kart3d turns the terrain on and tilts the map, or takes both away. `onMode` tells the page what is on. */
     setMode(mode: MapMode): void;
     /** Moves the map to a `/kart` view link's pose and mode, marking the map as moved and holding the link's pitch in
@@ -417,8 +425,9 @@ export async function startLiveMap(options: LiveMapOptions): Promise<
     let styleLost = false;
     /** How the map is turned, in steps that an arrow on the page can be seen to move by. */
     let bearing = 0;
+    let pitch = 0;
     const tell = () =>
-        options.onView?.({ atMinZoom, atMaxZoom, tilesFailed: noTiles || partsMissing || styleLost, bearing });
+        options.onView?.({ atMinZoom, atMaxZoom, tilesFailed: noTiles || partsMissing || styleLost, bearing, pitch });
     const tiles = createTileWatch((failed) => {
         noTiles = failed;
         tell();
@@ -948,6 +957,10 @@ export async function startLiveMap(options: LiveMapOptions): Promise<
         bearing = next;
         tell();
     };
+    map.on('pitchend', () => {
+        pitch = Math.round(map.getPitch());
+        tell();
+    });
     map.on('rotate', turnedTo);
     turnedTo();
     map.on('moveend', () => {
@@ -1352,6 +1365,7 @@ export async function startLiveMap(options: LiveMapOptions): Promise<
 
         pan: (x, y) => panStep(map, x, y, looks),
         turn: (step) => turnStep(map, step, looks),
+        tilt: (step) => tiltStep(map, step, looks),
 
         setMode(next) {
             if (baseDrawn && next !== mode) terrainChange.capture();

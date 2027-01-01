@@ -1,17 +1,19 @@
 <script setup vapor lang="ts">
 // Buttons for what else takes a drag or two fingers on the map: move it, turn it, zoom, and north up again (WCAG 2.5.1 and
-// 2.5.7). Nine of 44 px in a square, so that each way lies where it points. A person asks for them in the settings, and
+// 2.5.7). The last row tilts a 3D map. A person asks for them in the settings, and
 // until then the map has none. They only say what was pressed: the map screen and the GPX tool each move a map of their own.
+import { MAX_PITCH } from '../../map/view-link';
 import { useI18n } from '../../i18n';
 import '../../map/pad-icons';
 import '../../../css/map-pad.css';
 import AppIcon from '../ui/AppIcon.vue';
 
-defineProps<{ bearing: number; atMinZoom?: boolean; atMaxZoom?: boolean }>();
+defineProps<{ bearing: number; pitch?: number; atMinZoom?: boolean; atMaxZoom?: boolean }>();
 const emit = defineEmits<{
     /** Which way to look: a step to the right and a step down, each -1, 0 or 1. */
     pan: [x: number, y: number];
     zoom: [step: 1 | -1];
+    tilt: [step: 1 | -1];
     /** An eighth of a turn with the clock (1) or against it (-1), or north up (0). */
     turn: [step: 1 | 0 | -1];
 }>();
@@ -77,5 +79,28 @@ const { t } = useI18n();
         >
             <AppIcon name="plus" />
         </button>
+        <template v-if="pitch !== undefined">
+            <button
+                type="button"
+                data-testid="map-tilt-down"
+                :aria-label="t('map.pad.tilt_down')"
+                :title="t('map.pad.tilt_down')"
+                :aria-disabled="pitch <= 0 || undefined"
+                @click="pitch > 0 && emit('tilt', -1)"
+            >
+                <AppIcon name="tilt-down" />
+            </button>
+            <output>{{ pitch }}°</output>
+            <button
+                type="button"
+                data-testid="map-tilt-up"
+                :aria-label="t('map.pad.tilt_up')"
+                :title="t('map.pad.tilt_up')"
+                :aria-disabled="pitch >= MAX_PITCH || undefined"
+                @click="pitch < MAX_PITCH && emit('tilt', 1)"
+            >
+                <AppIcon name="tilt-up" />
+            </button>
+        </template>
     </div>
 </template>

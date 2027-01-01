@@ -989,9 +989,9 @@ text alternative, and fall back on a text such as “Photo 2 of 4” when it is 
 - On a public route a new text waits for a reviewer, and the photo waits with it: the answer has `review: "pending"` and
   the photo leaves the public gallery until it is approved. Say so before sending. This includes photos that came with
   the route. Taking the text away needs no approval, and a declined photo stays declined.
-- `photo_ids` in a suggestion copies the text with the photo. The reviewer reads it with the route. Show the texts before
-  sending. Optional `photo_descriptions` is an object from photo UUID to the text of the public copy, or `null` for none.
-  It changes nothing in the album. Only chosen photos may be in it, and one that is left out keeps its own text.
+- `photo_ids` selects the photos to copy. Show the proposed public captions before sending a suggestion.
+  Optional `photo_descriptions` maps selected photo UUIDs to the words the reviewer will read with the route.
+  An omitted object, a missing entry and `null` all mean no caption on the public copy. The album keeps its own text.
 
 On a public route your own list also has `places` while a change you sent in is in review: what it adds, or puts
 somewhere new, each with `{ kind, name, note, lon, lat }`. It is left out when there is none, and nobody else gets it.

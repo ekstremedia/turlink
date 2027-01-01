@@ -458,6 +458,10 @@ async function load() {
                 moved();
                 map.turn(step);
             },
+            tilt: (step: 1 | -1) => {
+                moved();
+                map.tilt(step);
+            },
             setMode: (mode: '2d' | '3d') => {
                 emit('interact');
                 map.setMode(mode);

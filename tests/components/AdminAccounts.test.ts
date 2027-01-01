@@ -378,7 +378,7 @@ describe('the actions on an account', () => {
         expect(host.querySelector('dialog[open]')).toBeNull();
     });
 
-    it('puts the focus on a new password, which is its name, when the button that asked for it goes', async () => {
+    it('focuses the password label without announcing the password itself', async () => {
         const host = await accountPage();
         action(host, 'password').click();
         await nextTick();
@@ -390,10 +390,7 @@ describe('the actions on an account', () => {
         await settle();
 
         const named = document.activeElement!.getAttribute('aria-labelledby')!.split(' ');
-        expect(named.map((id) => document.getElementById(id)!.textContent)).toEqual([
-            nb['admin.password.label'],
-            'Zx4tQ9mB2rLp7KdW',
-        ]);
+        expect(named.map((id) => document.getElementById(id)!.textContent)).toEqual([nb['admin.password.label']]);
     });
 
     it('are not offered for one that cannot be changed', async () => {

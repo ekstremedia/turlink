@@ -51,22 +51,19 @@ async fn only_selected_photos_on_the_submitted_line_become_public_after_approval
     sent.assert_ok();
     let retry = site.post(&owner, inbox, draft.clone()).await;
     assert_eq!(sent.json(), retry.json());
-    // Somebody who says something else about the photo and sends it again means the new words.
+    // A client that only sent photo ids never published the private text. Retrying after an edit is still the same request.
     let own = format!("/route-photos/{}", photos[0]);
     site.put(&owner, &own, json!({"description":"Ei elv"}))
         .await
         .assert_ok();
     let renamed = site.post(&owner, inbox, draft.clone()).await;
     renamed.assert_ok();
-    assert_ne!(sent.json()["id"], renamed.json()["id"]);
-    site.send(
-        Some(&owner),
-        Method::Delete,
-        &format!("/contributed-routes/{}", renamed.json()["id"].as_str().unwrap()),
-        Some(json!({"revision":1})),
-    )
-    .await
-    .assert_ok();
+    assert_eq!(sent.json(), renamed.json());
+    let route = sent.json()["id"].as_str().unwrap().to_owned();
+    let words = db::query!("SELECT description FROM route_photos WHERE kind='route' AND subject={route}::uuid")
+        .scalar::<Option<String>>()
+        .await?;
+    assert_eq!(words, Some(None));
     // The walker reads the words before sending, and may publish others or none. The album keeps its own.
     let chosen = photos[0].as_str();
     for refused in [
@@ -77,7 +74,7 @@ async fn only_selected_photos_on_the_submitted_line_become_public_after_approval
         draft["photo_descriptions"] = refused;
         site.post(&owner, inbox, draft.clone()).await.assert_status(422);
     }
-    for (given, public) in [(json!(" En foss "), Some("En foss")), (json!(null), None)] {
+    for (given, public) in [(json!(" En foss "), Some("En foss")), (json!("Ei elv"), Some("Ei elv"))] {
         draft["photo_descriptions"] = json!({chosen: given});
         let sent = site.post(&owner, inbox, draft.clone()).await;
         sent.assert_ok();
@@ -103,6 +100,8 @@ async fn only_selected_photos_on_the_submitted_line_become_public_after_approval
         .iter()
         .find(|photo| photo["id"] == chosen);
     assert_eq!(kept.unwrap()["description"], "Ei elv");
+    draft["photo_descriptions"] = json!({chosen: null});
+    assert_eq!(site.post(&owner, inbox, draft.clone()).await.json(), sent.json());
     draft.as_object_mut().unwrap().remove("photo_descriptions");
     draft["photo_ids"] = json!([]);
     let without = site.post(&owner, inbox, draft).await;
@@ -141,7 +140,7 @@ async fn only_selected_photos_on_the_submitted_line_become_public_after_approval
     public.assert_ok();
     assert_eq!(
         public.json()["photos"],
-        json!([{"id":copy,"lon":10.0,"lat":60.0,"method":"manual","photographer":owner.username(),"taken_at_ms":1_700_000_000_000_i64,"description":"En bro"}])
+        json!([{"id":copy,"lon":10.0,"lat":60.0,"method":"manual","photographer":owner.username(),"taken_at_ms":1_700_000_000_000_i64}])
     );
     // It was read with the route. Other words have to be read on their own, and the sender is told in their language.
     let (review, locale) = db::query!("SELECT review,review_locale FROM route_photos WHERE id={copy}::uuid")
@@ -246,6 +245,7 @@ async fn a_walk_photo_can_only_be_submitted_with_its_own_visible_place(app: Appl
             .collect::<Vec<_>>()]);
         draft["route"]["places"] = json!([]);
         draft["photo_ids"] = json!([item["id"]]);
+        draft["photo_descriptions"] = json!({(item["id"].as_str().unwrap()): "En kilde"});
         let inbox = "/contributed-routes";
         site.post(&owner, inbox, draft.clone()).await.assert_status(422);
         draft["route"]["places"] = json!([spring]);

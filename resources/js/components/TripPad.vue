@@ -76,10 +76,12 @@ onBeforeUnmount(() => {
         <div v-if="shown" ref="part" class="comes from-right" :inert="leaving">
             <MapPad
                 :bearing="view.bearing"
+                :pitch="view.pitch"
                 :at-min-zoom="view.atMinZoom"
                 :at-max-zoom="view.atMaxZoom"
                 @pan="(x, y) => trip.pan(x, y)"
                 @turn="(step) => trip.turn(step)"
+                @tilt="(step) => trip.tilt(step)"
                 @zoom="(step) => trip.zoomBy(step)"
             />
         </div>

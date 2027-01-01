@@ -659,7 +659,7 @@ describe('refreshing the pending photo queue', () => {
     const moved = { ...PHOTO, id: -2 };
 
     async function pending() {
-        const rows = shallowRef([PHOTO]);
+        const rows = shallowRef<Array<typeof PHOTO & { description?: string }>>([PHOTO]);
         const stop = vi.fn();
         listen.mockReturnValue(stop);
         const host = mountPage({
@@ -669,6 +669,30 @@ describe('refreshing the pending photo queue', () => {
         const refresh = listen.mock.calls[0]![2];
         return { host, rows, refresh, stop };
     }
+
+    it('requires the individual review for routes with photo descriptions', async () => {
+        const host = queue({ ...ROUTE, has_photo_texts: true });
+        await pass();
+        expect(host.querySelector('tbody input[type=checkbox]')).toBeNull();
+        expect(host.querySelector('.review-open')).not.toBeNull();
+        expect(host.querySelector('.review-status')?.textContent).toContain(nb['admin.reviews.checked']);
+    });
+
+    it('retires a bulk approval when the selected photo gets a different description', async () => {
+        const { host, rows } = await pending();
+        host.querySelector<HTMLInputElement>('tbody input[type=checkbox]')!.click();
+        await pass();
+        host.querySelector<HTMLButtonElement>('.review-selection .primary')!.click();
+        await pass();
+        const dialog = host.querySelector<HTMLDialogElement>('dialog[open]')!;
+        dialog.querySelector<HTMLButtonElement>('.review-actions .primary')!.focus();
+        rows.value = [{ ...PHOTO, description: 'En bro' }];
+        await pass();
+        expect(dialog.open).toBe(false);
+        expect(host.querySelector('.review-result')?.textContent?.trim()).toBe(nb['admin.reviews.stale']);
+        expect(host.querySelector<HTMLInputElement>('tbody input')!.checked).toBe(false);
+        expect(requests).toEqual([]);
+    });
 
     it('keeps a bulk reason for exactly the same photos until Cancel', async () => {
         const host = mountPage(Reviews, queueProps([PHOTO, { ...incoming, id: -2 }]));

@@ -81,10 +81,12 @@ function confirm() {
             <MapPad
                 v-if="pad"
                 :bearing="view.bearing"
+                :pitch="view.mode === '3d' ? view.pitch : undefined"
                 :at-min-zoom="view.atMinZoom"
                 :at-max-zoom="view.atMaxZoom"
                 @pan="(x, y) => view.pan(x, y)"
                 @turn="(step) => view.turn(step)"
+                @tilt="(step) => view.tilt(step)"
                 @zoom="(step) => (step > 0 ? view.zoomIn() : view.zoomOut())"
             />
             <label class="map-field">

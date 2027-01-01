@@ -183,7 +183,7 @@ function show([{ startTripMap }, style, pad, tools]: Awaited<ReturnType<typeof l
     // The editor draws with what the map has: the terrain's height at a place, and the place at the middle of the view.
     props.editing?.attachMap({
         heightAt: (lon, lat) => map!.heightAt(lon, lat),
-        centre: () => map!.centre(),
+        centre: (snap) => map!.centre(snap),
         zoom: () => map!.zoom(),
     });
     map.setSuggestions(props.suggestions);

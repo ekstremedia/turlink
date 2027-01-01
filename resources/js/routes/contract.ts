@@ -301,6 +301,7 @@ export type RouteReport = Checked<typeof reportAnswer>['reports'][number];
 const previewShape = {
     // A walker's new route that no reviewer has approved. No public answer says it (`in-review.ts`).
     waiting: optional(flag),
+    has_photo_texts: optional(flag),
     community: optional(community),
     revision: text,
     result: shape({

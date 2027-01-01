@@ -33,7 +33,7 @@ import type { HeightSource } from './terrain-heights';
 import { DRAW_LIMIT, keptPoints } from './trip-layers';
 export { DRAW_LIMIT };
 import { installHere, type AskPosition, type HereMap, type HereMarker } from './here';
-import { panStep, turnStep } from './steps';
+import { panStep, tiltStep, turnStep } from './steps';
 import { hereWords, nameMap, type GestureHints } from './strings';
 import type { SuggestLayer, SuggestMap } from './suggest-layer';
 import {
@@ -120,6 +120,7 @@ export interface TripMapOptions {
 
 /** How the map stands, for the buttons that move it. */
 export interface PadView {
+    pitch?: number;
     bearing: number;
     atMinZoom: boolean;
     atMaxZoom: boolean;
@@ -131,6 +132,8 @@ export interface TripMap {
     pan(x: number, y: number): void;
     zoomBy(step: 1 | -1): void;
     turn(step: 1 | 0 | -1): void;
+    /** Tilt a 3D view further from or back towards the vertical. */
+    tilt(step: 1 | -1): void;
     /** Tells how the map stands, now and as it moves, until the function it returns is called. */
     watchView(tell: (view: PadView) => void): () => void;
     /** On-demand owner tools draw transient marks on this same viewer. */
@@ -161,7 +164,7 @@ export interface TripMap {
     /**
      * The place at the middle of the map as it is now (where a keyboard visitor draws a point), or null while there is no map.
      */
-    centre(): { lon: number; lat: number } | null;
+    centre(snap?: boolean): { lon: number; lat: number } | null;
     /** Stops the playback, playing or paused, which shows the whole route again. With no playhead the map is left as it is. */
     stop(): void;
     destroy(): void;
@@ -610,6 +613,10 @@ export function mountTrip(engine: TripMapEngine, options: TripMapOptions): TripM
             const map = viewer.getMap();
             if (map) turnStep(map, step, { originalEvent: new Event('click') });
         },
+        tilt(step) {
+            const map = viewer.getMap();
+            if (map) tiltStep(map, step, { originalEvent: new Event('click') });
+        },
         zoomBy(step) {
             // kart3d's own button, which during a flyover comes closer without letting go of it.
             host.querySelector<HTMLButtonElement>(step > 0 ? '.kart3d-zoom-in' : '.kart3d-zoom-out')?.click();
@@ -622,13 +629,23 @@ export function mountTrip(engine: TripMapEngine, options: TripMapOptions): TripM
                     const zoom = map.getZoom();
                     tell({
                         bearing: map.getBearing(),
+                        pitch: viewer.getState().mode === '3d' ? Math.round(map.getPitch()) : undefined,
                         atMinZoom: zoom <= map.getMinZoom(),
                         atMaxZoom: zoom >= map.getMaxZoom(),
                     });
                 };
                 look();
                 map.on('move', look);
-                stop = () => map.off('move', look);
+                let mode = viewer.getState().mode;
+                const unwatch = viewer.on('state', (state) => {
+                    if (state.mode === mode) return;
+                    mode = state.mode;
+                    look();
+                });
+                stop = () => {
+                    unwatch();
+                    map.off('move', look);
+                };
             });
             return () => {
                 wait();
@@ -690,9 +707,11 @@ export function mountTrip(engine: TripMapEngine, options: TripMapOptions): TripM
         },
         heightAt: (lon, lat) => engine.heights.heightAt(lon, lat),
         zoom: () => viewer.getMap()?.getZoom() ?? 16,
-        centre() {
+        centre(snap = false) {
             const centre = viewer.getMap()?.getCenter();
-            return centre ? { lon: centre.lng, lat: centre.lat } : null;
+            if (!centre) return null;
+            const point = { lon: centre.lng, lat: centre.lat };
+            return snap && editLayer ? editLayer.snap(point) : point;
         },
         setTrack(next) {
             const previous = shown;

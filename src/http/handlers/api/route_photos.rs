@@ -311,7 +311,7 @@ pub async fn store(
 pub(super) struct Chosen<'a> {
     /// The pictures.
     pub photos: &'a [Uuid],
-    /// The words sent with a picture, by its id. One that is not in it keeps its own.
+    /// The words sent with a picture, by its id. An omitted description stays private.
     pub descriptions: &'a Value,
     /// The places that are shown, which a picture may belong to.
     pub places: &'a [Uuid],
@@ -340,8 +340,7 @@ pub(super) async fn submit(
          SELECT f.owner_id,'route',{route},'community',{edition},f.id,coalesce(p.lon,f.lon),coalesce(p.lat,f.lat),
                 CASE WHEN p.uuid IS NULL THEN f.method ELSE 'manual' END,f.file_id,f.image,f.thumbnail,
                 f.taken_at_ms,v.metadata->>'author',p.kind,
-                CASE WHEN jsonb_exists({descriptions}::jsonb,f.id::text)
-                     THEN {descriptions}::jsonb->>f.id::text ELSE f.description END,v.locale
+                {descriptions}::jsonb->>f.id::text,v.locale
            FROM route_photos f JOIN contributed_route_versions v ON v.id={edition}
            LEFT JOIN trip_places p ON (p.trip_id,p.uuid)=(f.place_trip_id,f.place_id)
           WHERE f.owner_id={owner} AND f.kind={kind} AND f.subject={subject}

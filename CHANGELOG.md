@@ -5,9 +5,13 @@ written as [Release notes](docs/changelog.md) says.
 
 ## Unreleased
 
+- Add tilt buttons to the 3D maps, snap points drawn with Enter and let the goal slider reach both ends and points
+  between them on short routes. Keep generated passwords out of focus labels. Publish only photo descriptions sent
+  for review and require individual review of routes that include them (#99).
+
 - Make the website usable with a keyboard, a screen reader, 400 % zoom and one finger, after a review against the 48
   Norwegian requirements and the six new ones in WCAG 2.2. Add a first link past the header on every page, buttons that
-  move, turn and zoom the map, messages that are read out, a focus that never gets lost, and a button that stops the
+  move, turn and zoom the map, messages that are read out, clearer keyboard focus, and a button that stops the
   moving words on the front page. Say what works and what does not on `/tilgjengelighet`. Keep it so with a checklist in
   `docs/accessibility.md` and browser tests (#98).
 

@@ -211,6 +211,20 @@ it('draws under the cross with Enter on the map itself, once for a press and onl
     layer.destroy();
 });
 
+it('snaps the crosshair to the same visible road as a click when snapping is enabled', async () => {
+    const { fake, layer, editing } = await setUp();
+    const path = [fake.place(80, 157), fake.place(360, 157)].map((point) => [point.lng, point.lat]);
+    fake.layers.add('track');
+    fake.map.queryRenderedFeatures = () => [{ geometry: { type: 'LineString', coordinates: path } }];
+    editing.setTool('draw');
+    editing.snapping.value = true;
+    const centre = { lon: CENTRE.lon, lat: CENTRE.lat };
+    expect(layer.snap(centre).lat).toBeCloseTo(fake.place(200, 157).lat, 8);
+    editing.snapping.value = false;
+    expect(layer.snap(centre)).toEqual(centre);
+    layer.destroy();
+});
+
 it('lets a walker tap, cancel a drag and start a box from a point in group mode', async () => {
     const { fake, layer, editing, track } = await setUp(17, true);
     const finger = { pointerType: 'touch' };

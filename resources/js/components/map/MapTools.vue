@@ -198,10 +198,12 @@ function exit() {
         <div v-if="pad" ref="padPart" class="map-tools-pad comes from-right" :inert="padLeaves">
             <MapPad
                 :bearing="view.bearing"
+                :pitch="view.mode === '3d' ? view.pitch : undefined"
                 :at-min-zoom="view.atMinZoom"
                 :at-max-zoom="view.atMaxZoom"
                 @pan="(x, y) => view.pan(x, y)"
                 @turn="(step) => view.turn(step)"
+                @tilt="(step) => view.tilt(step)"
                 @zoom="(step) => (step > 0 ? view.zoomIn() : view.zoomOut())"
             />
         </div>
