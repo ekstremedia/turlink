@@ -1,5 +1,6 @@
 //! Request handlers, one module per resource (see AGENTS.md).
 pub mod about;
+pub mod accessibility;
 pub mod activity;
 pub mod admin;
 pub mod api;

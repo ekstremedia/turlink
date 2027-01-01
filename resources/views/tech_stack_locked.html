@@ -21,6 +21,7 @@
         <div class="quiet tech-stack-page">
             {% include "partials.page_contours" %}
             <header class="quiet-head wrap">
+                {% include "partials.skip" %}
                 <a class="brand" href="{{ home_href }}" aria-label="{{ t['nav.home_label'] }}">
                     <svg aria-hidden="true" viewBox="0 0 50 40" fill="none">
                         <path d="M2 34 19 5l9 15.5 5.7-9.5L47 34H31L19 14 7.5 34Z" fill="currentColor"/>
@@ -30,7 +31,7 @@
                     </svg>TurLink</a>
                 {% include "partials.reading_tools" %}
             </header>
-            <main class="quiet-main wrap lock-main">
+            <main id="main" tabindex="-1" class="quiet-main wrap lock-main">
                 <div class="lock-emblem{% if shake %} is-shaking{% endif %}" aria-hidden="true">
                     <svg class="lock-mountain" viewBox="0 0 220 112" fill="none">
                         <path class="lock-half-left" d="M8 108 102 10l8 98Z" fill="var(--rock-4)"/>
@@ -50,8 +51,8 @@
                         autocapitalize="none"
                         autocomplete="off"
                         spellcheck="false"
-                        {%- if invalid %} aria-invalid="true" autofocus{% endif -%}
-                        {%- if error %} aria-describedby="lock-error"{% endif -%}
+                        {%- if invalid %} aria-invalid="true"{% endif -%}
+                        {%- if error %} aria-describedby="lock-error" autofocus{% endif -%}
                     >
                     <button class="btn primary" type="submit">{{ t["tech_stack.lock.submit"] }}</button>
                     {% if error == "wrong" %}

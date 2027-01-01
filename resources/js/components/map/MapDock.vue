@@ -51,7 +51,7 @@ function find(event: MouseEvent) {
         class="map-dock comes from-below"
         :inert="leaving"
         data-testid="map-dock"
-        :aria-label="t('nav.map')"
+        :aria-label="t('map.dock.label')"
     >
         <button
             type="button"

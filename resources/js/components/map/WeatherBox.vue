@@ -159,7 +159,21 @@ const chosen = ref<string | null>(null);
 const tabs = useTemplateRef<HTMLElement>('tabs');
 const tabAt = (at: number) => tabs.value?.children[at] as HTMLElement | undefined;
 
-/** Every opening starts with today, and with the focus on its tab, so that the arrow keys and Escape work at once. */
+/** Whether all of `part` can be seen in what scrolls: the panel's own room, or the column it shares with the radar. */
+function inSight(part: HTMLElement) {
+    const { top, bottom } = part.getBoundingClientRect();
+    return ['.wx-room', '.wx-stack'].every((scroller) => {
+        const room = part.closest(scroller)?.getBoundingClientRect();
+        // The column is no box of its own while the panel is alone in it (`weather-box.css`).
+        return !room?.height || (top >= room.top - 1 && bottom <= room.bottom + 1);
+    });
+}
+
+/**
+ * Every opening starts with today, and with the focus on its tab, so that the arrow keys and Escape work at once. In a low
+ * window the days are further down in the panel, which opens at its top: there the close button has the focus instead, where it
+ * is seen, with all of the forecast after it. So it has for an answer with no days, and so no tabs.
+ */
 watch(
     () => props.open,
     async (open) => {
@@ -168,8 +182,8 @@ watch(
         await nextTick();
         holdHeight();
         // A phone's sheet is still below the screen, on its way up: a focus that scrolled to it would take the map screen along.
-        // An answer with no days has no tabs, and the close button has the focus instead.
-        (tabAt(0) ?? cross.value)?.focus({ preventScroll: true });
+        const first = tabAt(0);
+        (first && inSight(first) ? first : cross.value)?.focus({ preventScroll: true });
     },
     { immediate: true },
 );
@@ -252,7 +266,8 @@ watch(
         if (!props.open || !panel.value?.contains(document.activeElement)) return;
         await nextTick();
         if (panel.value?.contains(document.activeElement)) return;
-        (tabAt(openAt.value) ?? cross.value)?.focus({ preventScroll: true });
+        // The panel is at rest by now, and may have been scrolled: the focus brings its place into view.
+        (tabAt(openAt.value) ?? cross.value)?.focus();
     },
 );
 
@@ -297,38 +312,42 @@ const id = useId();
             <!-- Its parts stand one over the other, or in two columns by the room the panel has (`weather-box.css`). -->
             <div class="wx-body">
                 <div class="wx-head">
-                    <div
-                        v-if="warned"
-                        ref="block"
-                        class="wx-warnings comes"
-                        :inert="unwarned"
-                        data-testid="map-weather-warnings"
-                    >
-                        <p v-for="note in warned.notes" :key="note.text" class="wx-warning-note" role="status">
-                            {{ note.text }}
-                            <a v-if="note.href" :href="note.href" target="_blank" rel="noopener noreferrer">{{
-                                note.site ?? 'Varsom.no'
-                            }}</a>
-                        </p>
-                        <button
-                            v-for="row in warned.rows"
-                            :key="row.key"
-                            type="button"
-                            class="wx-warning"
-                            data-testid="map-weather-warning"
-                            aria-haspopup="dialog"
-                            @click="row.open()"
+                    <!-- There as long as the panel is, so that what comes into it is read out: a warning that turns up, or that they
+                         cannot be had (`SaidLine.vue` says why). -->
+                    <div role="status">
+                        <div
+                            v-if="warned"
+                            ref="block"
+                            class="wx-warnings comes"
+                            :inert="unwarned"
+                            data-testid="map-weather-warnings"
                         >
-                            <WarningSign :level="row.level" />
-                            <span
-                                ><strong>{{ row.title }}</strong>{{ ' '
-                                }}<span
-                                    ><span v-if="row.area" :lang="row.area.lang">{{ row.area.text }}</span
-                                    >{{ row.area && row.place ? ' · ' : '' }}{{ row.place }}</span
-                                ></span
+                            <p v-for="note in warned.notes" :key="note.text" class="wx-warning-note">
+                                {{ note.text }}
+                                <a v-if="note.href" :href="note.href" target="_blank" rel="noopener noreferrer">{{
+                                    note.site ?? 'Varsom.no'
+                                }}</a>
+                            </p>
+                            <button
+                                v-for="row in warned.rows"
+                                :key="row.key"
+                                type="button"
+                                class="wx-warning"
+                                data-testid="map-weather-warning"
+                                aria-haspopup="dialog"
+                                @click="row.open()"
                             >
-                            <AppIcon name="chevron-right" :size="17" />
-                        </button>
+                                <WarningSign :level="row.level" />
+                                <span
+                                    ><strong>{{ row.title }}</strong>{{ ' '
+                                    }}<span
+                                        ><span v-if="row.area" :lang="row.area.lang">{{ row.area.text }}</span
+                                        >{{ row.area && row.place ? ' · ' : '' }}{{ row.place }}</span
+                                    ></span
+                                >
+                                <AppIcon name="chevron-right" :size="17" />
+                            </button>
+                        </div>
                     </div>
                     <div class="wx-actions">
                         <!-- MET's terms reserve the Yr logo. Name the destination in TurLink's own type. -->

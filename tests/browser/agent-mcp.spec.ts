@@ -728,11 +728,11 @@ async function markBrowser(browser: Browser, live: boolean) {
                 await expect
                     .poll(() =>
                         primary.evaluate(
-                            () =>
-                                document.activeElement?.getAttribute('data-testid') ?? document.activeElement?.tagName,
+                            // The map itself, which takes the arrow keys.
+                            () => document.activeElement?.matches('[data-testid="map-canvas"] canvas'),
                         ),
                     )
-                    .toBe('map-canvas');
+                    .toBe(true);
                 await expect.poll(() => sourceData(primary, 'live-friend')).toBeNull();
                 expect(await liveLayers(primary)).not.toContain('live-friend');
                 expect(await act('status', { peer })).toMatchObject({ relationship: 'accepted' });

@@ -279,12 +279,19 @@ async fn a_tool_page_sends_only_the_texts_it_shows(app: Application) {
         "trip.page.note",
         "trip.page.remove",
         "trip.page.hint",
+        "trip.page.place_added",
+        "trip.page.place_moved",
+        "trip.page.place_changed",
+        "trip.page.removed",
+        "map.tools.zoom_in",
+        "map.tools.zoom_out",
         "nav.home_label",
         "nav.theme_light",
         "nav.theme_dark",
         "nav.about",
         "nav.about_terms",
         "nav.about_privacy",
+        "nav.about_accessibility",
         "nav.about_intro",
         "nav.about_questions",
         "nav.about_tool.title",
@@ -293,10 +300,11 @@ async fn a_tool_page_sends_only_the_texts_it_shows(app: Application) {
         "nav.profile",
     ];
     assert!(
-        keys.iter().all(|key| ["common.", "gpx.", "photos.", "units."]
-            .iter()
-            .any(|prefix| key.starts_with(prefix))
-            || toolbar.contains(key)),
+        keys.iter()
+            .all(|key| ["common.", "gpx.", "map.pad.", "photos.", "units."]
+                .iter()
+                .any(|prefix| key.starts_with(prefix))
+                || toolbar.contains(key)),
         "{keys:?}"
     );
     assert!(toolbar.iter().all(|key| keys.contains(key)), "{keys:?}");

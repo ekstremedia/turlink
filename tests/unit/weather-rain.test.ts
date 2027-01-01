@@ -9,6 +9,7 @@ import {
     outlook,
     panelSentence,
     parseRain,
+    peakSentence,
     startWait,
     type Level,
     type Rain,
@@ -90,5 +91,29 @@ describe('the sentences', () => {
                 }
             }
         }
+    });
+});
+
+describe('the heaviest that the bar shows, in words', () => {
+    const now = Date.parse('2026-12-24T12:00:00Z');
+    const RATES = [0, 1, 5, 12];
+    const rain = (...levels: Level[]): Rain => ({
+        radar: 'ok',
+        expires: '2026-12-24T12:05:00Z',
+        from: '2026-12-24T12:00:00Z',
+        rates: levels.map((level, at) => [at * 5, RATES[level]!]),
+    });
+    const said = (...levels: Level[]) => peakSentence(i18n('en'), rain(...levels), now);
+
+    it('says how heavy and when it first gets so heavy, in Norway’s time', () => {
+        expect(said(0, 1, 3, 2, 3)).toBe('Heavy at its peak, around 13:10');
+        expect(said(2, 1, 0)).toBe('Moderate at its peak, around 13:00');
+        expect(peakSentence(i18n('nn'), rain(0, 0, 1), now)).toBe('Lett på det meste, rundt kl. 13:10');
+    });
+
+    it('says nothing where there is no bar, or nothing in it', () => {
+        expect(said(0, 0, 0)).toBe('');
+        expect(peakSentence(i18n('en'), null, now)).toBe('');
+        expect(peakSentence(i18n('en'), { ...rain(3), radar: 'down' }, now)).toBe('');
     });
 });

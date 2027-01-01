@@ -188,6 +188,17 @@ const ends = computed(() =>
     }),
 );
 
+/** What the last press on a step button came to. The handles say where they stand themselves, and a drag is not read out. */
+const said = ref('');
+async function step(which: End, by: 1 | -1) {
+    const before = current(which);
+    move(which, before + by);
+    await nextTick();
+    if (current(which) === before) return;
+    const { name, lost } = ends.value.find((one) => one.which === which)!;
+    said.value = `${name}. ${lost}`;
+}
+
 const percent = (value: number) => `${((value / axis.value.total) * 100).toFixed(3)}%`;
 
 /** What each cut end loses, as said under it, for a caller that asks before it cuts. */
@@ -283,7 +294,7 @@ defineExpose({ measured, losses });
                         :aria-label="one.backLabel"
                         :title="one.backLabel"
                         :aria-disabled="one.atLow"
-                        @click="move(one.which, one.index - 1)"
+                        @click="step(one.which, -1)"
                     >
                         <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h14" /></svg>
                     </button>
@@ -294,7 +305,7 @@ defineExpose({ measured, losses });
                         :aria-label="one.onLabel"
                         :title="one.onLabel"
                         :aria-disabled="one.atHigh"
-                        @click="move(one.which, one.index + 1)"
+                        @click="step(one.which, 1)"
                     >
                         <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M5 12h14M12 5v14" /></svg>
                     </button>
@@ -302,6 +313,7 @@ defineExpose({ measured, losses });
                 <p class="trim-lost" :data-testid="`trim-lost-${one.which}`">{{ one.lost }}</p>
             </div>
         </div>
+        <p class="sr-only" role="status" data-testid="trim-said">{{ said }}</p>
         <SaidLine
             :text="(failed || (trimmer && !measured)) && t('trim.failed')"
             class="trim-failed"

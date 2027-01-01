@@ -2,6 +2,7 @@
 // controls and the sheet still have to share the actual browser viewport while it changes size.
 import { expect, test, type Page } from '@playwright/test';
 import type { Snapshot, XY } from '../../resources/js/trips/public-walk';
+import { axeViolations, judge, lowContrast } from './accessibility';
 import { HERE, through } from './outings-support';
 import { START } from './trips-support';
 import { stubImagery } from './support';
@@ -285,6 +286,8 @@ test('one identity and a quiet live status give way to a fixed time only for an 
     let fresh = false;
     await page.route('**/api/public-walk**', (route) => {
         const data = snapshot();
+        // A phone that reads and sends every few seconds is a walk that goes on: only after 45 s is a position old.
+        data.position!.t = data.server_ms - 42_000;
         if (fresh) {
             data.name = undefined;
             data.position!.t = data.server_ms;
@@ -301,7 +304,7 @@ test('one identity and a quiet live status give way to a fixed time only for an 
     const initial = await heading.innerText();
     await page.clock.runFor(2100);
     expect(await heading.innerText()).toBe(initial);
-    // The first fix was twelve seconds old. No second-by-second announcement after it expires either.
+    // The first fix was 42 seconds old. No second-by-second announcement after it expires either.
     await page.clock.runFor(1000);
     await expect(status).toHaveText(/Last position at .*\d:\d\d/);
     await expect(status).not.toHaveClass(/active/);
@@ -397,6 +400,114 @@ test('small curves beside the readings open full graphs, a location opens only o
         '_blank',
         'noopener,noreferrer',
     ]);
+    expect([...imagery, ...foreign]).toEqual([]);
+});
+
+test('the walk, its layers, a graph, the password and the end of the link are judged as every page is', async ({
+    page,
+    baseURL,
+}) => {
+    const { imagery, foreign } = await stubImagery(page, baseURL!, false);
+    let status = 200;
+    await page.route('**/api/public-walk**', (route) =>
+        status === 200 ? route.fulfill({ json: snapshot() }) : route.fulfill({ status, json: {} }),
+    );
+    await page.goto(link);
+    await expect(page.locator('.walk-map canvas')).toBeVisible();
+    await expect(page.getByTestId('walk-viewers')).toBeVisible();
+    await judge(page, 'the walk');
+    await page.getByTestId('walk-chart-height').click();
+    // Its one control is the button that closes it, so there is no ring of stops to go round.
+    await expect(page.locator('dialog[open]').getByRole('button')).toBeFocused();
+    expect(await lowContrast(page, 'dialog[open]')).toEqual([]);
+    expect(await axeViolations(page, 'dialog[open]')).toEqual([]);
+    await page.keyboard.press('Escape');
+
+    // The lowest window there is, 1280 x 1024 at 400 %: a whole row of the layers, over the details where the map has no room.
+    await page.setViewportSize({ width: 320, height: 256 });
+    await page.getByTestId('walk-layers').click();
+    const menu = page.locator('#walk-layers-menu');
+    await expect(menu).toBeInViewport({ ratio: 1 });
+    expect((await menu.boundingBox())!.height).toBeGreaterThan(88);
+    const last = menu.getByRole('switch').last();
+    await last.focus();
+    await expect(last).toBeInViewport({ ratio: 1 });
+    await page.keyboard.press('Escape');
+    await page.setViewportSize({ width: 1280, height: 720 });
+
+    // The link ends while somebody stands on the map's tools: the heading that takes their place has the focus.
+    await page.getByTestId('walk-fit').focus();
+    status = 404;
+    const ended = page.getByRole('heading', { name: 'No longer available' });
+    await expect(ended).toBeVisible({ timeout: 10_000 });
+    await expect(ended).toBeFocused();
+    await expect(page.locator('main > [role="status"]')).toHaveText('This link is no longer shared');
+    await judge(page, 'a link that has ended');
+    status = 401;
+    await page.reload();
+    await expect(page.getByLabel('Walk password')).toBeVisible();
+    await judge(page, 'the password');
+    expect([...imagery, ...foreign]).toEqual([]);
+});
+
+test('whoever cannot drag moves the map with single presses, by buttons fetched only when they are asked for', async ({
+    page,
+    baseURL,
+}) => {
+    const { imagery, foreign } = await stubImagery(page, baseURL!, false);
+    const fetched: string[] = [];
+    page.on('request', (request) => {
+        if (/MapPad/.test(request.url())) fetched.push(request.url());
+    });
+    await page.route('**/api/public-walk**', (route) => route.fulfill({ json: snapshot() }));
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(link);
+    const dot = page.locator('.walk-map .maplibregl-marker');
+    await expect(dot).toBeVisible();
+    await page.getByTestId('walk-follow').click();
+    expect(fetched).toEqual([]);
+    await page.getByTestId('walk-layers').click();
+    await page.getByTestId('walk-pad').click();
+    const pad = page.getByTestId('map-pad');
+    await expect(pad).toBeVisible();
+    await expect(page.getByTestId('walk-layers')).toBeFocused();
+    const left = async () => (await dot.boundingBox())!.x;
+    const before = await left();
+    await pad.getByRole('button', { name: 'Move right', exact: true }).click();
+    await expect.poll(left).toBeLessThan(before - 50);
+    await expect(page.getByTestId('walk-follow')).toHaveAttribute('aria-pressed', 'false');
+    await judge(page, 'the buttons that move the map');
+
+    // The device remembers them. They are whole and over none of the map's other controls, in full screen on the lowest map.
+    await page.reload();
+    for (const [width, height] of [
+        [390, 844],
+        [320, 568],
+        [740, 360],
+        [1280, 800],
+        [320, 256],
+    ] as const) {
+        await page.setViewportSize({ width, height });
+        if (height === 256) {
+            await expect(pad).toBeHidden();
+            await page.getByTestId('walk-full').click();
+        }
+        await expect(pad).toBeInViewport({ ratio: 1 });
+        await expect
+            .poll(() =>
+                pad.evaluate((one) => {
+                    const a = one.getBoundingClientRect();
+                    return [...document.querySelectorAll('.walk-tools, .walk-credits, .maplibregl-ctrl-attrib')]
+                        .filter((other) => other.getBoundingClientRect().height > 0)
+                        .filter((other) => {
+                            const b = other.getBoundingClientRect();
+                            return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+                        })
+                        .map((other) => other.className);
+                }),
+            )
+            .toEqual([]);
+    }
     expect([...imagery, ...foreign]).toEqual([]);
 });
 

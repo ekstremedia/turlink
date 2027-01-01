@@ -1,8 +1,9 @@
 <script setup lang="ts">
 // Each suggestion is the most recent revision of a route, even with an earlier edition still public.
-import { computed, ref, shallowRef, watch } from 'vue';
+import { computed, nextTick, ref, shallowRef, watch } from 'vue';
 import { closeWhenLeft } from '../components/map/dismiss';
 import AppIcon from '../components/ui/AppIcon.vue';
+import { holdFocus } from '../focus';
 import { useI18n } from '../i18n';
 import { BROWSER_MAP } from '../map-address';
 import { useLeaving } from '../motion';
@@ -70,6 +71,7 @@ function show(filter: Filter, offset = 0) {
 
 // A decision can take the last row out of the page, or out of the filter, that is on show.
 watch(results, ({ length }) => {
+    void holdFocus(document.activeElement, nextTick(), ['.suggestion-tabs [aria-pressed="true"]']);
     if (!length) selected.value = 'all';
     if (start.value >= length) start.value = Math.max(0, Math.ceil(length / pageSize) - 1) * pageSize;
 });
@@ -120,7 +122,13 @@ function escape(event: KeyboardEvent) {
                 </button>
             </template>
         </div>
-        <article v-for="{ row: p, drawing } in page" class="suggestion-row" :key="p.id" :aria-label="p.title">
+        <article
+            v-for="{ row: p, drawing } in page"
+            class="suggestion-row"
+            :key="p.id"
+            :aria-label="p.title"
+            :data-row="p.id"
+        >
             <div class="suggestion-thumb" aria-hidden="true">
                 <svg v-if="drawing" class="suggestion-trace" data-testid="suggestion-trace" viewBox="0 0 48 48">
                     <path :d="drawing" />
@@ -207,11 +215,12 @@ function escape(event: KeyboardEvent) {
             <button
                 type="button"
                 class="square"
-                :disabled="busy || !start"
+                :disabled="busy"
+                :aria-disabled="!start || undefined"
                 :aria-label="t('community.editor.newer')"
                 :title="t('community.editor.newer')"
                 data-testid="suggestion-newer"
-                @click="show(selected, start - pageSize)"
+                @click="start && show(selected, start - pageSize)"
             >
                 <AppIcon name="chevron-right" :size="18" />
             </button>
@@ -221,11 +230,12 @@ function escape(event: KeyboardEvent) {
             <button
                 type="button"
                 class="square"
-                :disabled="busy || start + pageSize >= results.length"
+                :disabled="busy"
+                :aria-disabled="start + pageSize >= results.length || undefined"
                 :aria-label="t('community.editor.older')"
                 :title="t('community.editor.older')"
                 data-testid="suggestion-older"
-                @click="show(selected, start + pageSize)"
+                @click="start + pageSize < results.length && show(selected, start + pageSize)"
             >
                 <AppIcon name="chevron-right" :size="18" />
             </button>

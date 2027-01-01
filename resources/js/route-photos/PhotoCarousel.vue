@@ -6,8 +6,17 @@ import { loadCommunityTexts } from '../community';
 import { useI18n, type I18n } from '../i18n';
 import { thumbnail, type Photo } from './client';
 import type { Mark } from './marks';
+import { alongText, photoWords } from './words';
 
-defineProps<{ photos: Photo[]; busy: boolean; marks?: ReadonlyMap<string, Mark> }>();
+defineProps<{
+    photos: Photo[];
+    busy: boolean;
+    marks?: ReadonlyMap<string, Mark>;
+    /** What the place a photo is from is called, where that is known. */
+    place?: (photo: Photo) => string | undefined;
+    /** How many metres along the route a photo is, by its id, where that is known. */
+    along?: ReadonlyMap<string, number>;
+}>();
 const emit = defineEmits<{ open: [id: string]; highlight: [id?: string] }>();
 const locale = useI18n();
 const words = shallowRef<I18n>();
@@ -48,15 +57,16 @@ function step(direction: number) {
 </script>
 
 <template>
+    <!-- `aria-disabled`, not `disabled`: an arrow at the end and a photo that is being opened keep the focus. -->
     <div class="photo-carousel" data-testid="photo-carousel" role="group" :aria-label="locale.t('photos.button')">
         <div ref="frame" class="photo-carousel-frame">
             <button
                 v-if="overflow"
                 type="button"
                 class="square"
-                :disabled="start"
+                :aria-disabled="start || undefined"
                 :aria-label="words?.t('community.photos.previous') ?? '‹'"
-                @click="step(-1)"
+                @click="start || step(-1)"
             >
                 <AppIcon name="chevron-right" class="back" />
             </button>
@@ -67,18 +77,26 @@ function step(direction: number) {
                         :key="photo.id"
                         type="button"
                         aria-haspopup="dialog"
-                        :disabled="busy"
-                        :aria-label="
-                            words?.t('community.photos.photo', { number: i + 1, total: photos.length }) ??
-                            locale.t('photos.button')
-                        "
+                        :aria-disabled="busy || undefined"
                         @pointerenter="$event.pointerType === 'mouse' && emit('highlight', photo.id)"
                         @pointerleave="emit('highlight')"
                         @focus="emit('highlight', photo.id)"
                         @blur="emit('highlight')"
-                        @click="emit('open', photo.id)"
+                        @click="busy || emit('open', photo.id)"
                     >
-                        <img :src="thumbnail(photo)" loading="lazy" decoding="async" alt="" />
+                        <img
+                            :src="thumbnail(photo)"
+                            loading="lazy"
+                            decoding="async"
+                            :alt="
+                                words
+                                    ? photoWords(words.t, photo, i + 1, photos.length, [
+                                          place?.(photo),
+                                          alongText(words.t, locale.number, along?.get(photo.id)),
+                                      ])
+                                    : photo.description || locale.t('photos.button')
+                            "
+                        />
                         <span
                             v-if="photo.review === 'pending' || marks?.has(photo.id)"
                             class="photo-status"
@@ -92,9 +110,9 @@ function step(direction: number) {
                 v-if="overflow"
                 type="button"
                 class="square"
-                :disabled="end"
+                :aria-disabled="end || undefined"
                 :aria-label="words?.t('community.photos.next') ?? '›'"
-                @click="step(1)"
+                @click="end || step(1)"
             >
                 <AppIcon name="chevron-right" />
             </button>

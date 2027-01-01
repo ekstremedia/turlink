@@ -2,5 +2,5 @@
 {% extends "mail.base" %}
 
 {% block note %}
-    <p class="muted" style="margin: 20px 0 0; color: #425f53; font-size: 14px; line-height: 22px;">{{ note }}</p>
+    <p class="muted" style="margin: 20px 0 0; color: #425f53; font-size: 14px; line-height: 22px;">{{ note }}{% if contact is defined and contact %}<br><a href="mailto:{{ contact }}" class="accent" style="color: #12553f; text-decoration: underline;">{{ contact }}</a>{% endif %}</p>
 {% endblock %}

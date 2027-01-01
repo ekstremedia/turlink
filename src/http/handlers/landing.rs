@@ -10,7 +10,7 @@ use laravel::view::View;
 use crate::http::handlers::{profile, sessions};
 use crate::support::Locale;
 use crate::support::design::{ICONS, LANDING_CSS};
-use crate::support::public_pages::{PublicPage, REPOSITORY_URL};
+use crate::support::public_pages::{PublicPage, REPOSITORY_URL, foot_links};
 
 /// Shows the landing page in `locale`. The head comes from `head()` in the template.
 pub fn show(locale: Locale) -> View {
@@ -46,14 +46,7 @@ pub fn show(locale: Locale) -> View {
             home_href => locale.path("/"),
             repository_href => REPOSITORY_URL,
             map_href => locale.path(crate::support::map_link::BROWSER_MAP),
-            gpx_href => locale.path(PublicPage::Gpx.path()),
-            changelog_href => locale.path(PublicPage::Changelog.path()),
-            t_changelog => locale.t("changelog.heading"),
-            sources_href => locale.path(PublicPage::Sources.path()),
-            sources_label => locale.t("sources.heading"),
-            about_href => locale.path(PublicPage::About.path()),
-            privacy_href => locale.path(PublicPage::Privacy.path()),
-            terms_href => locale.path(PublicPage::Terms.path()),
+            foot => foot_links(PublicPage::Front, locale),
             login_href => locale.path(sessions::PATH),
             profile_href => locale.path(profile::PATH),
         },

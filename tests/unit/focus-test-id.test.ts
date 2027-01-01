@@ -38,3 +38,16 @@ it('leaves the focus with a control that took it meanwhile', async () => {
     await frame();
     expect(document.activeElement).toBe(other);
 });
+
+it('takes the focus from a control in a part that is on its way out', async () => {
+    const { late, other, show } = buttons();
+    show();
+    const leaving = document.createElement('div');
+    leaving.toggleAttribute('inert', true);
+    other.replaceWith(leaving);
+    leaving.append(other);
+    // The browser lets go of it only at the next frame.
+    other.focus();
+    focusTestId('late');
+    await vi.waitFor(() => expect(document.activeElement).toBe(late));
+});

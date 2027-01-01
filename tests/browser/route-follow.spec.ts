@@ -248,11 +248,75 @@ test('a way out and back counts the way back too, and its arrows go one way', as
     expect(homeward.at(-1)!.at(-1)![0]).toBeCloseTo(BACK.line[0]![0], 5);
 });
 
+test('a goal anywhere on the route is chosen with the keyboard, which is never lost', async ({ page, context }) => {
+    await outings(page);
+    await open(page);
+    await follow(page, ROUND);
+    await openHalf(page, 'route');
+    await walk(page, context, ROUND, [10]);
+    const along = page.getByRole('slider', { name: nb['map.follow.goal_along']! });
+    await expect(along).toHaveAttribute('aria-valuetext', /^Ikke valgt\. Du er \d+\sm fra start$/);
+    const goals = page.getByRole('group', { name: nb['map.follow.goal']! });
+    await expect(goals.getByRole('button', { name: /Til start tilbake samme vei$/ })).toBeVisible();
+    await expect(goals.getByRole('button', { name: /Til start videre langs ruten$/ })).toBeVisible();
+
+    await page.getByTestId('map-follow-hide').focus();
+    await page.keyboard.press('Tab');
+    await expect(along).toBeFocused();
+    await page.keyboard.press('PageUp');
+    await page.keyboard.press('ArrowRight');
+    await expect.poll(() => says(page)).toMatch(/^\d+ m til målet$/);
+    await expect.poll(async () => (await arrows(page))?.length).toBe(1);
+    // What the map is told is the place the bar says: as far along the made line, give or take one of its points.
+    const [said, goal] = [
+        metresOf((await along.getAttribute('aria-valuetext'))!),
+        metresOf(await says(page)) + (await ends(page))[0],
+    ];
+    expect(Math.abs(said - goal)).toBeLessThan(25);
+
+    // The ends of the bar are those of the two buttons.
+    const clear = page.getByTestId('map-goal-clear');
+    for (const [key, end] of [
+        ['End', 'end'],
+        ['Home', 'start'],
+    ] as const) {
+        await along.press(key);
+        const button = page.getByTestId(`map-goal-${end}`);
+        await expect(button).toHaveAttribute('aria-pressed', 'true');
+        await clear.press('Enter');
+        await expect(clear).toHaveCount(0);
+        await expect(button).toBeFocused();
+    }
+    await page.getByTestId('map-follow-whole').press('Enter');
+    await expect(page.getByTestId('map-route-sheet')).toHaveCount(0);
+    await expect(page.getByTestId('map-pair-route')).toBeFocused();
+});
+
+test('the bar of a way out and back goes past the turn', async ({ page, context }) => {
+    await outings(page);
+    await open(page);
+    await follow(page, BACK);
+    await openHalf(page, 'route');
+    await walk(page, context, BACK, [12]);
+    const along = page.getByTestId('map-goal-along');
+    await along.press('End');
+    const places = [Number(await along.inputValue())];
+    for (let press = 0; press < 9; press++) {
+        await along.press('PageDown');
+        places.push(Number(await along.inputValue()));
+    }
+    expect(places).toEqual([...new Set(places)].sort((a, b) => b - a));
+    expect(places.at(-1)).toBeLessThan(places[0]! / 5);
+});
+
 test('from anywhere it says how far the route is, and warns of nothing', async ({ page, context }) => {
     await outings(page);
     await open(page);
     await follow(page, THROUGH);
     await expect.poll(() => says(page)).toMatch(/^590 m til ruten$/);
+    // The arrow in words, and by the compass however the map is turned.
+    const half = page.getByTestId('map-pair-route');
+    await expect(half).toHaveAccessibleName(/590.m til ruten mot nordvest$/);
     // Joined at its end, which is nearest: it has no one place to begin.
     for (const [place, away] of [
         [from(-420, 120), '300 m til ruten'],

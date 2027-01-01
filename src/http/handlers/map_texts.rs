@@ -33,6 +33,7 @@ pub fn routes(locale: Locale) -> Texts {
         "gpx.edit.route.previous",
         "gpx.edit.route.next",
         "walk.up",
+        "nav.new_tab",
         "catalogue.follow.",
         "trip.story.",
         "community.photos.photo",
@@ -53,8 +54,14 @@ pub fn trim(locale: Locale) -> Texts {
 
 /// The recording controls share the GPX dock. Only the commands available on a walk travel with it.
 pub fn walk_edit(locale: Locale) -> Texts {
-    let mut words = locale.messages(&["walk.edit."]);
+    let mut words = locale.messages(&["walk.edit.", "gpx.edit.nudge.", "gpx.edit.direction."]);
     for key in [
+        "gpx.edit.step",
+        "gpx.edit.step_change",
+        "gpx.edit.done.move",
+        "gpx.edit.done.nudge",
+        "gpx.edit.done.undo",
+        "gpx.edit.done.redo",
         "gpx.edit.on",
         "gpx.edit.off",
         "gpx.edit.map_tool",
@@ -72,6 +79,8 @@ pub fn walk_edit(locale: Locale) -> Texts {
         "gpx.edit.panels",
         "gpx.edit.more",
         "gpx.edit.search",
+        "gpx.edit.hits",
+        "gpx.edit.no_hits",
         "gpx.edit.cancel",
         "gpx.edit.point_number",
         "gpx.edit.selected_count",
@@ -90,9 +99,10 @@ pub fn weather(locale: Locale) -> Texts {
 }
 
 /// `/map/weather-box-texts` (and the three prefixed addresses): the forecast panel's words, fetched with its code once
-/// the chip is about to be pressed, so that whoever only glances at the chip does not carry them.
+/// the chip is about to be pressed, so that whoever only glances at the chip does not carry them. The radar's three words
+/// for how heavy it is are the panel's too.
 pub fn weather_box(locale: Locale) -> Texts {
-    Json(locale.messages(&["weather.box."]))
+    Json(locale.messages(&["weather.box.", "radar.key."]))
 }
 
 /// `/map/warning-texts` (and the three prefixed addresses): the words of the map's notes and of an opened warning,

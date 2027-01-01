@@ -1,5 +1,16 @@
 <script setup lang="ts">
-import { computed, watch, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue';
+import {
+    computed,
+    watch,
+    nextTick,
+    onBeforeUnmount,
+    onBeforeUpdate,
+    onMounted,
+    ref,
+    shallowRef,
+    useTemplateRef,
+} from 'vue';
+import { giveFocus } from '../focus';
 import { useI18n, type LanguageLink } from '../i18n';
 import { BROWSER_MAP } from '../map-address';
 import { useLeaving } from '../motion';
@@ -49,6 +60,8 @@ const last = shallowRef<Snapshot>();
 const chunks = shallowRef<Block[]>([]);
 const lines = computed(() => pathLines(chunks.value));
 const route = shallowRef<XY[][]>([]);
+/** What the walker has chosen to be called here, if anything. */
+const walker = computed(() => last.value?.name || (last.value?.username && '@' + last.value.username));
 const mapped = computed(() => !!(lines.value.length || last.value?.position || route.value.length));
 const minimized = ref(false);
 const sheet = ref<HTMLElement | null>(null);
@@ -76,14 +89,18 @@ const viewer = globalThis.crypto?.randomUUID?.();
 // A 401 loads the form. Keep the resulting credential only in the open page.
 const Unlock = shallowRef<(typeof import('../components/PublicWalkUnlock.vue'))['default']>();
 let access: string | undefined;
+/** The link has begun to ask for a password while the walk was on the page: the walk goes, and the words say why. */
+const locked = ref(false);
 const lost = ref(false);
 const pollMs = 5000;
-const staleMs = 3 * pollMs;
+/** How old a position may be and still be where the walker is, as for a friend on the map: a phone sends only every 15 s. */
+const staleMs = 45_000;
 const delayedAt = ref<number>();
 // The walker's phone is out of reach, not this page. The link waits, and goes on when the phone is back.
 const silentAt = computed(() => last.value?.silent_since_ms);
 // Fresh fixes need only the live indicator. Announce a delayed fix once, in the viewer's local time.
 const status = computed(() => {
+    if (locked.value) return '';
     if (lost.value) return t('walk.lost');
     if (!last.value) return t('walk.wait');
     if (silentAt.value != null) return t('walk.silent', { time: date(silentAt.value, { timeStyle: 'short' }) });
@@ -91,6 +108,14 @@ const status = computed(() => {
     if (delayedAt.value != null)
         return t('walk.last_position', { time: date(delayedAt.value, { timeStyle: 'short' }) });
     return t('walk.live');
+});
+// The map, a curve and the password form go by themselves: when the link ends, the password is right or contact is lost. Who
+// stood on one of them stands on the heading then, which says how things are now, or in a form that came.
+const title = useTemplateRef<HTMLElement>('title');
+onBeforeUpdate(() => {
+    const active = document.activeElement;
+    if (!active || active === document.body) return;
+    void nextTick(() => giveFocus([() => title.value, '#walk-password'], { preventScroll: true }));
 });
 // Only the elapsed clock estimates the next few seconds. Pauses, movement and pace come from measured segments.
 const time = ref<number>();
@@ -162,6 +187,7 @@ function leave() {
 function opened(token: string) {
     access = token;
     Unlock.value = undefined;
+    locked.value = false;
     lost.value = false;
     void read();
 }
@@ -191,6 +217,7 @@ async function read() {
             access = undefined;
             clear();
             if (response.status === 401) {
+                if (prior) locked.value = true;
                 // If this import fails, retry on the next poll without holding on to a previous display.
                 const form = await import('../components/PublicWalkUnlock.vue');
                 if (pending === request) Unlock.value = form.default;
@@ -246,6 +273,10 @@ function visibility() {
     halt();
     if (!document.hidden) void read();
 }
+/** Back from the browser's memory. The first `pageshow` is the load's own, which would only break off the reading just begun. */
+function back(event: PageTransitionEvent) {
+    if (event.persisted) visibility();
+}
 function changed() {
     leave();
     location.reload();
@@ -253,7 +284,7 @@ function changed() {
 onMounted(() => {
     document.addEventListener('visibilitychange', visibility);
     window.addEventListener('pagehide', leave);
-    window.addEventListener('pageshow', visibility);
+    window.addEventListener('pageshow', back);
     window.addEventListener('hashchange', changed);
     void read();
 });
@@ -261,7 +292,7 @@ onBeforeUnmount(() => {
     leave();
     document.removeEventListener('visibilitychange', visibility);
     window.removeEventListener('pagehide', leave);
-    window.removeEventListener('pageshow', visibility);
+    window.removeEventListener('pageshow', back);
     window.removeEventListener('hashchange', changed);
 });
 function duration(value: number) {
@@ -319,7 +350,7 @@ const profiles = computed(() =>
                 ref="toggle"
                 class="btn plain walk-toggle"
                 type="button"
-                :aria-label="panelLabel"
+                :aria-label="t('walk.details')"
                 :title="panelLabel"
                 aria-controls="walk-details"
                 :aria-expanded="!minimized"
@@ -332,6 +363,9 @@ const profiles = computed(() =>
             </button>
         </TripPageBar>
         <main class="walk-layout" :class="{ split: mapped, folded: !shown }">
+            <p class="sr-only" role="status">
+                {{ gone ? t('share.page.unavailable') : locked ? t('walk.locked') : '' }}
+            </p>
             <component
                 :is="PublicWalkMap"
                 v-if="mapped && PublicWalkMap"
@@ -354,7 +388,7 @@ const profiles = computed(() =>
                 :inert="leaving || full"
             >
                 <WalkContours v-if="gone">
-                    <h1>{{ t('share.page.unavailable_title') }}</h1>
+                    <h1 ref="title">{{ t('share.page.unavailable_title') }}</h1>
                     <p>{{ t('share.page.unavailable') }}</p>
                     <a class="btn primary" :href="path(BROWSER_MAP)">
                         <AppIcon name="map-pinned" :size="19" />{{ t('landing.cta') }}
@@ -371,8 +405,7 @@ const profiles = computed(() =>
                             >
                                 {{ status }}
                             </p>
-                            <h1 v-if="last?.name || last?.username">{{ last.name || '@' + last.username }}</h1>
-                            <h1 v-else class="sr-only">{{ t('walk.title') }}</h1>
+                            <h1 ref="title" :class="{ 'sr-only': !walker }">{{ walker || t('walk.title') }}</h1>
                         </div>
                         <div class="walk-actions">
                             <component

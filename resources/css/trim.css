@@ -23,9 +23,9 @@
     font-size: 0.81rem;
 }
 .trim-summary dl {
-    display: grid;
-    grid-template-columns: repeat(3, auto);
-    column-gap: 8px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 2px 8px;
     justify-content: space-between;
     margin-top: 4px;
 }
@@ -133,6 +133,19 @@
 }
 .trim-handle:focus-visible {
     outline: none;
+}
+/* A system that sets the colours takes the grounds away, and with them the thumbs and what is cut. */
+@media (forced-colors: active) {
+    .trim-handle {
+        --base: Canvas;
+        --accent: CanvasText;
+        --focus: Highlight;
+        forced-color-adjust: none;
+    }
+    .trim-shade {
+        background: repeating-linear-gradient(135deg, CanvasText 0 1px, transparent 0 6px);
+        forced-color-adjust: none;
+    }
 }
 .trim-handle:focus-visible::-webkit-slider-thumb {
     outline: 3px solid var(--focus);
@@ -270,9 +283,15 @@
         gap: 6px;
     }
 }
+/* As narrow as at 400 %, it has the whole width: the tools it would leave room for are away. */
+@media (max-height: 510px) and (max-width: 399.98px) {
+    .map-screen:has(:not([inert]) > .map-trim) .map-foot > .map-review-controller {
+        max-width: none;
+    }
+}
 
-/* The tool column would lie over the trimmer on a low screen; two fingers still zoom. */
-@media (max-height: 760px) {
+/* The tool column would lie over the trimmer on a low screen, and on a higher one with large text; two fingers still zoom. */
+@media (max-height: 47.5em) {
     .map-screen:has(:not([inert]) > .map-trim) .map-tools-wrap {
         opacity: 0;
         visibility: hidden;

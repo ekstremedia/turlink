@@ -2,6 +2,7 @@
 // when the camera moves and when it must not, and that everything goes with it.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
 import type { Course } from '../../resources/js/map/course';
+import { DIM } from '../../resources/js/map/pointing';
 import { PANE_MS } from '../../resources/js/motion';
 import { routeLayer, together, type Chosen } from '../../resources/js/map/route-layer';
 import { fakeMap } from './fake-map';
@@ -162,7 +163,7 @@ describe('the dots', () => {
         expect([fake.dotsInFront(), strength()]).toEqual([['a b'], 1]);
         fake.layer.lift([]);
         fake.layer.choose('c');
-        expect([fake.dotsInFront(), strength()]).toEqual([['c'], 0.5]);
+        expect([fake.dotsInFront(), strength()]).toEqual([['c'], DIM]);
         fake.layer.choose(null);
         expect([fake.dotsInFront(), strength()]).toEqual([[], 1]);
     });
@@ -869,7 +870,7 @@ describe('the parts of a route in parts', () => {
         const first = [0, 1].find((set) => opacity(`found-part-${set}`) === 1);
         layer.parts(PARTS, 1);
 
-        expect([inFront(), opacity('found-route'), opacity(`found-part-${first}`)]).toEqual([[1], 0.5, 0]);
+        expect([inFront(), opacity('found-route'), opacity(`found-part-${first}`)]).toEqual([[1], DIM, 0]);
         layer.parts(PARTS, null);
         expect([inFront(), opacity('found-route')]).toEqual([[], 1]);
     });
@@ -895,7 +896,7 @@ describe('the parts of a route in parts', () => {
         for (const id of Array.from(fake.layers.keys())) fake.map.removeLayer(id);
         fake.ring();
         fake.fire('style.load');
-        expect([fake.inFront(), fake.opacity('found-route')]).toEqual([[1], 0.5]);
+        expect([fake.inFront(), fake.opacity('found-route')]).toEqual([[1], DIM]);
 
         fake.layer.dispose();
         expect(fake.map.getSource('found-parts')).toBeUndefined();

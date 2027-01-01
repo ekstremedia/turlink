@@ -23,6 +23,8 @@ const page = usePage();
 const failed = ref(false);
 const relief = ref(true);
 let map: MapLibre | undefined;
+/** Names the map, once there is one: with what it is for where a pin is placed in a report, otherwise as every map. */
+let name: VoidFunction | undefined;
 let marker: Marker | undefined;
 let bounds: LngLatBounds;
 let resize: ResizeObserver | undefined;
@@ -52,6 +54,7 @@ function position() {
     if (x < 28 || y < 28 || x > box.clientWidth - 28 || y > box.clientHeight - 28) map.jumpTo({ center });
 }
 watch(() => props.point, position);
+watch([() => page.props.locale, () => props.report], () => name?.());
 watch(relief, () => updateTerrain?.());
 onMounted(async () => {
     try {
@@ -90,6 +93,12 @@ onMounted(async () => {
             dragRotate: false,
             attributionControl: { compact: true },
         });
+        name = () => {
+            if (!map || !host.value) return;
+            engine.nameMap(host.value, String(page.props.locale));
+            if (props.report) map.getCanvas().setAttribute('aria-label', props.report);
+        };
+        name();
         const terrain = engine.terrainOf(outdoor, String(page.props.tilesUrl), location.origin);
         engine.watchLostTiles(map, { terrain: terrain.tiles });
         map.on('resize', fit);
@@ -120,7 +129,6 @@ onMounted(async () => {
                 emit('pick', { lon: lng, lat });
             });
             const canvas = map.getCanvas();
-            canvas.setAttribute('aria-label', props.report);
             canvas.addEventListener('keydown', (event) => {
                 if (event.key === 'Enter') {
                     event.preventDefault();

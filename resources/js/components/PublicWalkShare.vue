@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // The current address stays outside the settings so editing a draft never hides the active link.
 import { computed, nextTick, ref, watch } from 'vue';
+import { holdFocus } from '../focus';
 import { useI18n } from '../i18n';
 import { canShareRoute, PUBLIC_PARTS, PUBLIC_WALK_PARTS } from '../record/public-route';
 import type { LiveFriends } from '../trips/live-friends';
@@ -91,6 +92,9 @@ async function change(bits: number) {
     target?.focus({ preventScroll: true });
     target?.closest('.live-link')?.scrollIntoView({ block: 'nearest' });
 }
+/** The buttons are off while the server is asked, and a stopped link can take all of this away: the keyboard stays near. */
+const hold = (work: Promise<unknown>) =>
+    void holdFocus(document.activeElement, work, [() => settings.value?.querySelector('summary'), '.live-audience h2']);
 async function send() {
     const url = address.value;
     if (!url) return;
@@ -160,28 +164,33 @@ async function send() {
                 {{ active ? t('friends.public_settings') : t('friends.public_title') }}
                 <AppIcon name="chevron-down" :size="16" />
             </summary>
-            <form class="comes from-above" @submit.prevent="change(mask)">
+            <form class="comes from-above" @submit.prevent="hold(change(mask))">
                 <p class="case-note">{{ t('friends.public_info') }}</p>
-                <label v-for="choice in options" :key="choice.key" class="row live-choice">
-                    <input
-                        type="checkbox"
-                        v-model="selected"
-                        :value="choice.bit"
-                        :data-testid="'live-public-' + choice.key"
-                        :disabled="disabled || (choice.bit === PUBLIC_PARTS.PICTURE && !(mask & PUBLIC_PARTS.TRAIL))"
-                    />
-                    {{ choice.label }}
-                </label>
-                <p v-if="mask & PUBLIC_PARTS.PICTURE" class="case-note">{{ t('friends.public_card_note') }}</p>
-                <label v-if="followRoute" class="row live-choice">
-                    <input
-                        type="checkbox"
-                        v-model="includeRoute"
-                        data-testid="live-public-route"
-                        :disabled="disabled"
-                    />
-                    {{ t('friends.public_route') }}
-                </label>
+                <fieldset class="live-choices">
+                    <legend class="sr-only">{{ t('friends.public_show') }}</legend>
+                    <label v-for="choice in options" :key="choice.key" class="row live-choice">
+                        <input
+                            type="checkbox"
+                            v-model="selected"
+                            :value="choice.bit"
+                            :data-testid="'live-public-' + choice.key"
+                            :disabled="
+                                disabled || (choice.bit === PUBLIC_PARTS.PICTURE && !(mask & PUBLIC_PARTS.TRAIL))
+                            "
+                        />
+                        {{ choice.label }}
+                    </label>
+                    <p v-if="mask & PUBLIC_PARTS.PICTURE" class="case-note">{{ t('friends.public_card_note') }}</p>
+                    <label v-if="followRoute" class="row live-choice">
+                        <input
+                            type="checkbox"
+                            v-model="includeRoute"
+                            data-testid="live-public-route"
+                            :disabled="disabled"
+                        />
+                        {{ t('friends.public_route') }}
+                    </label>
+                </fieldset>
                 <p v-if="includeRoute" class="case-note">{{ t('friends.public_route_info') }}</p>
                 <p v-else-if="owner?.public_has_route" class="case-note">{{ t('friends.public_route_remove') }}</p>
                 <div data-testid="live-public-preview" aria-live="polite">
@@ -210,7 +219,7 @@ async function send() {
                     class="btn outline"
                     data-testid="live-public-revoke"
                     :disabled="disabled"
-                    @click="change(0)"
+                    @click="hold(change(0))"
                 >
                     {{ t('friends.public_revoke') }}
                 </button>

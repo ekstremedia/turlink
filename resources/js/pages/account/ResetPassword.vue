@@ -35,7 +35,7 @@ const error = (field: keyof typeof form.errors) => errorText(i18n, form.errors[f
 // The link may also die while the page is open: the server says so on the form.
 const dead = computed(() => !props.account || form.errors.email === 'account.error.reset_link');
 
-const { lost, offline } = useLostConnection();
+const { lost, offline } = useLostConnection(form);
 function submit() {
     form.post(path('/reset-password'), { ...offline, onError: focusFirstInvalid });
 }

@@ -6,7 +6,8 @@
 // Passkeys: the list comes from the server (`passkeys`); adding one is the browser's ceremony (`account/passkeys.ts`)
 // and then a reload of that list. The whole section is for a browser that can do WebAuthn, and the offer right after
 // registering (a one-time flash) only for an account that has none. Adding asks for a recent sign-in: without one the
-// server says so and `ConfirmSignIn` asks who it is, then adds. Renaming and removing are plain visits.
+// server says so and `ConfirmSignIn` asks who it is, then adds. Renaming is a plain visit, and so is removing once a dialog
+// has asked: a passkey can only be made again on the device it was for.
 //
 // Logging out and deleting are answered with a full page load of the landing page (`inertia.location`), which reads the
 // device's "signed in" hint when it loads. The hint is therefore taken away BEFORE the request leaves, and put back if
@@ -18,7 +19,8 @@ import { computed, nextTick, onMounted, ref, useTemplateRef, watch } from 'vue';
 import {
     accountGeneration,
     errorText,
-    focusFirstInvalid,
+    focusInvalidIn,
+    heldVisit,
     rememberAccount,
     useLostConnection,
     type AuthProps,
@@ -133,16 +135,23 @@ const codeForm = useTemplateRef<HTMLFormElement>('codeForm');
 const verifying = ref(false);
 const verificationError = ref('');
 const emailCode = ref('');
+/** What the server says of a wrong or expired code, on the field. */
+const codeError = ref<string>();
 
 /** Only this signed-in browser can return the code. Expiry and the current address are checked on the server. */
 function verifyEmail(send: boolean) {
     if (verifying.value) return;
+    // The form goes with a code that was right: on to the address it was about.
+    const held = heldVisit(['.me-account .me-row']);
     verifying.value = true;
     verificationError.value = '';
+    codeError.value = undefined;
     router.post(
         path(send ? '/profile/email-code' : '/profile/email-verification'),
-        send ? {} : { code: emailCode.value },
+        // A code that was pasted may have brought a space.
+        send ? {} : { code: emailCode.value.trim() },
         {
+            onStart: held.onStart,
             headers: { 'X-Expected-Account': String(props.viewerId) },
             preserveScroll: true,
             onSuccess: async () => {
@@ -151,6 +160,10 @@ function verifyEmail(send: boolean) {
                     await nextTick();
                     codeForm.value?.querySelector('input')?.focus();
                 }
+            },
+            onError: (errors: Record<string, string>) => {
+                codeError.value = errorText(i18n, errors.code);
+                void focusInvalidIn(codeForm.value);
             },
             onHttpException: ({ status }: { status: number }) => {
                 if (status === 412) router.get(path('/profil'), {}, { replace: true });
@@ -161,7 +174,10 @@ function verifyEmail(send: boolean) {
                 verificationError.value = t('error.generic');
                 return false;
             },
-            onFinish: () => void (verifying.value = false),
+            onFinish: () => {
+                verifying.value = false;
+                held.onFinish();
+            },
         },
     );
 }
@@ -178,9 +194,11 @@ const pictureError = ref('');
 /** A stale profile must never import or delete another account's public photo. */
 function changePicture(method: 'post' | 'delete') {
     if (pictureBusy.value || (method === 'post' && !canImport.value)) return;
+    const held = heldVisit();
     pictureBusy.value = true;
     pictureError.value = '';
     const options = {
+        onStart: held.onStart,
         headers: { 'X-Expected-Account': String(props.viewerId) },
         preserveScroll: true,
         onSuccess: () => void (pictureOpen.value = false),
@@ -193,7 +211,10 @@ function changePicture(method: 'post' | 'delete') {
             pictureError.value = t('error.generic');
             return false;
         },
-        onFinish: () => void (pictureBusy.value = false),
+        onFinish: () => {
+            pictureBusy.value = false;
+            held.onFinish();
+        },
     };
     const url = path('/profile/gravatar');
     if (method === 'post') router.post(url, {}, options);
@@ -211,7 +232,12 @@ const offer = computed(
     () => supported.value && offered.value && page.flash?.passkey_offer === true && !props.passkeys.length,
 );
 const offerPart = ref<HTMLElement | null>(null);
-const { shown: offerShown, leaving: offerLeaving } = useLeaving(() => offer.value, offerPart);
+const { shown: offerShown, leaving: offerLeaving } = useLeaving(
+    () => offer.value,
+    offerPart,
+    // On to what comes after the offer.
+    () => document.querySelector<HTMLElement>('.me-shortcuts a'),
+);
 /** A passkey that is removed eases out of the list, and the others close up after it. */
 const keys = useLeavingRows(
     () => props.passkeys,
@@ -324,43 +350,76 @@ function cancelRename(passkey: PasskeySummary) {
     void focusPasskey(renameButton(passkey));
 }
 
-/** A change of the list that got no answer is said where adding one is. */
+/** A change of the list that got no answer is said where adding one is, or in the question that is open. */
+const held = heldVisit();
 const unanswered = {
-    onStart: () => void (passkeyError.value = null),
+    onStart: () => {
+        passkeyError.value = null;
+        held.onStart();
+    },
+    onFinish: held.onFinish,
     onNetworkError: () => {
         passkeyError.value = t('error.generic');
         return false;
     },
 };
 
-function saveRename(passkey: PasskeySummary) {
+function saveRename(passkey: PasskeySummary, event: Event) {
     rename.put(path(`/profile/passkeys/${passkey.id}`), {
         ...unanswered,
+        preserveScroll: true,
+        onStart: () => {
+            // The same refusal twice is said twice.
+            rename.clearErrors();
+            unanswered.onStart();
+        },
         onSuccess: () => {
             renaming.value = null;
             void focusPasskey(renameButton(passkey));
         },
-        onError: focusFirstInvalid,
+        onError: () => focusInvalidIn(event.target as HTMLFormElement),
     });
 }
 
-function removePasskey(passkey: PasskeySummary) {
-    router.delete(path(`/profile/passkeys/${passkey.id}`), {
+/** The passkey the dialog asks about, and the same as it is drawn: kept until the dialog has faded. */
+const removing = ref<PasskeySummary | null>(null);
+const { shown: asked } = useLeaving(() => removing.value, useTemplateRef<HTMLElement>('removePart'));
+/** The answer was yes, and the request is out. */
+const removal = ref(false);
+
+function askRemove(passkey: PasskeySummary | null) {
+    passkeyError.value = null;
+    removing.value = passkey;
+}
+
+function removePasskey() {
+    if (!removing.value || removal.value) return;
+    removal.value = true;
+    router.delete(path(`/profile/passkeys/${removing.value.id}`), {
         ...unanswered,
         preserveScroll: true,
-        onSuccess: () => void focusPasskey('[data-action="add"]'),
-        // The row is gone, and its neighbours may be too: the one control that is always there is "Add a passkey".
+        onSuccess: () => {
+            removing.value = null;
+            // The row is gone, and its neighbours may be too: the one control that is always there is "Add a passkey".
+            void focusPasskey('[data-action="add"]');
+        },
+        onFinish: () => {
+            removal.value = false;
+            held.onFinish();
+        },
     });
 }
 
 // A visit that fails (the server refuses, no answer comes, it is cancelled) leaves the account where it was, and the
 // hint taken away for it must come back. A success is a full page load, which ends this page: nothing to undo.
 const FAILED = ['onError', 'onNetworkError', 'onHttpException', 'onCancel'] as const;
+const deleting = ref(false);
+const form = useForm({ password: '', remove_routes: false });
 // No answer came to one of these: the page says so by the buttons, or in the dialog.
-const { lost, offline } = useLostConnection();
+const { lost, offline } = useLostConnection(form);
 const onFailure = (undo: () => void) => ({
     ...Object.fromEntries(FAILED.map((name) => [name, undo])),
-    onStart: offline.onStart,
+    ...offline,
     onNetworkError: () => {
         undo();
         return offline.onNetworkError();
@@ -382,9 +441,6 @@ function logout() {
     );
 }
 
-const deleting = ref(false);
-const form = useForm({ password: '', remove_routes: false });
-
 function openDialog() {
     form.reset();
     form.clearErrors();
@@ -392,7 +448,7 @@ function openDialog() {
     deleting.value = true;
 }
 
-function destroy() {
+function destroy(event: Event) {
     rememberAccount(false);
     form.delete(path('/profile'), {
         // Whatever went wrong, the account is still there: the hint was true after all.
@@ -400,7 +456,7 @@ function destroy() {
         onError: () => {
             rememberAccount(true);
             form.reset('password');
-            void focusFirstInvalid();
+            void focusInvalidIn(event.target as HTMLFormElement);
         },
     });
 }
@@ -520,7 +576,7 @@ function destroy() {
                                     :label="t('account.verify.label')"
                                     icon="key-round"
                                     autocomplete="one-time-code"
-                                    :maxlength="8"
+                                    :error="codeError"
                                 />
                                 <p class="case-note">{{ t('account.verify.hint') }}</p>
                                 <div class="row confirm">
@@ -594,7 +650,7 @@ function destroy() {
                                 v-if="renaming === passkey.id"
                                 class="comes from-above"
                                 novalidate
-                                @submit.prevent="saveRename(passkey)"
+                                @submit.prevent="saveRename(passkey, $event)"
                             >
                                 <TextField
                                     v-model="rename.name"
@@ -631,7 +687,8 @@ function destroy() {
                                     type="button"
                                     class="square"
                                     :aria-label="`${t('account.passkey.remove')}: ${passkey.name}`"
-                                    @click="removePasskey(passkey)"
+                                    aria-haspopup="dialog"
+                                    @click="askRemove(passkey)"
                                 >
                                     <AppIcon name="trash-2" :size="19" />
                                 </button>
@@ -653,7 +710,7 @@ function destroy() {
                         <span class="wide-only">{{ t('account.passkey.add_short') }}</span>
                         <span class="narrow-only">{{ t('account.passkey.add') }}</span>
                     </button>
-                    <SaidLine :text="!offer && passkeyError" class="field-error" role="alert" />
+                    <SaidLine :text="!offer && !removing && passkeyError" class="field-error" role="alert" />
                 </div>
             </section>
 
@@ -677,6 +734,8 @@ function destroy() {
                     :label="t('account.field.password')"
                     icon="lock-keyhole"
                     :placeholder="t('account.placeholder.password')"
+                    autocomplete="current-password"
+                    by-hand
                     :error="errorText(i18n, form.errors.password)"
                 />
                 <ForgotPasswordLink v-if="canReset" />
@@ -691,7 +750,6 @@ function destroy() {
                 </div>
             </form>
         </AppDialog>
-        <!-- After the delete dialog: its refused field must be the first one `focusFirstInvalid` finds. -->
         <ConfirmSignIn
             :open="confirming"
             :passkey="passkeys.length > 0"
@@ -699,6 +757,24 @@ function destroy() {
             @close="cancelConfirming"
             @add="confirmedAdd"
         />
+        <AppDialog
+            :open="removing !== null"
+            :title="asked ? t('account.passkey.remove_title', { name: asked.name }) : ''"
+            @close="askRemove(null)"
+        >
+            <div v-if="asked" ref="removePart">
+                <p class="case-note">{{ t('account.passkey.remove_text') }}</p>
+                <SaidLine :text="removing && passkeyError" class="field-error" role="alert" />
+                <div class="row confirm">
+                    <button type="button" class="btn outline" @click="askRemove(null)">
+                        {{ t('account.passkey.cancel') }}
+                    </button>
+                    <button type="button" class="btn danger" :disabled="removal" @click="removePasskey">
+                        {{ t('account.passkey.remove') }}
+                    </button>
+                </div>
+            </div>
+        </AppDialog>
         <AppDialog :open="pictureOpen" :title="t('account.gravatar.title')" @close="pictureOpen = false">
             <p v-if="!gravatarOffered" class="case-note">{{ t('account.gravatar.disabled') }}</p>
             <p v-else-if="canVerify" class="case-note">{{ t('account.gravatar.verify') }}</p>
@@ -741,10 +817,9 @@ function destroy() {
         <template #foot>
             <SaidLine :text="lost && !deleting && t('error.generic')" class="field-error" role="alert" />
             <nav :aria-label="t('nav.more')">
-                <a :href="path('/personvern')" target="_blank" rel="noopener noreferrer">{{
-                    t('nav.about_privacy')
-                }}</a>
-                <a :href="path('/vilkar')" target="_blank" rel="noopener noreferrer">{{ t('nav.about_terms') }}</a>
+                <a :href="path('/personvern')">{{ t('nav.about_privacy') }}</a>
+                <a :href="path('/vilkar')">{{ t('nav.about_terms') }}</a>
+                <a :href="path('/tilgjengelighet')">{{ t('nav.about_accessibility') }}</a>
             </nav>
             <div class="me-outs">
                 <button type="button" class="me-out" :disabled="leaving" @click="logout">

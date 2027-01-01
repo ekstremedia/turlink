@@ -9,6 +9,8 @@
 /* Keep the ridge and header fixed in the same place as the two forms slide past each other. */
 .quiet.enter {
     --photo-top: 0px;
+    /* How much larger than usual the letters are, as on the front page. The shades follow the words by it. */
+    --extra: max(0px, 1rem - 16px);
 }
 .enter .ridge,
 .enter .sun {
@@ -20,8 +22,8 @@
         linear-gradient(
             180deg,
             color-mix(in srgb, var(--base) 86%, transparent),
-            color-mix(in srgb, var(--base) 56%, transparent) 27%,
-            transparent 48%,
+            color-mix(in srgb, var(--base) 56%, transparent) calc(max(27%, 0.7 * var(--head)) + 1.6 * var(--extra)),
+            transparent calc(max(48%, var(--head)) + 1 * var(--extra)),
             color-mix(in srgb, var(--base) 78%, transparent) 71%,
             var(--base)
         ),
@@ -40,6 +42,8 @@
     font-size: min(2.75rem, 15vw);
     line-height: 1.04;
     letter-spacing: -0.05em;
+    /* A long word breaks rather than run out of the smallest window once the text is spaced out (WCAG 1.4.12). */
+    overflow-wrap: anywhere;
 }
 /* What a page of the forgotten password says before its fields, and after its button. */
 .enter-intro {
@@ -180,12 +184,12 @@
 }
 /* The two fields are one box with a hairline between them. */
 .field-group {
-    border: 1px solid var(--edge);
+    border: 1px solid var(--field-edge);
     border-radius: 12px;
     background: var(--surface);
 }
 .field-group > .field-row + .field-row {
-    border-top: 1px solid var(--line);
+    border-top: 1px solid var(--field-edge);
 }
 /* The input fills its row, with the label drawn on top of it: the whole row is the target, the ring is the input's own and
    the browser's autofill colour covers the row and not a strip of it. */
@@ -217,7 +221,9 @@
     padding-right: 58px;
 }
 .field-row input:focus-visible {
-    outline: 0;
+    /* Seen only in forced colours, which take the shadow away. */
+    outline: 2px solid transparent;
+    outline-offset: -2px;
     box-shadow: inset 0 0 0 2px var(--focus);
 }
 .field-row .square {
@@ -267,6 +273,10 @@
 }
 .enter .btn.big {
     margin-top: 14px;
+    padding-block: 8px;
+    /* Large letters take a second line rather than leave the button. */
+    white-space: normal;
+    text-align: center;
 }
 .enter .enter-forgot + .btn.big {
     margin-top: 0;
@@ -281,6 +291,11 @@
     color: var(--accent);
 }
 @media (min-width: 700px) {
+    /* The header is taller here, and the heading begins further down. */
+    .enter .ridge,
+    .enter .sun {
+        height: calc(clamp(150px, 23svh, 210px) + 3 * var(--extra));
+    }
     .enter form,
     .enter-dead {
         max-width: 400px;
@@ -296,17 +311,23 @@
         bottom: 0;
         height: auto;
     }
+    /* The shade holds as far as the words reach, to the right edge of the form, and lets go of the photograph beyond it. */
     .enter .ridge {
-        --veil-side: 78%;
-        --veil-side-2: 55%;
+        --form-end: calc(max(var(--side), 50% - 720px) + 400px + 18 * var(--extra));
+        --veil-side: 80%;
+        --veil-side-2: 72%;
         --veil-bottom-2: 60%;
         --veil:
-            linear-gradient(180deg, color-mix(in srgb, var(--base) 76%, transparent), transparent 160px),
+            linear-gradient(
+                180deg,
+                color-mix(in srgb, var(--base) 76%, transparent) calc(4 * var(--extra)),
+                transparent calc(160px + 6 * var(--extra))
+            ),
             linear-gradient(
                 90deg,
                 color-mix(in srgb, var(--base) var(--veil-side), transparent),
-                color-mix(in srgb, var(--base) var(--veil-side-2), transparent) 32%,
-                transparent 58%
+                color-mix(in srgb, var(--base) var(--veil-side-2), transparent) var(--form-end),
+                transparent calc(var(--form-end) + 32%)
             ),
             linear-gradient(
                 0deg,
@@ -316,8 +337,8 @@
             );
     }
     .enter .daylight {
-        --veil-side: 86%;
-        --veil-side-2: 66%;
+        --veil-side: 88%;
+        --veil-side-2: 82%;
         --veil-bottom-2: 84%;
     }
     .enter .quiet-main {

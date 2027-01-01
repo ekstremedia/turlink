@@ -158,6 +158,21 @@ async fn the_page_has_one_main_button_and_it_opens_the_map_in_every_language(app
     }
 }
 
+/// The first stop of the page leads past the header, to the part that is this page's own (WCAG 2.4.1).
+#[laravel::test]
+async fn the_first_link_leads_past_the_header_in_every_language(app: Application) {
+    for address in ADDRESSES {
+        let html = app.get(address).await.text();
+        let first = html.find("<a ").expect("a link");
+
+        assert!(
+            html[first..].starts_with(r##"<a class="skip" href="#main">"##),
+            "{address}"
+        );
+        assert!(html.contains(r#"<main id="main" tabindex="-1""#), "{address}");
+    }
+}
+
 #[laravel::test]
 async fn the_page_leads_to_the_tool_and_the_account_in_its_own_language(app: Application) {
     for (address, prefix) in [("/", ""), ("/nn", "/nn"), ("/en", "/en"), ("/es", "/es")] {
@@ -167,8 +182,11 @@ async fn the_page_leads_to_the_tool_and_the_account_in_its_own_language(app: App
             "/kart/",
             "/rediger-kart",
             "/om",
+            "/oppdateringer",
+            "/kilder",
             "/personvern",
             "/vilkar",
+            "/tilgjengelighet",
             "/logg-inn",
             "/profil",
         ] {
@@ -260,8 +278,9 @@ async fn the_landing_page_has_three_small_inline_scripts_and_loads_no_file_for_t
             3,
             "{address} has scripts for the theme, changing words and language"
         );
-        // Only the theme blocks the first paint. The language script replaces translated regions on demand.
-        for (script, limit) in scripts.iter().zip([700, 400, 2_186]) {
+        // Only the theme blocks the first paint. The words' script also stops them and remembers that on the device. The
+        // language script replaces translated regions on demand, closes its menu and answers the skip link.
+        for (script, limit) in scripts.iter().zip([700, 660, 2_600]) {
             // The tag itself is bare: no `src`, no `type="module"`, nothing to fetch.
             assert!(script.starts_with('>'), "{address}: a script tag has attributes");
             assert!(
@@ -356,7 +375,11 @@ async fn a_browser_with_the_current_page_gets_an_empty_304(app: Application) {
 /// To measure again, read the failure message of this test after lowering a limit.
 /// The footer’s GitHub link includes its drawing, translated name and tooltip to avoid another request.
 /// The hiking map introduction and the WebSite and Organization records in the head add 253–315 bytes.
-const LANDING_MEASURED: [(&str, usize); 4] = [("/", 30_016), ("/nn", 30_070), ("/en", 30_237), ("/es", 30_059)];
+/// What WCAG asks for adds about 1,070 bytes: 430 for a language menu that closes with Escape or a press outside, 400 for the
+/// link past the header, and the rest for veils that grow with the reader's text size and a word that rests after two changes.
+/// Its second round adds 606–610 bytes: the link to accessibility at the foot, lines of links that share the words evenly with
+/// the veil as high, room over the button in a low window, and no photograph where the system sets the colours.
+const LANDING_MEASURED: [(&str, usize); 4] = [("/", 31_696), ("/nn", 31_747), ("/en", 31_915), ("/es", 31_741)];
 
 #[laravel::test]
 async fn the_page_stays_small_in_every_language(app: Application) {

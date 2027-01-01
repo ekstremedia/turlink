@@ -59,6 +59,11 @@ const change = async (node: HTMLInputElement, value: string) => {
     node.dispatchEvent(new Event('input', { bubbles: true }));
     await nextTick();
 };
+/** What a field is said to have wrong, read the way a screen reader does. */
+const faultOf = (field: HTMLElement) =>
+    field.getAttribute('aria-invalid') === 'true'
+        ? document.getElementById(field.getAttribute('aria-describedby')!)?.textContent?.trim()
+        : undefined;
 const viewer = async () => ({
     state: { value: { status: 'ready', track: await trackOf(route.segments), name: 'Coast.gpx' } },
 });
@@ -505,12 +510,20 @@ describe('submitting a route for review', () => {
         await change(by(host, 'publish-end'), '1');
         await click(by(host, 'route-next'));
         expect(host.querySelector<HTMLOptionElement>('option[value=loop]')!.disabled).toBe(true);
-        expect(by(host, 'route-next').disabled).toBe(true);
+        // The next step stays away, and the choice that stands in its way gets the focus and says why.
+        await click(by(host, 'route-next'));
+        const chosen = host.querySelector<HTMLElement>('select[aria-invalid="true"]')!;
+        await vi.waitFor(() => expect(document.activeElement).toBe(chosen));
+        expect(host.querySelector('#' + chosen.getAttribute('aria-describedby'))!.textContent!.trim()).toBe(
+            nb['community.editor.loop_gap'],
+        );
         await click(host.querySelector<HTMLButtonElement>('.publish-actions .outline')!);
         await change(by(host, 'publish-end'), '2');
         await click(by(host, 'route-next'));
         expect(host.querySelector<HTMLOptionElement>('option[value=loop]')!.disabled).toBe(false);
-        expect(by(host, 'route-next').disabled).toBe(false);
+        expect(host.querySelector('[aria-invalid]')).toBeNull();
+        await click(by(host, 'route-next'));
+        expect(by(host, 'publish-step-2').getAttribute('aria-current')).toBe('step');
     });
 
     it('requires a change note on a credited copy, locks its licence and requests fresh consent after opting out', async () => {
@@ -526,8 +539,12 @@ describe('submitting a route for review', () => {
         });
         expect(host.textContent).toContain('Original path · Guide · CC-BY-4.0');
         await click(by(host, 'route-next'));
-        expect(by(host, 'route-next').disabled).toBe(true);
-        await change(host.querySelector('textarea[required]')!, 'Moved the parking pin');
+        await click(by(host, 'route-next'));
+        const note = host.querySelector<HTMLInputElement>('textarea[required]')!;
+        await vi.waitFor(() => expect(document.activeElement).toBe(note));
+        expect(faultOf(note)).toBe(nb['community.editor.changes_missing']);
+        await change(note, 'Moved the parking pin');
+        expect(faultOf(note)).toBeUndefined();
         await click(by(host, 'route-next'));
         expect(host.querySelector<HTMLSelectElement>('select')!.disabled).toBe(true);
         expect(host.querySelector('.muted-line a')?.getAttribute('href')).toBe(
@@ -631,6 +648,7 @@ describe('submitting a route for review', () => {
         );
         const photo = {
             id: 'spring',
+            description: 'Privat om hytta',
             place_id: place.uuid,
             place_kind: place.kind,
             method: 'manual',
@@ -662,12 +680,34 @@ describe('submitting a route for review', () => {
         expect(photos()).toHaveLength(0);
         await click(placeBox);
         expect(photos()[0]!.checked).toBe(false);
+        // The private words of a photo are seen, and can be changed, by whoever publishes it.
+        expect(by(host, 'publication-texts')).toBeNull();
         await click(photos()[0]!);
+        const words = () => by(host, 'publication-texts')!.querySelector<HTMLInputElement>('input')!;
+        expect(words().value).toBe(photo.description);
+        expect(words().labels![0]!.textContent).toContain('Beskriv bilde 1');
         await click(by(host, 'publish-step-3'));
-        await click(by(host, 'route-walked'));
-        await click(by(host, 'route-accepted'));
-        await click(by(host, 'route-next'));
-        expect(send.mock.calls[0]![1].photo_ids).toEqual([photo.id]);
+        expect(by(host, 'publication-words')!.textContent).toContain(photo.description);
+        const sendIt = async () => {
+            await click(by(host, 'route-walked'));
+            await click(by(host, 'route-accepted'));
+            await click(by(host, 'route-next'));
+        };
+        await sendIt();
+        expect(send.mock.lastCall![1].photo_ids).toEqual([photo.id]);
+        expect(send.mock.lastCall![1].photo_descriptions).toEqual({ [photo.id]: photo.description });
+        for (const [typed, sent, seen] of [
+            [' En kilde ', 'En kilde', 'En kilde'],
+            ['', null, nb['community.photos.describe_none']],
+        ] as const) {
+            await click(by(host, 'publish-step-2'));
+            await change(words(), typed);
+            await click(by(host, 'publish-step-3'));
+            expect(by(host, 'publication-words')!.textContent).toContain(seen);
+            expect(by(host, 'publication-words')!.textContent).not.toContain(photo.description);
+            await sendIt();
+            expect(send.mock.lastCall![1].photo_descriptions).toEqual({ [photo.id]: sent });
+        }
         expect(JSON.stringify(send.mock.calls[0])).not.toContain(place.uuid);
     });
 
@@ -793,6 +833,66 @@ describe('submitting a route for review', () => {
             'POST',
             'contributed-routes',
             expect.objectContaining({ route: { ...route, places: [bench] } }),
+        );
+    });
+
+    it('says under the field what is wrong with it, goes there and lets the walker on once it is mended', async () => {
+        api.mockResolvedValueOnce({ status: 200, body: { open: true, terms: 'v1', routes: [] } });
+        const host = mountPage(RouteLibrary, { request: 'submit', viewer: await viewer(), tilesUrl: '/tiles' });
+        await vi.waitFor(() => expect(by(host, 'route-next')).toBeTruthy());
+        await click(by(host, 'route-next'));
+        const name = by(host, 'submission-title');
+        expect(name.required).toBe(true);
+        expect(name.labels![0]!.textContent).toContain(nb['community.editor.required']);
+        await change(name, ' ');
+        // Nothing is wrong before somebody has tried to go on.
+        expect([faultOf(name), by(host, 'route-next').disabled]).toEqual([undefined, false]);
+        await click(by(host, 'route-next'));
+        await vi.waitFor(() => expect(document.activeElement).toBe(name));
+        expect(faultOf(name)).toBe(nb['community.editor.title_missing']);
+        const line = document.getElementById(name.getAttribute('aria-describedby')!)!;
+        await click(by(host, 'route-next'));
+        // The same refusal again is a new line, which is read again.
+        await vi.waitFor(() => expect(line.isConnected).toBe(false));
+        expect(faultOf(name)).toBe(nb['community.editor.title_missing']);
+        // Enter in the field itself: the focus is there already, so the words have to be an alert.
+        await change(name, 'Coast');
+        expect(faultOf(name)).toBeUndefined();
+        await change(name, '');
+        await vi.waitFor(() => expect(host.querySelector('.plan-field [role=alert]')).toBeTruthy());
+
+        // A jump past the step comes back to the first field that is wrong, also one that is folded away.
+        await click(by(host, 'publish-step-0'));
+        await click(by(host, 'publish-step-3'));
+        await vi.waitFor(() => expect(document.activeElement).toBe(by(host, 'submission-title')));
+        const extra = host.querySelector<HTMLDetailsElement>('.publish-extra')!;
+        expect(extra.open).toBe(false);
+        await change(by(host, 'submission-title'), 'Coast');
+        await change(by(host, 'submission-minutes'), '1.5');
+        await click(by(host, 'route-next'));
+        await vi.waitFor(() => expect(document.activeElement).toBe(by(host, 'submission-minutes')));
+        expect(extra.open).toBe(true);
+        expect(faultOf(by(host, 'submission-minutes'))).toBe(nb['community.editor.time_whole']);
+        await change(by(host, 'submission-minutes'), '90');
+        await click(by(host, 'route-next'));
+        expect(by(host, 'publish-step-2').getAttribute('aria-current')).toBe('step');
+    });
+
+    it('calls each step by what it shows, says which are finished and names the groups of boxes', async () => {
+        api.mockResolvedValueOnce({ status: 200, body: { open: true, terms: 'v1', routes: [] } });
+        const host = mountPage(RouteLibrary, { request: 'submit', viewer: await viewer(), tilesUrl: '/tiles' });
+        await vi.waitFor(() => expect(by(host, 'route-next')).toBeTruthy());
+        await click(by(host, 'route-next'));
+        const steps = [...host.querySelectorAll('.publish-steps button')];
+        const words = (step: Element) => [...step.children].map((part) => part.textContent!.trim()).filter(Boolean);
+        expect(words(steps[0]!)).toEqual([nb['community.editor.choose'], nb['community.editor.done']]);
+        expect(words(steps[1]!)).toEqual(['2', nb['community.editor.details']]);
+        expect(steps.some((step) => step.hasAttribute('aria-label'))).toBe(false);
+        expect(steps.map((step) => step.getAttribute('aria-current'))).toEqual([null, 'step', null, null]);
+        const january = host.querySelector('.plan-months')!.closest('fieldset')!;
+        expect(january.querySelector('legend')!.textContent).toBe(nb['community.editor.months']);
+        expect(host.querySelector('.publish-suitable')!.getAttribute('aria-label')).toBe(
+            nb['community.editor.amend_suitable'],
         );
     });
 
@@ -1348,7 +1448,7 @@ describe('proposing changes to a published route', () => {
             });
             await vi.waitFor(() => expect(by(host, 'route-next')).toBeTruthy());
             expect(by(host, 'publish-start')).toBeNull();
-            expect(host.querySelector('.publish-steps li[aria-current="step"]')?.textContent).toContain(
+            expect(host.querySelector('.publish-steps [aria-current="step"]')?.textContent).toContain(
                 nb['community.editor.details'],
             );
             expect(host.querySelectorAll('.publish-steps li')).toHaveLength(3);
@@ -1726,6 +1826,25 @@ describe('the private route library', () => {
         expect(load.mock.calls[0]![0]).toEqual({ id: 'rescued', revision: 1, route: renamed });
         expect(saved).toHaveBeenCalledExactlyOnceWith({ plan_id: project.id, plan_revision: 2, route: renamed });
     });
+    it('says at the field that a title is missing, and sends nothing', async () => {
+        const host = mountPage(RouteLibrary, { request: 'save', viewer: await viewer(), tilesUrl: '/tiles' });
+        await vi.waitFor(() => expect(by(host, 'save-plan')).toBeTruthy());
+        const sent = api.mock.calls.length;
+        await change(by(host, 'plan-title'), '  ');
+        await click(by(host, 'save-plan'));
+        const field = by(host, 'plan-title');
+        await vi.waitFor(() => expect(document.activeElement).toBe(field));
+        expect(field.getAttribute('aria-invalid')).toBe('true');
+        const fault = document.getElementById(field.getAttribute('aria-describedby')!)!;
+        expect(fault.textContent!.trim()).toBe(nb['community.editor.title_missing']);
+        // The same refusal again is a new line, which is read again.
+        await click(by(host, 'save-plan'));
+        await vi.waitFor(() => expect(fault.isConnected).toBe(false));
+        expect(document.getElementById(fault.id)!.textContent!.trim()).toBe(nb['community.editor.title_missing']);
+        expect(api.mock.calls.length).toBe(sent);
+        await change(field, 'Estuary');
+        expect(field.hasAttribute('aria-invalid')).toBe(false);
+    });
     it('still opens the other route after the work was saved as a new one', async () => {
         const close = vi.fn();
         const load = vi.fn();
@@ -1896,5 +2015,105 @@ describe('the private route library', () => {
         await click(by(host, 'save-plan'));
         await vi.waitFor(() => expect(load).toHaveBeenCalledWith(copy, planBytes(route), expect.any(Function)));
         expect(api).toHaveBeenNthCalledWith(2, 'POST', 'route-plans', { plan_id: project.id, plan_revision: 2, route });
+    });
+});
+
+describe('the focus from one view of the library to the next', () => {
+    const forest = { title: 'Forest', id: 'a', revision: 1, distance_m: 1000, updated_at: '2026-01-01' };
+    const coast = { ...forest, title: 'Coast', id: 'b' };
+    const focused = () => document.activeElement as HTMLElement;
+    /** Press it as the keyboard does: the button has the focus, and is gone with the view it stood in. */
+    const press = (host: HTMLElement, words: string, row?: string) => {
+        const from = row ? host.querySelector(`[data-row="${row}"]`)! : host;
+        const button = [...from.querySelectorAll('button')].find(({ textContent }) => textContent?.trim() === words)!;
+        button.focus();
+        button.click();
+    };
+
+    it('follows a private route into each question and back to its row', async () => {
+        api.mockResolvedValue({ status: 200, body: { plans: [forest, coast] } });
+        const host = mountPage(RouteLibrary, { request: 'library', tilesUrl: '/tiles' });
+        await vi.waitFor(() => expect(host.querySelectorAll('article')).toHaveLength(2));
+        press(host, nb['community.editor.rename'], 'b');
+        await vi.waitFor(() => expect(focused().matches('input[required]')).toBe(true));
+        press(host, nb['community.editor.back']);
+        const row = (id: string) => host.querySelector(`[data-row="${id}"] .plan-entry`);
+        await vi.waitFor(() => expect(focused()).toBe(row('b')));
+        press(host, nb['community.editor.delete'], 'b');
+        await vi.waitFor(() => expect(focused().textContent).toBe('Coast'));
+        // The button that deletes says what, and what follows.
+        const button = host.querySelector('form .primary')!;
+        const described = button.getAttribute('aria-describedby')!.split(' ');
+        expect(described.map((id) => document.getElementById(id)!.textContent!.trim())).toEqual([
+            'Coast',
+            nb['community.editor.delete_private'],
+        ]);
+        api.mockResolvedValue({ status: 200, body: { plans: [forest] } });
+        press(host, nb['community.editor.delete']);
+        // The row is gone, so the list itself has the focus.
+        await vi.waitFor(() => expect(host.querySelectorAll('article')).toHaveLength(1));
+        await vi.waitFor(() => expect(focused().textContent!.trim()).toBe(nb['community.editor.plans']));
+        expect(focused().getAttribute('aria-pressed')).toBe('true');
+    });
+
+    it('stays on the chosen list, and on an arrow that reaches the end of it', async () => {
+        const suggestion = { ...forest, preview: [], status: 'accepted', published: true, reason: null };
+        const routes = ['a', 'b', 'c', 'd'].map((id) => ({ ...suggestion, id, title: 'Route ' + id }));
+        api.mockResolvedValue({ status: 200, body: { open: true, terms: 'v1', routes, plans: [forest] } });
+        const host = mountPage(RouteLibrary, { request: 'library', tilesUrl: '/tiles' });
+        await vi.waitFor(() => expect(host.querySelectorAll('article')).toHaveLength(1));
+        press(host, nb['community.editor.submissions']);
+        await vi.waitFor(() => expect(host.querySelectorAll('article')).toHaveLength(3));
+        await vi.waitFor(() => expect(focused().getAttribute('aria-pressed')).toBe('true'));
+        const older = by(host, 'suggestion-older');
+        older.focus();
+        await click(older);
+        expect(host.querySelectorAll('article')).toHaveLength(1);
+        expect([focused(), older.getAttribute('aria-disabled')]).toEqual([older, 'true']);
+        await click(older);
+        expect(host.querySelectorAll('article')).toHaveLength(1);
+        api.mockResolvedValue({ status: 200, body: { plans: [forest] } });
+        press(host, nb['community.editor.plans']);
+        await vi.waitFor(() => expect(focused().textContent!.trim()).toBe(nb['community.editor.plans']));
+    });
+
+    it('reads the thanks when a route has been sent', async () => {
+        api.mockResolvedValueOnce({ status: 200, body: { open: true, terms: 'v1', routes: [] } });
+        const host = mountPage(RouteLibrary, { request: 'submit', viewer: await viewer(), tilesUrl: '/tiles' });
+        await vi.waitFor(() => expect(by(host, 'route-next')).toBeTruthy());
+        await click(by(host, 'publish-step-3'));
+        await click(by(host, 'route-walked'));
+        await click(by(host, 'route-accepted'));
+        api.mockResolvedValueOnce({ status: 200, body: { id: 'submitted', revision: 1 } });
+        by(host, 'route-next').focus();
+        by(host, 'route-next').click();
+        await vi.waitFor(() => expect(focused().textContent!.trim()).toBe(nb['community.editor.sent_note']));
+    });
+
+    it('stays by the date when it is taken away, and on a month arrow that has come to the end', async () => {
+        api.mockResolvedValueOnce({ status: 200, body: { open: true, terms: 'v1', routes: [] } });
+        const host = mountPage(RouteLibrary, { request: 'submit', viewer: await viewer(), tilesUrl: '/tiles' });
+        await vi.waitFor(() => expect(by(host, 'route-next')).toBeTruthy());
+        await click(by(host, 'route-next'));
+        await click(by(host, 'submission-date'));
+        const arrow = (key: 'prev' | 'next') =>
+            host.querySelector<HTMLButtonElement>(`[aria-label="${nb[`community.editor.${key}_month`]}"]`)!;
+        const shown = () => host.querySelector('[role=grid]')!.getAttribute('aria-label');
+        const month = shown();
+        await click(arrow('prev'));
+        arrow('next').focus();
+        await click(arrow('next'));
+        expect([shown(), focused(), arrow('next').getAttribute('aria-disabled')]).toEqual([
+            month,
+            arrow('next'),
+            'true',
+        ]);
+        await click(arrow('next'));
+        expect(shown()).toBe(month);
+        await click(by(host, 'walk-today'));
+        const clear = by(host, 'submission-date-clear');
+        clear.focus();
+        await click(clear);
+        await vi.waitFor(() => expect(focused()).toBe(by(host, 'submission-date')));
     });
 });

@@ -103,7 +103,11 @@ const SIGNED_IN: [&str; 5] = ["/statistikk", "/profil", "/profil/", "/venner", "
 /// The shared header with inline flags and a check for the chosen language measures 36,715 / 36,721 / 36,921 / 36,784.
 /// No photo is requested, even after a theme change (tests/browser/front-page.spec.ts).
 /// The contribution question and its inline repository link bring this to 37,131 / 37,142 / 37,323 / 37,198.
-const ABOUT_BYTES: usize = 37_510;
+/// The link past the header, the foot that leads to the other pages and a menu that closes with Escape bring this to
+/// 39,477 / 39,518 / 39,708 / 39,621.
+/// Room in the header for words set wide apart, dialog titles that break and a foot that shares its lines evenly:
+/// 39,699 / 39,737 / 39,931 / 39,844.
+const ABOUT_BYTES: usize = 40_130;
 
 /// Every public page in every language: the page, the language and the address.
 fn addresses() -> Vec<(PublicPage, Locale, String)> {
@@ -582,6 +586,45 @@ fn without_scripts(html: &str) -> String {
     read
 }
 
+/// Every reading page can be found from every other, and its first link leads past the header (WCAG 2.4.1 and 2.4.5). The
+/// front page leaves the routes out, which would give its links a third row on a phone. The map and the GPX tool have menus.
+#[laravel::test]
+async fn the_reading_pages_lead_to_one_another_from_the_foot(app: Application) {
+    for (page, locale, address) in addresses() {
+        if matches!(page, PublicPage::Map | PublicPage::Gpx) {
+            continue;
+        }
+        let html = app.get(&address).await.text();
+        let first = html.find("<a ").expect("a link");
+        let skip = format!(r##"<a class="skip" href="#main">{}</a>"##, locale.t("common.skip"));
+        assert!(html[first..].starts_with(&skip), "{address}: the first link");
+        assert!(html.contains(r#"<main id="main" tabindex="-1""#), "{address}");
+
+        let foot = html
+            .rsplit_once(r#"<footer class="quiet-foot wrap">"#)
+            .expect("a foot")
+            .1;
+        for (to, label) in [
+            (PublicPage::Gpx, "nav.gpx"),
+            (PublicPage::Routes, "route_page.heading"),
+            (PublicPage::About, "nav.about"),
+            (PublicPage::Changelog, "changelog.heading"),
+            (PublicPage::Sources, "sources.heading"),
+            (PublicPage::Privacy, "nav.about_privacy"),
+            (PublicPage::Terms, "nav.about_terms"),
+            (PublicPage::Accessibility, "nav.about_accessibility"),
+        ] {
+            let link = format!(r#"<a href="{}">{}</a>"#, locale.path(to.path()), locale.t(label));
+            let left_out = page == PublicPage::Front && to == PublicPage::Routes;
+            assert_eq!(foot.contains(&link), !left_out, "{address}: {link}");
+        }
+        assert!(
+            !foot.contains("/teknologi"),
+            "{address}: the hidden page is never linked"
+        );
+    }
+}
+
 /// Most AI crawlers run no scripts, so the words must be in the HTML: one heading, and what the page is for.
 #[laravel::test]
 async fn every_public_page_can_be_read_without_scripts(app: Application) {
@@ -600,6 +643,7 @@ async fn every_public_page_can_be_read_without_scripts(app: Application) {
             PublicPage::Routes => ["route_page.heading", "route_page.intro"],
             PublicPage::Privacy => ["legal.privacy.heading", "legal.privacy.intro"],
             PublicPage::Terms => ["legal.terms.heading", "legal.terms.intro"],
+            PublicPage::Accessibility => ["accessibility.heading", "accessibility.intro"],
         };
         for key in words {
             assert!(body.contains(&format!(">{}</", locale.t(key))), "{address}: {key}");

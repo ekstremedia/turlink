@@ -143,7 +143,7 @@ export function mapResources(style: StyleJson, tilesUrl: string, origin: string,
 }
 
 /** Strips the «Terrain:» label the style puts in front of its terrain credit: kart3d adds its own, translated. */
-function withoutLabel(credit: string): string {
+export function withoutLabel(credit: string): string {
     return credit.replace(/^\s*Terrain:\s*/, '');
 }
 

@@ -4,10 +4,18 @@ export { default as ReportDialog } from '../components/routes/ReportDialog.vue';
 export { default as PlacementMap } from './PhotoMap.vue';
 export { positioner as measurePlacement } from './prepare';
 
-/** One pending upload per destination, and a separate position edit for each owned photo. */
+/** A photo that is ready to send, and what its walker says it shows. */
+interface Ready {
+    image: Awaited<ReturnType<typeof prepare>>;
+    description: string;
+}
+/** One pending upload per destination, and a separate edit for each owned photo. Without `place` its pin was not moved. */
 export interface PhotoDraft {
-    upload?: { files: File[]; images: Awaited<ReturnType<typeof prepare>>[]; current: number };
-    edits: Map<string, { photo: Pick<Photo, 'lon' | 'lat' | 'method'>; place: PhotoPlace | null }>;
+    upload?: { files: File[]; images: Ready[]; current: number };
+    edits: Map<
+        string,
+        { photo: Pick<Photo, 'lon' | 'lat' | 'method' | 'description'>; place?: PhotoPlace | null; description: string }
+    >;
 }
 </script>
 
@@ -15,15 +23,17 @@ export interface PhotoDraft {
 // One route, one active position. Neither the photo grid nor the full image loads with the map.
 import type { useDialogDraft } from '../dialog-draft';
 import { atMarker } from './place';
+import { alongText, DESCRIPTION_LENGTH, oneLine, photoWords } from './words';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, useId, useTemplateRef, watch } from 'vue';
 import PhotoMap from './PhotoMap.vue';
 import { loadCommunityTexts } from '../community';
 import PlaceIcon from '../components/PlaceIcon.vue';
 import AppDialog from '../components/ui/AppDialog.vue';
 import AppIcon from '../components/ui/AppIcon.vue';
+import SaidLine from '../components/ui/SaidLine.vue';
+import { giveFocus, holdFocus } from '../focus';
 import { useI18n, type I18n } from '../i18n';
 import { canMove, settled } from '../motion';
-import { distanceKmText, metresText } from '../record/format';
 import { libraryAccount } from '../route-library/account';
 import { routeDrawing } from '../trips/geometry';
 import {
@@ -69,6 +79,7 @@ const panel = useTemplateRef<HTMLElement>('panel');
 const body = useTemplateRef<HTMLElement>('body');
 const picker = useTemplateRef<HTMLInputElement>('picker');
 const noteId = useId();
+const describeId = useId();
 const life = new AbortController();
 const open = ref(true);
 const loading = ref(true);
@@ -106,18 +117,14 @@ const activeId = ref<string>();
 // One-based, like the label and the button's place in the grid. Zero returns to the gallery.
 const selected = computed(() => photos.value.findIndex((photo) => photo.id === activeId.value) + 1);
 const active = computed(() => photos.value[selected.value - 1]);
-const photoPlace = computed(() => {
-    const photo = active.value;
-    return (
-        props.target.place ??
-        (photo?.place_kind ? props.target.places?.find((place) => atMarker(photo, place)) : undefined)
-    );
-});
+const placeOf = (photo?: Photo) =>
+    props.target.place ??
+    (photo?.place_kind ? props.target.places?.find((place) => atMarker(photo, place)) : undefined);
+const photoPlace = computed(() => placeOf(active.value));
 const editable = computed(() => !!active.value && owned.value.has(active.value.id));
 const mode = ref<'view' | 'edit' | 'delete'>('view');
-type Prepared = Awaited<ReturnType<typeof prepare>>;
 const pending = shallowRef<File[]>([]);
-const previews = shallowRef<{ image: Prepared; url: string }[]>([]);
+const previews = shallowRef<(Ready & { url: string })[]>([]);
 const missing = computed(() => previews.value.findIndex(({ image }) => !image.place));
 const current = ref(0);
 const preview = computed(() => previews.value[current.value]);
@@ -133,6 +140,7 @@ function discard() {
 function review(index: number) {
     current.value = index;
     draft.value = preview.value?.image.place ?? null;
+    description.value = preview.value?.description ?? '';
     if (body.value) body.value.scrollTop = 0;
 }
 
@@ -163,6 +171,23 @@ const zoomLabel = computed(() =>
 const position = shallowRef<Awaited<ReturnType<typeof positioner>>>();
 const locating = ref(false);
 const draft = shallowRef<PhotoPlace | null>(null);
+/** The pin as it was when the edit began. Another object in `draft` is a pin that was moved. */
+let pinned: PhotoPlace | null = null;
+const moved = () => (draft.value === pinned ? undefined : draft.value);
+/** Whether the pin can be moved here. A photo of a place stays where the place is. */
+const movable = computed(
+    () => !props.target.place && !!position.value?.lengthM && (!!preview.value || !active.value?.place_kind),
+);
+/** What the open photo shows, as it is being written. */
+const description = ref('');
+function describe(event: Event) {
+    description.value = (event.target as HTMLInputElement).value;
+    if (preview.value) preview.value.description = description.value;
+}
+/** A new text on a photo that others see sends it back to the reviewers. */
+const rereviewed = computed(
+    () => isPublic.value && !!active.value && (!active.value.review || active.value.review === 'accepted'),
+);
 const placed = computed(() => {
     if (preview.value || mode.value === 'edit') return draft.value;
     const photo = active.value;
@@ -173,13 +198,7 @@ const placed = computed(() => {
 });
 const drawing = computed(() => routeDrawing(props.route.lines, 128, 12));
 const pin = computed(() => placed.value && drawing.value?.project(placed.value.lon, placed.value.lat));
-const distance = computed(() => {
-    const m = placed.value?.alongM ?? 0;
-    if (!Number.isFinite(m)) return '';
-    return t('community.photos.distance', {
-        distance: m < 1000 ? metresText(m, base.number) : distanceKmText(m, base.number),
-    });
-});
+const distance = computed(() => alongText(t, base.number, placed.value?.alongM ?? 0));
 
 // The same gallery also opens from individual place pins. Each is its own publication target.
 function draftKey() {
@@ -196,12 +215,11 @@ function dismiss() {
         if (pending.value.length) {
             saved.upload = {
                 files: pending.value,
-                images: previews.value.map(({ image }) => image),
+                images: previews.value.map(({ image, description }) => ({ image, description })),
                 current: current.value,
             };
         } else if (photo) {
-            const { id, lat, lon, method } = photo;
-            saved.edits.set(id, { photo: { lat, lon, method }, place: draft.value });
+            saved.edits.set(photo.id, { photo, place: moved(), description: description.value });
         }
         props.drafts.keep(key, saved);
     }
@@ -217,7 +235,7 @@ async function restore(account: Account) {
         if (upload.images.length) position.value = await positioner(props.route);
         if (!open.value || !account.current()) return false;
         pending.value = upload.files;
-        previews.value = upload.images.map((image) => ({ image, url: URL.createObjectURL(image.blob) }));
+        previews.value = upload.images.map((one) => ({ ...one, url: URL.createObjectURL(one.image.blob) }));
         review(upload.current);
         if (!isPublic.value) progress.value = t('community.photos.skipped', { count: upload.files.length });
         delete saved.upload;
@@ -226,20 +244,21 @@ async function restore(account: Account) {
     const id = selected ?? [...saved.edits.keys()].at(-1);
     if (!id || !saved.edits.has(id)) return false;
     const row = owned.value.get(id);
-    if (!row || !savedPosition(row)) {
+    const kept = row && savedEdit(row);
+    if (!kept) {
         saved.edits.delete(id);
         return false;
     }
     await select(row);
     // The placement helper can fail or arrive after another dismissal. Keep the edit for a retry.
-    if (open.value && account.current() && position.value) edit();
+    if (open.value && account.current() && (position.value || kept.place === undefined)) edit();
     return true;
 }
-function savedPosition(row: Photo) {
+function savedEdit(row: Photo) {
     const saved = props.drafts?.get(draftKey())?.edits.get(row.id);
     if (!saved) return;
-    const { lat, lon, method } = saved.photo;
-    if (row.lat === lat && row.lon === lon && row.method === method && !row.place_kind) return saved;
+    const { lat, lon, method, description } = saved.photo;
+    if (row.lat === lat && row.lon === lon && row.method === method && row.description === description) return saved;
 }
 
 let published: Photo[] | undefined;
@@ -329,13 +348,20 @@ onBeforeUnmount(() => {
 watch(() => [props.target.kind, props.target.id].join('/'), retire);
 
 // A control that opened a different step has left the screen. Give the keyboard a place in that step.
+const find = (selector: string) => panel.value?.querySelector<HTMLElement>(selector);
 function focus(selector: string) {
     void nextTick(() => {
-        if (open.value) panel.value?.querySelector<HTMLElement>(selector)?.focus();
+        if (open.value) find(selector)?.focus();
+    });
+}
+/** The same after work that the walker waited for, and may have left meanwhile. */
+function regain(...selectors: string[]) {
+    void nextTick(() => {
+        if (open.value) giveFocus(selectors.map((selector) => () => find(selector)));
     });
 }
 watch(mode, (next, previous) => {
-    if (next === 'edit') focus('input[type=range]');
+    if (next === 'edit') focus('.photo-step-title');
     else if (next === 'delete') focus('.photo-question');
     else if (active.value) focus(previous === 'delete' ? '.photo-actions .square' : '.photo-nav strong');
 });
@@ -353,7 +379,7 @@ function browse(event: KeyboardEvent) {
         event.preventDefault();
         event.stopPropagation();
         enlarged.value = false;
-        focus('.photo-frame');
+        focus('.photo-zoom');
         return;
     }
     const step = event.key === 'ArrowLeft' ? -1 : event.key === 'ArrowRight' ? 1 : 0;
@@ -369,7 +395,8 @@ function reason(error: unknown) {
         if (error.quota || error.status === 429) return t('community.editor.limit');
         if (error.status === 409 || error.status === 412) return t('community.photos.stale');
         if (error.status === 413) return t('community.photos.size');
-        if (error.status === 422) return t('community.photos.invalid');
+        // A change holds no file to choose again.
+        if (error.status === 422 && mode.value === 'view') return t('community.photos.invalid');
     }
     return t('community.editor.failed');
 }
@@ -389,6 +416,16 @@ function reviewLabel(photo: Photo) {
 function label(number: number) {
     return t('community.photos.photo', { number, total: photos.value.length });
 }
+/** What the open photo is called, or the one that is about to be sent. */
+const shownWords = computed(() => {
+    const place = preview.value ? props.target.place : photoPlace.value;
+    const known = [place?.name, placed.value && distance.value, props.title];
+    return preview.value
+        ? photoWords(t, { description: oneLine(description.value) }, current.value + 1, pending.value.length, known)
+        : photoWords(t, active.value ?? {}, selected.value, photos.value.length, known);
+});
+/** What is read after the number of the photo that was moved to, for whoever does not see it change. */
+const said = computed(() => active.value?.description || photoPlace.value?.name);
 async function select(photo?: Photo, before = selected.value) {
     if (busy.value && mode.value === 'view') return;
     if (body.value) body.value.scrollTop = 0;
@@ -413,6 +450,12 @@ async function select(photo?: Photo, before = selected.value) {
     }
 }
 const loadedImage = ref<string>();
+/** The photo could not be fetched. The button that lay over it goes with it. */
+function lose() {
+    void holdFocus(document.activeElement, nextTick(), [() => find('.photo-error button')]);
+    failedImage.value = true;
+    enlarged.value = false;
+}
 const mayApprove = computed(() => props.reviews !== undefined && active.value?.review === 'pending');
 // The owner's gallery takes precedence for editing. Only the guarded queue supplies a public profile.
 const sender = computed(() =>
@@ -430,6 +473,8 @@ async function approve() {
         const answer = await adminRequest('POST', base.path('/admin/reviews/photos'), {
             id: photo.id,
             action: 'approve',
+            // Refused if the sender has written something else since.
+            description: sender.value?.description,
         });
         if (answer.status !== 200 || answer.data.status !== 'accepted') {
             if (answer.status === 409) emit('changed');
@@ -459,11 +504,14 @@ async function choose() {
     if (body.value) body.value.scrollTop = 0;
     problem.value = progress.value = '';
     if (files.length + mine.value.length > MAX_PHOTOS) {
+        // The same refusal twice is said twice.
+        await nextTick();
         problem.value = t('community.photos.limit');
         return;
     }
     if (!isPublic.value) return upload(files);
     preparing.value = true;
+    regain('.photo-working');
     try {
         // Prepare sequentially. Keep compressed blobs for publication, never full-size camera bitmaps.
         for (const file of files) {
@@ -480,7 +528,8 @@ async function choose() {
                 await image.check(image.place);
                 if (life.signal.aborted) return;
             }
-            previews.value = [...previews.value, { image, url: URL.createObjectURL(image.blob) }];
+            const url = URL.createObjectURL(image.blob);
+            previews.value = [...previews.value, { image, description: '', url }];
         }
         pending.value = files;
         position.value = await positioner(props.route);
@@ -491,6 +540,7 @@ async function choose() {
     } finally {
         preparing.value = false;
         if (preview.value) focus('.photo-nav strong');
+        else regain('.photo-actions .primary');
     }
 }
 async function upload(files: File[]) {
@@ -499,6 +549,7 @@ async function upload(files: File[]) {
     if (isPublic.value && (missing.value >= 0 || files.length !== previews.value.length)) return;
     busy.value = uploading.value = true;
     completed.value = 0;
+    regain('.photo-working');
     let skipped = 0;
     const finished = new Set<number>();
     const added: Photo[] = [];
@@ -506,9 +557,11 @@ async function upload(files: File[]) {
         if (!account.current() || !open.value) break;
         progress.value = t('community.photos.uploading', { number: i + 1, total: files.length });
         try {
-            const prepared = previews.value[i]?.image ?? (await prepare(file, props.route));
+            const ready = previews.value[i];
+            const prepared = ready?.image ?? (await prepare(file, props.route));
             if (!account.current() || !open.value) break;
-            const photo = await savePhoto(account, props.target, prepared, prepared.place, prepared.check);
+            const change = { place: prepared.place, description: oneLine(ready?.description ?? '') };
+            const photo = await savePhoto(account, props.target, prepared, change, prepared.check);
             if (!account.current()) break;
             mine.value = [photo, ...mine.value];
             finished.add(i);
@@ -525,7 +578,15 @@ async function upload(files: File[]) {
             if (!isPublic.value) finished.add(i);
         }
     }
-    progress.value = skipped && files.length > 1 ? t('community.photos.skipped', { count: skipped }) : '';
+    progress.value =
+        files.length > 1
+            ? [
+                  added.length && t('community.photos.added', { count: added.length }),
+                  skipped && t('community.photos.skipped', { count: skipped }),
+              ]
+                  .filter(Boolean)
+                  .join(' ')
+            : '';
     busy.value = false;
     if (added.length && account.current()) {
         if (isPublic.value && added.length === files.length) {
@@ -546,11 +607,16 @@ async function upload(files: File[]) {
         return false;
     });
     review(Math.max(0, Math.min(current.value, pending.value.length - 1)));
+    // To what could not be sent, to the one photo that was added, or to the first of them in the gallery.
+    const arrived = photos.value.findIndex((photo) => added.includes(photo)) + 1;
+    regain('.photo-nav strong', `.photo-grid button:nth-child(${arrived})`, '.photo-actions .primary');
 }
 function edit() {
     const row = active.value!;
-    const saved = savedPosition(row);
-    draft.value = saved ? saved.place : (placed.value ?? position.value!.at(0));
+    const saved = savedEdit(row);
+    pinned = placed.value;
+    draft.value = saved?.place === undefined ? pinned : saved.place;
+    description.value = saved?.description ?? row.description ?? '';
     props.drafts?.get(draftKey())?.edits.delete(row.id);
     mode.value = 'edit';
     problem.value = '';
@@ -561,6 +627,11 @@ function setPlace(place: PhotoPlace | null) {
         preview.value.image.place = place;
         previews.value = [...previews.value];
     }
+}
+/** Without a pin there is none to remove, and the button is off. The slider places it again. */
+function clear(event: Event) {
+    void holdFocus(event.target, nextTick(), [() => find('input[type=range]')]);
+    setPlace(null);
 }
 function slide(event: Event) {
     setPlace(position.value!.at((event.target as HTMLInputElement).valueAsNumber));
@@ -582,11 +653,19 @@ async function apply() {
             await select(undefined, before);
             progress.value = t('community.photos.deleted');
         } else if (mode.value === 'edit') {
-            const updated = await savePhoto(account, props.target, photo, draft.value, position.value!.check);
-            if (!account.current()) return;
-            mine.value = mine.value.map((row) => (row.id === photo.id ? updated : row));
+            // Only what is new: a pin that stays needs no check, and a text that stays no review.
+            const place = moved();
+            const text = oneLine(description.value);
+            const words = text === (photo.description ?? '') ? undefined : text;
+            if (place !== undefined || words !== undefined) {
+                const change = { place, description: words };
+                const check = (place: PhotoPlace | null) => position.value!.check(place);
+                const updated = await savePhoto(account, props.target, photo, change, check);
+                if (!account.current()) return;
+                mine.value = mine.value.map((row) => (row.id === photo.id ? updated : row));
+                emit('changed');
+            }
             mode.value = 'view';
-            emit('changed');
         }
     } catch (error) {
         problem.value = reason(error);
@@ -605,26 +684,35 @@ async function apply() {
             data-testid="route-photo-gallery"
             @keydown="browse"
         >
-            <div v-if="uploading || preparing" class="photo-body" role="status">
-                <span>{{ preparing ? t('community.photos.loading') : progress }}</span>
-                <progress
-                    :aria-label="preparing ? t('community.photos.loading') : progress"
-                    :value="completed || undefined"
-                    :max="pending.length || 1"
-                />
+            <!-- A region that says something is there before its words, or a screen reader passes over them. -->
+            <div role="status" class="empty:absolute">
+                <div v-if="uploading || preparing" class="photo-body photo-working" tabindex="-1">
+                    <span>{{ preparing ? t('community.photos.loading') : progress }}</span>
+                    <progress
+                        :aria-label="preparing ? t('community.photos.loading') : progress"
+                        :value="completed || undefined"
+                        :max="pending.length || 1"
+                    />
+                </div>
             </div>
-            <div v-else ref="body" class="photo-body" :aria-busy="loading || busy">
+            <div v-if="!uploading && !preparing" ref="body" class="photo-body" :aria-busy="loading || busy">
                 <strong
                     v-if="title && !enlarged && !mapping && !(active && target.place && mode === 'view')"
                     class="photo-title"
                     >{{ title }}</strong
                 >
-                <p v-if="loading" role="status">{{ words ? t('community.photos.loading') : '…' }}</p>
-                <template v-else-if="!unavailable && words">
+                <div role="status" class="empty:absolute">
+                    <p v-if="loading">{{ words ? t('community.photos.loading') : '…' }}</p>
+                </div>
+                <template v-if="!loading && !unavailable && words">
                     <template v-if="mapping">
                         <PhotoMap :lines="route.lines" :point="placed" :t="t" @pick="pick" />
                         <div class="photo-reference">
-                            <img v-if="preview || active" :src="preview?.url ?? src(active!, 'thumbnail')" alt="" />
+                            <img
+                                v-if="preview || active"
+                                :src="preview?.url ?? src(active!, 'thumbnail')"
+                                :alt="shownWords"
+                            />
                             <div>
                                 <strong>{{ placed ? distance : t('community.photos.unplaced') }}</strong>
                                 <p class="photo-note">{{ t('community.photos.place_map') }}</p>
@@ -641,13 +729,12 @@ async function apply() {
                                 v-for="(photo, i) in photos"
                                 :key="photo.id"
                                 type="button"
-                                :aria-label="label(i + 1)"
-                                :disabled="busy"
+                                :aria-disabled="busy || undefined"
                                 @click="select(photo)"
                             >
                                 <img
                                     :src="src(photo, 'thumbnail')"
-                                    :alt="label(i + 1)"
+                                    :alt="photoWords(t, photo, i + 1, photos.length, [placeOf(photo)?.name])"
                                     loading="lazy"
                                     decoding="async"
                                 />
@@ -657,9 +744,17 @@ async function apply() {
                             </button>
                         </div>
                         <template v-if="active">
-                            <strong v-if="reviewLabel(active)" class="photo-status" :class="marks?.get(active.id)">{{
-                                reviewLabel(active)
-                            }}</strong>
+                            <h3 v-if="mode === 'edit'" class="photo-step-title sr-only" tabindex="-1">
+                                {{ t('community.photos.change') }}
+                            </h3>
+                            <div role="status" class="empty:absolute">
+                                <strong
+                                    v-if="reviewLabel(active)"
+                                    class="photo-status"
+                                    :class="marks?.get(active.id)"
+                                    >{{ reviewLabel(active) }}</strong
+                                >
+                            </div>
                             <div v-if="mode === 'view'" class="photo-nav">
                                 <button
                                     type="button"
@@ -672,7 +767,9 @@ async function apply() {
                                 >
                                     <AppIcon name="chevron-right" class="photo-prev" />
                                 </button>
-                                <strong aria-live="polite" tabindex="-1">{{ label(selected) }}</strong>
+                                <strong aria-live="polite" aria-atomic="true" tabindex="-1"
+                                    >{{ label(selected) }}<span v-if="said" class="sr-only">: {{ said }}</span></strong
+                                >
                                 <button
                                     type="button"
                                     class="square"
@@ -686,38 +783,45 @@ async function apply() {
                                 </button>
                             </div>
                             <div v-if="failedImage" class="photo-error">
-                                <p>{{ t('community.photos.failed') }}</p>
-                                <button type="button" class="btn outline" @click="failedImage = false">
+                                <p role="alert">{{ t('community.photos.failed') }}</p>
+                                <button
+                                    type="button"
+                                    class="btn outline"
+                                    @click="
+                                        failedImage = false;
+                                        focus('.photo-zoom');
+                                    "
+                                >
                                     {{ t('community.photos.retry') }}
                                 </button>
                             </div>
-                            <button
-                                v-else
-                                type="button"
-                                class="photo-frame"
-                                :aria-label="zoomLabel"
-                                :title="zoomLabel"
-                                :aria-expanded="enlarged"
-                                :disabled="mode !== 'view'"
-                                @click="enlarged = !enlarged"
-                            >
+                            <!-- The button lies over the photo and not round it, so that the photo keeps its own words. -->
+                            <div v-else class="photo-frame">
                                 <img
                                     :key="active.id"
                                     :src="src(active, 'image')"
-                                    :alt="label(selected)"
+                                    :alt="shownWords"
                                     class="photo-large"
                                     @load="loadedImage = active.id"
                                     decoding="async"
-                                    @error="
-                                        failedImage = true;
-                                        enlarged = false;
-                                    "
+                                    @error="lose"
                                 />
-                            </button>
+                                <button
+                                    v-if="mode === 'view'"
+                                    type="button"
+                                    class="photo-zoom"
+                                    :aria-label="zoomLabel"
+                                    :title="zoomLabel"
+                                    :aria-expanded="enlarged"
+                                    @click="enlarged = !enlarged"
+                                ></button>
+                            </div>
                             <p v-if="mode === 'delete'" :id="noteId" class="photo-question" tabindex="-1">
                                 {{ isPublic ? t('community.photos.delete_public') : t('community.photos.delete') }}
                             </p>
                             <template v-else-if="!enlarged">
+                                <!-- Approving the photo publishes these words too. -->
+                                <p v-if="sender?.description">{{ sender.description }}</p>
                                 <p
                                     v-if="sender?.photographer || active.photographer || active.taken_at_ms != null"
                                     class="photo-credit"
@@ -767,9 +871,9 @@ async function apply() {
                                     v-if="pending.length > 1"
                                     type="button"
                                     class="square"
-                                    :disabled="!current"
+                                    :aria-disabled="!current || undefined"
                                     :aria-label="t('community.photos.previous')"
-                                    @click="review(current - 1)"
+                                    @click="current && review(current - 1)"
                                 >
                                     <AppIcon name="chevron-right" class="photo-prev" />
                                 </button>
@@ -780,14 +884,14 @@ async function apply() {
                                     v-if="pending.length > 1"
                                     type="button"
                                     class="square"
-                                    :disabled="current + 1 === pending.length"
+                                    :aria-disabled="current + 1 === pending.length || undefined"
                                     :aria-label="t('community.photos.next')"
-                                    @click="review(current + 1)"
+                                    @click="current + 1 < pending.length && review(current + 1)"
                                 >
                                     <AppIcon name="chevron-right" />
                                 </button>
                             </div>
-                            <img class="photo-large" :src="preview.url" :alt="pending[current]!.name" />
+                            <img class="photo-large" :src="preview.url" :alt="shownWords" />
                         </template>
                         <template v-else>
                             <p v-if="!photos.length && (session || isPublic)">{{ t('community.photos.empty') }}</p>
@@ -801,6 +905,24 @@ async function apply() {
                                 <p :id="noteId" class="photo-note">{{ t('community.photos.details') }}</p>
                             </template>
                         </template>
+                        <div v-if="preview || (active && mode === 'edit')" class="photo-describe">
+                            <label :for="describeId">{{ t('community.photos.describe') }}</label>
+                            <input
+                                :id="describeId"
+                                type="text"
+                                autocomplete="off"
+                                data-testid="photo-description"
+                                :value="description"
+                                :maxlength="DESCRIPTION_LENGTH"
+                                :aria-describedby="describeId + '-why'"
+                                :readonly="busy"
+                                @input="describe"
+                            />
+                            <p :id="describeId + '-why'" class="photo-note">
+                                {{ t('community.photos.describe_why') }}
+                                <template v-if="rereviewed">{{ t('community.photos.describe_review') }}</template>
+                            </p>
+                        </div>
                         <div
                             :class="{ 'photo-confirmation': preview }"
                             v-if="(active && mode !== 'delete' && !enlarged) || preview"
@@ -821,7 +943,7 @@ async function apply() {
                                     <circle v-if="pin" :cx="pin.x" :cy="pin.y" r="7" />
                                 </svg>
                                 <button
-                                    v-if="!target.place && drawing && position?.lengthM && (preview || mode === 'edit')"
+                                    v-if="movable && drawing && (preview || mode === 'edit')"
                                     class="photo-expand"
                                     type="button"
                                     :aria-label="t('community.photos.expand')"
@@ -831,12 +953,12 @@ async function apply() {
                                     <AppIcon name="scan" :size="18" />
                                 </button>
                                 <div>
-                                    <span v-if="locating" role="status">{{ t('community.photos.loading') }}</span>
-                                    <strong v-else-if="photoPlace" class="photo-place-name">
+                                    <span role="status">{{ locating ? t('community.photos.loading') : '' }}</span>
+                                    <strong v-if="!locating && photoPlace" class="photo-place-name">
                                         <PlaceIcon :kind="photoPlace.place_kind" badge />
                                         <span>{{ photoPlace.name }}</span>
                                     </strong>
-                                    <strong v-else>{{
+                                    <strong v-else-if="!locating">{{
                                         placed ? t(`community.photos.${placed.method}`) : t('community.photos.unplaced')
                                     }}</strong>
                                     <p v-if="placed">{{ distance }}</p>
@@ -852,17 +974,11 @@ async function apply() {
                             </div>
                         </div>
                     </template>
-                    <template
-                        v-if="
-                            !target.place &&
-                            position?.lengthM &&
-                            (mapping || mode === 'edit' || (preview && draft?.method !== 'gps'))
-                        "
-                    >
+                    <template v-if="movable && (mapping || mode === 'edit' || (preview && draft?.method !== 'gps'))">
                         <input
                             type="range"
                             :value="draft?.alongM ?? 0"
-                            :max="position.lengthM"
+                            :max="position!.lengthM"
                             min="0"
                             step="any"
                             :aria-label="t('community.photos.edit')"
@@ -874,11 +990,18 @@ async function apply() {
                     </template>
                 </template>
             </div>
-            <p v-if="progress && !uploading" role="status">{{ progress }}</p>
-            <p v-if="problem" role="alert">{{ problem }}</p>
-            <p v-if="pending.length && missing >= 0 && !uploading && !mapping" role="status">
-                {{ t('community.photos.required', { number: missing + 1 }) }}
-            </p>
+            <SaidLine :text="!uploading && progress" role="status" />
+            <SaidLine :text="problem" role="alert" />
+            <SaidLine
+                :text="
+                    pending.length > 0 &&
+                    missing >= 0 &&
+                    !uploading &&
+                    !mapping &&
+                    t('community.photos.required', { number: missing + 1 })
+                "
+                role="status"
+            />
             <div
                 v-if="!loading && words && !enlarged && !uploading && !preparing"
                 class="photo-actions"
@@ -892,44 +1015,49 @@ async function apply() {
                         {{ t('community.editor.done') }}
                     </button>
                 </template>
-                <button v-else-if="unavailable" type="button" class="btn primary" @click="start">
+                <button
+                    v-else-if="unavailable"
+                    type="button"
+                    class="btn primary"
+                    @click="
+                        holdFocus($event.target, start(), [
+                            () => find('.photo-grid button'),
+                            () => find('.photo-actions .primary'),
+                        ])
+                    "
+                >
                     {{ t('community.photos.retry') }}
                 </button>
                 <template v-else-if="active && mode === 'view'">
                     <button type="button" class="btn outline" @click="select()">
                         {{ t('community.photos.gallery') }}
                     </button>
+                    <!-- The pin has to be known before it can be left alone or moved. -->
+                    <button v-if="editable && !locating" type="button" class="btn outline" @click="edit">
+                        {{ t('community.photos.change') }}
+                    </button>
                     <button
                         v-if="mayApprove"
                         type="button"
                         class="btn primary"
                         :disabled="busy || failedImage || loadedImage !== active.id"
-                        @click="approve"
+                        @click="holdFocus($event.target, approve())"
                     >
                         {{ t('community.photos.approve') }}
                     </button>
-                    <template v-if="editable">
-                        <button
-                            v-if="position?.lengthM && !active.place_kind"
-                            type="button"
-                            class="btn outline"
-                            @click="edit"
-                        >
-                            {{ t('community.photos.edit') }}
-                        </button>
-                        <button
-                            type="button"
-                            class="square"
-                            :title="t('community.editor.delete')"
-                            :aria-label="t('community.editor.delete')"
-                            @click="
-                                mode = 'delete';
-                                problem = '';
-                            "
-                        >
-                            <AppIcon name="trash-2" />
-                        </button>
-                    </template>
+                    <button
+                        v-if="editable"
+                        type="button"
+                        class="square"
+                        :title="t('community.editor.delete')"
+                        :aria-label="t('community.editor.delete')"
+                        @click="
+                            mode = 'delete';
+                            problem = '';
+                        "
+                    >
+                        <AppIcon name="trash-2" />
+                    </button>
                 </template>
                 <template v-else-if="active">
                     <button
@@ -944,11 +1072,11 @@ async function apply() {
                         {{ t('community.editor.back') }}
                     </button>
                     <button
-                        v-if="mode === 'edit' && !isPublic"
+                        v-if="mode === 'edit' && !isPublic && movable"
                         type="button"
                         class="btn outline"
                         :disabled="!draft || busy"
-                        @click="setPlace(null)"
+                        @click="clear"
                     >
                         {{ t('community.photos.clear') }}
                     </button>
@@ -956,9 +1084,9 @@ async function apply() {
                         type="button"
                         class="btn"
                         :class="mode === 'delete' ? 'danger' : 'primary'"
-                        :disabled="busy || (isPublic && mode === 'edit' && !draft)"
+                        :disabled="busy"
                         :aria-describedby="mode === 'delete' ? noteId : undefined"
-                        @click="apply"
+                        @click="holdFocus($event.target, apply())"
                     >
                         {{ mode === 'delete' ? t('community.editor.delete') : t('community.photos.save') }}
                     </button>
@@ -979,13 +1107,13 @@ async function apply() {
                         {{ t('community.editor.back') }}
                     </button>
                     <button
-                        v-if="preview && !target.place && draft?.method !== 'gps' && position?.lengthM"
+                        v-if="preview && movable && draft?.method !== 'gps'"
                         type="button"
                         class="btn outline photo-clear"
                         :disabled="!draft || busy"
                         :title="t('community.photos.clear')"
                         :aria-label="t('community.photos.clear')"
-                        @click="setPlace(null)"
+                        @click="clear"
                     >
                         <span>{{ t('community.photos.clear') }}</span>
                         <svg
@@ -1024,8 +1152,8 @@ async function apply() {
                         type="button"
                         class="btn primary"
                         :aria-describedby="noteId"
-                        :disabled="busy"
-                        @click="picker?.click()"
+                        :aria-disabled="busy || undefined"
+                        @click="busy || picker?.click()"
                     >
                         <AppIcon name="file-up" />{{
                             isPublic ? t('community.photos.choose') : t('community.photos.add')

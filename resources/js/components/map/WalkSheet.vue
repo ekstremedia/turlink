@@ -2,7 +2,7 @@
 // The walk's own sheet (`map-walk-sheet`, R27 and R36), which a press on the walk's half of the bar opens while a route is
 // followed: the time without the pauses, the distance, the ascent, the height now and the profile so far, sharing it live, Pause
 // and Finish. Nothing in it depends on the route. That the page has to stay open stands here too, and not over the map. Pausing
-// takes two presses: the half, and Pause.
+// takes two presses: the half, and Pause. What changes is said by `MapReminder.vue`, which is there before the sheet.
 import { computed, useTemplateRef } from 'vue';
 import { useI18n } from '../../i18n';
 import { useLeaving } from '../../motion';
@@ -39,7 +39,7 @@ const profile = computed(() => (shown.value?.profile.state === 'drawn' ? shown.v
     >
         <div class="map-sheet-head">
             <h2>{{ t('map.walk.mine') }}</h2>
-            <p class="map-status" role="status" data-testid="map-status" :data-state="shown.status">
+            <p class="map-status" data-testid="map-status" :data-state="shown.status">
                 <template v-if="shown.status !== 'recording'">{{ t(`map.status.${shown.status}`) }}</template>
             </p>
             <button
@@ -52,22 +52,22 @@ const profile = computed(() => (shown.value?.profile.state === 'drawn' ? shown.v
                 <AppIcon name="share-2" :size="18" />{{ sharing.open }}
             </button>
         </div>
-        <SaidLine :text="sharing?.note" class="map-small" role="status" />
+        <SaidLine :text="sharing?.note" class="map-small" />
         <p class="map-sheet-time">
             <strong data-testid="map-time">{{ text.time }}</strong> <span>{{ t('map.walk.no_pauses') }}</span>
         </p>
         <dl class="map-sheet-numbers">
             <div>
-                <dd data-testid="map-distance">{{ text.distance }}</dd>
                 <dt>{{ t('map.numbers.distance') }}</dt>
+                <dd data-testid="map-distance">{{ text.distance }}</dd>
             </div>
             <div>
-                <dd data-testid="map-ascent">{{ text.ascent }}</dd>
                 <dt>{{ t('map.numbers.ascent') }}</dt>
+                <dd data-testid="map-ascent">{{ text.ascent }}</dd>
             </div>
             <div>
-                <dd data-testid="map-height-now">{{ text.height }}</dd>
                 <dt>{{ t('map.walk.height_now') }}</dt>
+                <dd data-testid="map-height-now">{{ text.height }}</dd>
             </div>
         </dl>
         <HeightProfile v-if="profile" :profile="profile" />

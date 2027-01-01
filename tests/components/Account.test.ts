@@ -4,7 +4,7 @@
 // out and how it puts the server's text keys in its own language. A real browser over the real server is
 // `tests/browser/account.spec.ts`.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vite-plus/test';
-import { expectNoAutofill } from './autofill';
+import { expectAutofill, expectNoAutofill } from './autofill';
 import FieldRow from '../../resources/js/components/FieldRow.vue';
 import QuietShell from '../../resources/js/components/QuietShell.vue';
 import SiteHeader from '../../resources/js/components/SiteHeader.vue';
@@ -169,6 +169,17 @@ describe('TextField', () => {
         expect(mountVapor(TextField, base).querySelector('.control button')).toBeNull();
     });
 
+    it('says what the value must be under the field, tied to the input, until there is an error in its place', () => {
+        const described = (host: HTMLElement) =>
+            host.querySelector(`#${CSS.escape(host.querySelector('input')!.getAttribute('aria-describedby')!)}`)!;
+        const props = { name: 'password', label: 'Passord', icon: 'lock-keyhole', hint: 'Minst 8 tegn' };
+
+        expect(described(mountVapor(TextField, props)).textContent).toBe('Minst 8 tegn');
+        const refused = mountVapor(TextField, { ...props, error: 'For kort' });
+        expect(described(refused).textContent).toBe('For kort');
+        expect(refused.textContent).not.toContain('Minst 8 tegn');
+    });
+
     it('names the button in the language of the page', () => {
         const host = mountVapor(
             TextField,
@@ -190,6 +201,23 @@ describe('SiteHeader', () => {
         expect(header.querySelector('a.when-account[href="/profil"]')?.textContent).toBe('Min profil');
         expect(header.querySelector('.brand')?.getAttribute('href')).toBe('/');
         expect(header.querySelector('[data-theme-switch]')).not.toBeNull();
+    });
+
+    it('has the account before the language and the theme, as the header of every other page has them', () => {
+        const end = mountVapor(SiteHeader, { languages: LANGUAGES }).querySelector('.header-end')!;
+
+        // A visitor meets what repeats in the same order everywhere (WCAG 3.2.3; landing.html, QuietShell.vue).
+        const order = [...end.querySelectorAll('a[class], summary, [data-theme-switch], .burger')];
+        expect(order.map((control) => control.classList[0])).toEqual([
+            'login',
+            'btn',
+            'btn',
+            'square',
+            'square',
+            'square',
+        ]);
+        expect(order[3]!.tagName).toBe('SUMMARY');
+        expect(order[4]!.hasAttribute('data-theme-switch')).toBe(true);
     });
 
     it('links in the language of the page', () => {
@@ -250,6 +278,7 @@ describe('SiteHeader', () => {
         expect(about.querySelector('a.btn')!.getAttribute('href')).toBe('/rediger-kart#example');
         expect(about.querySelector('a[href="/personvern"]')?.textContent).toContain(nb['nav.about_privacy']);
         expect(about.querySelector('a[href="/vilkar"]')?.textContent).toContain(nb['nav.about_terms']);
+        expect(about.querySelector('a[href="/tilgjengelighet"]')?.textContent).toContain(nb['nav.about_accessibility']);
 
         about.querySelector<HTMLButtonElement>('button[aria-label="Lukk"]')!.click();
         await nextTick();
@@ -427,6 +456,32 @@ describe('Register', () => {
         expect(inertia.visits[0]!.data).toMatchObject({ username: 'walker', altcha: 'fresh-proof' });
     });
 
+    it('says that the account is being made in a region that is there from the start, and not inside the button', async () => {
+        const host = mount('nb', true, null, true);
+        registrationProof.mockReturnValueOnce(Promise.withResolvers<string>().promise);
+        const region = host.querySelector('form [role="status"]')!;
+        expect(region.textContent).toBe('');
+        expect(region.closest('button')).toBeNull();
+        expect(submitButton(host).querySelector('[aria-live], [role]')).toBeNull();
+
+        await submit(host);
+
+        expect(region.isConnected).toBe(true);
+        expect(region.textContent).toBe(nb['account.register.checking']);
+    });
+
+    it('gives the focus back to the button when the local check fails', async () => {
+        const host = mount('nb', true, null, true);
+        registrationProof.mockRejectedValueOnce(new Error('offline'));
+        submitButton(host).focus();
+        submitButton(host).click();
+        await nextTick();
+        (document.activeElement as HTMLElement).blur();
+        await settle();
+
+        expect(document.activeElement).toBe(submitButton(host));
+    });
+
     it('cancels the check when leaving and ignores a late result', async () => {
         const host = mount('nb', true, null, true);
         const pending = Promise.withResolvers<string>();
@@ -505,14 +560,14 @@ describe('Register', () => {
         const host = mount();
 
         expect(host.querySelector('h1')!.textContent).toBe('Opprett konto');
-        for (const [name, label, type] of [
-            ['name', 'Navn', 'text'],
-            ['username', 'Brukernavn', 'text'],
-            ['email', 'E-post', 'email'],
-            ['password', 'Passord', 'password'],
+        for (const [name, label, type, autocomplete] of [
+            ['name', 'Navn', 'text', 'name'],
+            ['username', 'Brukernavn', 'text', 'username'],
+            ['email', 'E-post', 'email', 'email'],
+            ['password', 'Passord', 'password', 'new-password'],
         ]) {
             const input = field(host, name!)!;
-            expectNoAutofill(input);
+            expectAutofill(input, autocomplete!);
             expect(input.type, name).toBe(type);
             expect(input.closest('.field-row')!.querySelector('label')!.textContent, name).toBe(label);
         }
@@ -716,6 +771,34 @@ describe('FieldRow', () => {
     });
 });
 
+describe('A refused field', () => {
+    for (const [what, component] of Object.entries({ FieldRow, TextField })) {
+        it(`is said at once where the focus already is, and only there (${what})`, async () => {
+            const error = ref<string>();
+            const host = mountPage({
+                render: () =>
+                    ['email', 'password'].map((name) =>
+                        h(component as never, { name, label: name, type: 'text', icon: 'mail', error: error.value }),
+                    ),
+            });
+            const said = (name: string) =>
+                host.querySelector(`#${CSS.escape(field(host, name)!.getAttribute('aria-describedby')!)}`)!;
+            field(host, 'password')!.focus();
+
+            error.value = 'Feil passord.';
+            await nextTick();
+
+            // Enter in the field leaves the focus there, and a screen reader reads a description only as it arrives.
+            expect([said('password').textContent, said('password').getAttribute('role')]).toEqual([
+                'Feil passord.',
+                'alert',
+            ]);
+            // The other one is read when the focus comes to it: two alerts at once would talk over each other.
+            expect(said('email').hasAttribute('role')).toBe(false);
+        });
+    }
+});
+
 describe('Login', () => {
     const mount = (locale = 'nb', canRegister = true) =>
         mountPage(
@@ -845,12 +928,12 @@ describe('ForgotPassword', () => {
             { locale, ...(locale === 'en' ? { messages: en } : {}) },
         );
 
-    it('asks for the email address alone and leaves it out of autofill', () => {
+    it('asks for the email address alone, which the browser may fill in', () => {
         const host = mount();
 
         expect(host.querySelector('h1')!.textContent).toBe(nb['account.forgot.title']);
         expect(host.querySelectorAll('input')).toHaveLength(1);
-        expectNoAutofill(field(host, 'email')!);
+        expectAutofill(field(host, 'email')!, 'email');
         expect(host.querySelector('[role="status"]')!.textContent!.trim()).toBe('');
     });
 
@@ -886,6 +969,22 @@ describe('ForgotPassword', () => {
 
         expect(errorOf(host, 'email')).toBe(nb['account.error.email_format']);
         expect(document.activeElement).toBe(field(host, 'email'));
+    });
+
+    it('takes the last answer away as it sends again, so that the same words are said anew', async () => {
+        const host = mount();
+        const region = host.querySelector('[role="status"]')!;
+        const send = async () => {
+            await submit(host);
+            expect(region.textContent!.trim()).toBe('');
+            inertia.page.flash = { notice: 'account.forgot.sent' };
+            inertia.visits.at(-1)!.accept();
+            await nextTick();
+            expect(region.textContent!.trim()).toBe(nb['account.forgot.sent']);
+        };
+
+        await send();
+        await send();
     });
 
     it('leads back to Log in, or to the profile of a browser that is signed in', () => {
@@ -1078,7 +1177,9 @@ describe('Profile', () => {
         expect(confirm.disabled).toBe(true);
         const input = field(host, 'code');
         expect(input?.autocomplete).toBe('one-time-code');
-        await type(input, 'Example7');
+        // A code that is pasted brings the spaces round it, and none of the code may be cut off for them.
+        expect(input?.hasAttribute('maxlength')).toBe(false);
+        await type(input, ' Example7 ');
         confirm.click();
         await nextTick();
         expect(inertia.visits[0]).toMatchObject({
@@ -1086,6 +1187,51 @@ describe('Profile', () => {
             method: 'post',
             data: { code: 'Example7' },
         });
+    });
+
+    it('says a wrong code on the field, where it stays, and puts the cursor there', async () => {
+        const host = mount('en', undefined, false, false, true);
+        const input = field(host, 'code')!;
+        await type(input, 'Example7');
+        button(host, en['account.verify.submit']).click();
+        await nextTick();
+        inertia.visits[0]!.refuse({ code: 'account.error.code' });
+        await nextTick();
+        await nextTick();
+
+        expect(input.getAttribute('aria-invalid')).toBe('true');
+        const said = host.querySelector(`#${CSS.escape(input.getAttribute('aria-describedby')!)}`);
+        expect(said?.textContent).toBe(en['account.error.code']);
+        expect(document.activeElement).toBe(input);
+
+        // A new try starts without the old answer.
+        button(host, en['account.verify.submit']).click();
+        await nextTick();
+        expect(input.hasAttribute('aria-invalid')).toBe(false);
+    });
+
+    it('moves the focus to the address once it is confirmed, and back to the button when no answer comes', async () => {
+        const host = mount('en', undefined, false, false, true);
+        const resend = button(host, en['account.verify.resend']);
+        resend.focus();
+        resend.click();
+        await nextTick();
+        resend.blur();
+        inertia.visits[0]!.networkError();
+        await settle();
+        expect(document.activeElement).toBe(resend);
+
+        const form = host.querySelector<HTMLElement>('[data-testid="verify-email"]')!;
+        await type(field(host, 'code'), 'Example7');
+        const confirm = button(host, en['account.verify.submit']);
+        confirm.focus();
+        confirm.click();
+        await nextTick();
+        // The server's answer takes the form away.
+        form.remove();
+        inertia.visits[1]!.accept();
+        await settle();
+        expect(document.activeElement).toBe(detail(host, 'email').closest('a'));
     });
 
     it('hides verification when there is no delivery service', () => {
@@ -1462,25 +1608,30 @@ describe('Profile', () => {
             expect(height.value).toBe('168');
         });
 
-        it('keeps the old measurements on invalid input or a refusal and ties the reason to the field', async () => {
+        it('keeps what was typed when it is refused, with the reason tied to the field, and saves none of it', async () => {
             const host = showing({ ...SETTINGS, weight_kg: 77.8, height_cm: 177 }, 'en');
             const weight = measurement(host, 'weight_kg');
             const height = measurement(host, 'height_cm');
             for (const text of ['bad', '77.88', '501']) {
                 await enter(weight, text);
-                expect(weight.value).toBe('77.8');
+                expect(weight.value).toBe(text);
                 expect(weight.getAttribute('aria-invalid')).toBe('true');
                 expect(host.querySelector('#' + weight.getAttribute('aria-describedby'))!.textContent).toBe(
                     en['account.settings.weight_invalid'],
                 );
             }
+            // Another wrong value has the same reason, and it is said anew.
+            const reason = weight.closest('li')!.querySelector('[role="alert"]');
+            await enter(weight, '9999');
+            expect(weight.closest('li')!.querySelector('[role="alert"]')).not.toBeNull();
+            expect(weight.closest('li')!.querySelector('[role="alert"]')).not.toBe(reason);
             await enter(height, '178.5');
-            expect(height.value).toBe('177');
+            expect(height.value).toBe('178.5');
             expect(answers).not.toHaveBeenCalled();
 
             answers.mockRejectedValueOnce(new TypeError('Connection lost'));
-            await enter(weight, '');
-            expect(weight.value).toBe('77.8');
+            await enter(weight, '78');
+            expect(weight.value).toBe('78');
             expect(weight.closest('li')!.querySelector('[role="alert"]')!.textContent).toBe(en['error.generic']);
             await enter(weight, '79.5');
             expect(weight.value).toBe('79.5');
@@ -1615,6 +1766,20 @@ describe('Profile', () => {
         expect(host.querySelector('.quiet-foot [role="alert"]')!.textContent).toBe(nb['error.generic']);
     });
 
+    it('gives the focus back to "Log out" when no answer comes', async () => {
+        const host = mount();
+        const logout = button(host, nb['account.profile.logout']);
+        logout.focus();
+        logout.click();
+        await nextTick();
+        logout.blur();
+
+        inertia.visits[0]!.networkError();
+        await settle();
+
+        expect(document.activeElement).toBe(logout);
+    });
+
     it('puts the hint back when the delete gets no answer, as it does when the server refuses', async () => {
         localStorage.setItem('turlink-account', '1');
         const host = mount();
@@ -1652,7 +1817,8 @@ describe('Profile', () => {
         expect(open.hasAttribute('open')).toBe(true);
         expect(open.querySelector('h2')!.textContent).toBe('Slett profilen din?');
         expect(open.textContent).toContain('Skriv inn passordet ditt for å bekrefte.');
-        expectNoAutofill(field(open, 'password')!);
+        // It is to start empty, so password managers keep away.
+        expectNoAutofill(field(open, 'password')!, 'current-password');
         expect(open.querySelector<HTMLInputElement>('input[name="password"]')!.type).toBe('password');
         // Nothing has been sent yet.
         expect(inertia.visits).toHaveLength(0);
@@ -1702,6 +1868,38 @@ describe('Profile', () => {
         expect(document.activeElement).toBe(field(dialog(host), 'password'));
     });
 
+    it('puts the focus on the password in the dialog, past a wrong code on the page behind it', async () => {
+        const host = mountPage(
+            Profile,
+            {
+                languages: LANGUAGES,
+                auth: { user: MARI },
+                passkeys: [],
+                signIns: [],
+                settings: SETTINGS,
+                viewerId: 7,
+                verificationOffered: true,
+                verificationPending: true,
+            },
+            { messages: nb },
+        );
+        await type(field(host, 'code'), '123456');
+        host.querySelector('[data-testid="verify-email"]')!.dispatchEvent(
+            new Event('submit', { bubbles: true, cancelable: true }),
+        );
+        inertia.visits[0]!.refuse({ code: 'account.error.code' });
+        await nextTick();
+        button(host, 'Slett profil').click();
+        await nextTick();
+        await submit(dialog(host));
+        inertia.visits[1]!.refuse({ password: 'account.error.password_wrong' });
+        await nextTick();
+        await nextTick();
+
+        expect(field(host, 'code')!.getAttribute('aria-invalid')).toBe('true');
+        expect(document.activeElement).toBe(field(dialog(host), 'password'));
+    });
+
     it('opens the dialog afresh each time: no old password, no old error', async () => {
         const host = mount();
         button(host, 'Slett profil').click();
@@ -1723,11 +1921,10 @@ describe('Profile', () => {
     it('shows the notice the server flashed, once, in the language of the page', async () => {
         inertia.page.flash = { notice: 'account.notice.saved' };
         const host = mount('en');
-        await nextTick();
 
         const notice = host.querySelector('.page-toasts')!;
         expect(notice.getAttribute('role')).toBe('status');
-        expect(notice.textContent).toBe('Your changes are saved.');
+        await vi.waitFor(() => expect(notice.textContent).toBe('Your changes are saved.'));
         expect(notice.querySelectorAll('.app-toast')).toHaveLength(1);
     });
 
@@ -1989,6 +2186,8 @@ describe('Profile passkeys', () => {
         host.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!;
     const addButton = (host: HTMLElement) => section(host)!.querySelector<HTMLButtonElement>('[data-action="add"]')!;
     const alert = (host: HTMLElement) => host.querySelector('[role="alert"]')?.textContent ?? null;
+    /** "Remove" in the question that is open. */
+    const confirmRemoval = (host: HTMLElement) => host.querySelector<HTMLButtonElement>('dialog[open] .btn.danger')!;
 
     it('has no section in a browser without WebAuthn', async () => {
         const host = mount();
@@ -2049,6 +2248,8 @@ describe('Profile passkeys', () => {
         await vi.waitFor(() => expect(noticed()).toBe(nb['account.settings.saved']));
 
         named(host, 'Fjern: Pixel 9').click();
+        await nextTick();
+        confirmRemoval(host).click();
         inertia.page.flash = { notice: 'account.notice.passkey_removed' };
         inertia.visits[0]!.accept();
         await settle();
@@ -2110,13 +2311,34 @@ describe('Profile passkeys', () => {
         expect(inertia.visits).toHaveLength(0);
     });
 
-    it('removes a passkey with a DELETE to its own address, in the language of the page, without asking', async () => {
+    it('asks before it removes a passkey, and sends nothing when the answer is no', async () => {
         passkeyApi.supported.mockReturnValue(true);
         const host = mount(PASSKEYS, 'en');
         await settle();
 
         named(host, 'Remove: Laptop').click();
+        await nextTick();
+        const dialog = host.querySelector<HTMLDialogElement>('dialog[open]')!;
+        expect(dialog.querySelector('h2')!.textContent).toBe('Remove “Laptop”?');
+        expect(dialog.textContent).toContain(en['account.passkey.remove_text']);
 
+        dialog.querySelector<HTMLButtonElement>('.btn.outline')!.click();
+        await settle();
+        expect(host.querySelector('dialog[open]')).toBeNull();
+        expect(inertia.visits).toHaveLength(0);
+    });
+
+    it('removes it with a DELETE to its own address, in the language of the page, once the answer is yes', async () => {
+        passkeyApi.supported.mockReturnValue(true);
+        const host = mount(PASSKEYS, 'en');
+        await settle();
+
+        named(host, 'Remove: Laptop').click();
+        await nextTick();
+        confirmRemoval(host).click();
+        confirmRemoval(host).click();
+
+        expect(inertia.visits).toHaveLength(1);
         expect(inertia.visits).toMatchObject([{ method: 'delete', url: '/en/profile/passkeys/9' }]);
     });
 
@@ -2125,25 +2347,34 @@ describe('Profile passkeys', () => {
         const host = mount(PASSKEYS, 'en');
         await settle();
         named(host, 'Remove: Laptop').click();
+        await nextTick();
+        confirmRemoval(host).click();
 
         inertia.visits[0]!.accept();
         await settle();
 
+        expect(host.querySelector('dialog[open]')).toBeNull();
         expect(document.activeElement).toBe(addButton(host));
     });
 
-    it('does not move the focus when a removal fails', async () => {
+    it('says in the question that a removal failed, with the focus back on its button', async () => {
         passkeyApi.supported.mockReturnValue(true);
         const host = mount(PASSKEYS, 'en');
         await settle();
-        const remove = named(host, 'Remove: Laptop');
-        remove.focus();
-        remove.click();
+        named(host, 'Remove: Laptop').click();
+        await nextTick();
+        const yes = confirmRemoval(host);
+        yes.focus();
+        yes.click();
+        await nextTick();
+        yes.blur();
 
-        inertia.visits[0]!.refuse({});
+        inertia.visits[0]!.networkError();
         await settle();
 
-        expect(document.activeElement).toBe(remove);
+        expect(host.querySelector('dialog[open] [role="alert"]')!.textContent).toBe(en['error.generic']);
+        expect(section(host)!.querySelector(':scope [role="alert"]')).toBeNull();
+        expect(document.activeElement).toBe(yes);
     });
 
     it('renames in place: the form starts with the name, sends it with PUT and closes on success', async () => {
@@ -2218,11 +2449,15 @@ describe('Profile passkeys', () => {
             const host = mount([]);
             await settle();
 
-            offer(host)!.querySelector<HTMLButtonElement>('.btn.outline')!.click();
+            const later = offer(host)!.querySelector<HTMLButtonElement>('.btn.outline')!;
+            later.focus();
+            later.click();
             await nextTick();
 
             expect(offer(host)).toBeNull();
             expect(section(host)).not.toBeNull();
+            // The focus goes on to what comes after the offer, not to the top of the page.
+            expect(document.activeElement).toBe(host.querySelector('[data-testid="profile-friends"]'));
         });
 
         it.each([
@@ -2308,6 +2543,8 @@ describe('Profile: a recent sign-in before adding a passkey', () => {
         expect(inside(host)!.textContent).toContain(nb['account.confirm.text']);
         expect(host.querySelector('.passkeys [role="alert"]')).toBeNull();
         expect(document.activeElement).toBe(password(host));
+        // A submitted password starts adding a passkey at once, so managers that fill and send keep away (docs/passkeys.md).
+        expectNoAutofill(password(host)!, 'current-password');
         expect(inside(host)!.querySelector('[data-action="confirm-passkey"]')).toBeNull();
     });
 
@@ -3160,7 +3397,7 @@ describe('ProfileEdit', () => {
     it('starts with what the profile holds now', () => {
         const host = mount();
 
-        for (const name of ['name', 'username', 'email']) expectNoAutofill(field(host, name)!);
+        for (const name of ['name', 'username', 'email']) expectAutofill(field(host, name)!, name);
         expect(host.querySelector('h1')!.textContent).toBe('Rediger profil');
         expect(field(host, 'name')!.value).toBe('Mari Eksempel');
         expect(field(host, 'username')!.value).toBe('mari');
@@ -3208,7 +3445,7 @@ describe('ProfileEdit', () => {
         expect(asked()).toBeNull();
 
         await type(field(host, 'email'), 'elsewhere@example.com');
-        expectNoAutofill(asked()!);
+        expectAutofill(asked()!, 'current-password');
         expect(asked()!.type).toBe('password');
         expect(host.querySelector(`label[for="${asked()!.id}"]`)!.textContent).toBe(nb['account.edit.password']);
         await type(asked(), 'correct-horse');
@@ -3282,6 +3519,32 @@ describe('ProfileEdit', () => {
         expect(document.activeElement).toBe(field(host, 'username'));
     });
 
+    it('says under the new password what it must be, also while it is being typed', async () => {
+        const host = mount();
+        const password = field(host, 'password')!;
+        await type(password, 'kort');
+
+        const hint = host.querySelector(`#${CSS.escape(password.getAttribute('aria-describedby')!)}`)!;
+        expect(hint.textContent).toBe(nb['account.placeholder.new_password']);
+        expect(password.placeholder).not.toBe(nb['account.placeholder.new_password']);
+    });
+
+    it('puts the focus in the form that was sent, past an old refusal in the other', async () => {
+        const host = mount();
+        await submit(host);
+        inertia.visits[0]!.refuse({ email: 'account.error.email_format' });
+        await nextTick();
+        const form = host.querySelector<HTMLFormElement>('form[data-form="password"]')!;
+        form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+        await nextTick();
+        inertia.visits[1]!.refuse({ current_password: 'account.error.password_wrong' });
+        await nextTick();
+        await nextTick();
+
+        expect(field(host, 'email')!.getAttribute('aria-invalid')).toBe('true');
+        expect(document.activeElement).toBe(field(form, 'current_password'));
+    });
+
     it('changes the password in a form of its own, and empties it when refused', async () => {
         const host = mount('en');
         const form = host.querySelector<HTMLFormElement>('form[data-form="password"]')!;
@@ -3305,6 +3568,35 @@ describe('ProfileEdit', () => {
 
         expect(errorOf(host, 'password')).toBe(en['account.error.password_short']);
         expect([field(host, 'current_password')!.value, field(host, 'password')!.value]).toEqual(['', '']);
+    });
+});
+
+describe('A form refused twice', () => {
+    it.each([
+        ['Login', Login, 'email', 'account.error.credentials'],
+        ['Register', Register, 'email', 'account.error.email_taken'],
+        ['ForgotPassword', ForgotPassword, 'email', 'account.error.email_format'],
+        ['ResetPassword', ResetPassword, 'password', 'account.error.password_short'],
+        ['ProfileEdit', ProfileEdit, 'email', 'account.error.email_format'],
+    ] as const)('says the same fault anew on %s, where the focus already is', async (_, component, name, key) => {
+        const props = { languages: LANGUAGES, open: true, altchaRequired: false, canRegister: true, canReset: true };
+        const link = { token: 'x', email: MARI.email, account: 'mari', signedInAs: null };
+        const host = mountPage(component as Component, { ...props, ...link, auth: { user: MARI } }, { messages: nb });
+        const said = () => field(host, name)!.closest('.field, .field-row')!.querySelector('[role="alert"]');
+        field(host, name)!.focus();
+        await submit(host);
+        inertia.visits[0]!.refuse({ [name]: key });
+        await nextTick();
+        const first = said();
+        expect(first).not.toBeNull();
+
+        // A live region is read as it comes: the old words go as the new try leaves.
+        await submit(host);
+        expect(said()).toBeNull();
+        inertia.visits[1]!.refuse({ [name]: key });
+        await nextTick();
+        expect(said()).not.toBeNull();
+        expect(said()).not.toBe(first);
     });
 });
 
@@ -3335,6 +3627,17 @@ describe('A form that gets no answer', () => {
         expect(submitButton(host).disabled).toBe(false);
         await submit(host);
         expect(said(host)).toEqual([]);
+
+        // The button is off while the request is out, and the browser drops the focus it had.
+        inertia.visits[1]!.networkError();
+        await nextTick();
+        submitButton(host).focus();
+        submitButton(host).click();
+        await nextTick();
+        submitButton(host).blur();
+        inertia.visits[2]!.networkError();
+        for (let i = 0; i < 6; i++) await nextTick();
+        expect(document.activeElement).toBe(submitButton(host));
     });
 
     it('says nothing of the request the login page made by itself, and says it for the button', async () => {
@@ -3345,10 +3648,30 @@ describe('A form that gets no answer', () => {
         for (let i = 0; i < 6; i++) await nextTick();
         expect(said(host)).toEqual([]);
         expect(passkeyApi.login).toHaveBeenCalledTimes(1);
-        [...host.querySelectorAll<HTMLButtonElement>('button')]
-            .find((one) => one.textContent!.includes(nb['account.login.passkey']))!
-            .click();
+        const passkey = [...host.querySelectorAll<HTMLButtonElement>('button')].find((one) =>
+            one.textContent!.includes(nb['account.login.passkey']),
+        )!;
+        passkey.focus();
+        passkey.click();
+        await nextTick();
+        passkey.blur();
         for (let i = 0; i < 6; i++) await nextTick();
         expect(said(host)).toEqual([nb['error.generic']]);
+        expect(document.activeElement).toBe(passkey);
+    });
+});
+
+describe('the way to report what cannot be used', () => {
+    it('is in the foot of the profile and of Log in, where somebody who cannot get in needs it', () => {
+        const signedIn = { auth: { user: MARI }, passkeys: [], signIns: [], settings: SETTINGS, viewerId: 7 };
+        const pages = [
+            mountPage(Profile, { languages: LANGUAGES, ...signedIn, canReset: true }),
+            mountPage(Login, { languages: LANGUAGES, canRegister: true, canReset: true }, { messages: nb }),
+        ];
+        for (const host of pages) {
+            const link = host.querySelector('footer nav a[href$="/tilgjengelighet"]')!;
+            expect(link.textContent!.trim()).toBe(nb['nav.about_accessibility']);
+            expect(link.closest('nav')!.getAttribute('aria-label')).toBe(nb['nav.more']);
+        }
     });
 });

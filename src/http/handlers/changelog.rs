@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 use crate::http::handlers::{profile, sessions};
 use crate::support::Locale;
 use crate::support::design::{CHANGELOG_CSS, CONTOUR_HEART, ICONS};
-use crate::support::public_pages::PublicPage;
+use crate::support::public_pages::{PublicPage, REPOSITORY_URL, foot_links};
 
 /// The reading page shares About's header, footer, languages and theme.
 pub async fn show(locale: Locale) -> View {
@@ -25,7 +25,7 @@ pub async fn show(locale: Locale) -> View {
         "changelog",
         data! {
             locale => locale.code(),
-            t => locale.messages(&["nav.", "common.", "changelog.heading", "changelog.intro"]),
+            t => locale.messages(&["nav.", "common.", "landing.github", "changelog.heading", "changelog.intro"]),
             languages => Locale::switcher(page.path()),
             css => CHANGELOG_CSS.as_str(),
             contours => CONTOUR_HEART,
@@ -33,6 +33,8 @@ pub async fn show(locale: Locale) -> View {
             home_href => locale.path("/"),
             login_href => locale.path(sessions::PATH),
             profile_href => locale.path(profile::PATH),
+            foot => foot_links(page, locale),
+            repository_href => REPOSITORY_URL,
             releases => history.releases,
         },
     )

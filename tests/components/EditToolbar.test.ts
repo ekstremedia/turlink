@@ -194,6 +194,18 @@ describe('a button for everything the pointer does', () => {
         }
     });
 
+    it('moves the whole route ten metres with a press when that is chosen', async () => {
+        const { host, editing, track } = await open();
+        await turnOn(editing);
+        await click(host, 'tool-translate');
+        const before = track().lat[0]!;
+        await click(host, 'nudge-reach');
+        expect(part(host, 'nudge-south')!.getAttribute('aria-label')).toBe('Flytt 10 m sørover');
+        await click(host, 'nudge-south');
+        await settled(editing);
+        expect((before - track().lat[0]!) * 111_195).toBeCloseTo(10, 0);
+    });
+
     it('nudges the point a metre in each direction, with the direction and distance in its name', async () => {
         const { host, editing, track } = await open();
         await turnOn(editing);

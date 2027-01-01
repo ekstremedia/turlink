@@ -11,6 +11,8 @@ export interface WalkOwner {
     current: () => boolean;
     draft: Ref<boolean>;
     done: () => void;
+    /** The tools are on the page, also again after the editor: the keyboard can go on from them. */
+    shown: () => void;
     /** Preload the tools on intent or open them for this finished walk. */
     editWalk: (ahead?: boolean) => void;
 }

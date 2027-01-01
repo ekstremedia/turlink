@@ -59,21 +59,25 @@ pub async fn show(
     let reading = TripPolicy::reading(&user, &trip).await?;
     (reading == Some(Reading::Owner)).then_some(()).or_abort(404)?;
 
-    head::merge(Head::new().title(locale.t("trip.page.title")).hidden_from_robots());
+    // The walk's own name, so that several open walks can be told apart. Only its owner comes this far: the page of a
+    // share code never says a name in its title (`shared_page`).
+    let title = trip.name.as_deref().unwrap_or(locale.t("trip.page.title"));
+    head::merge(Head::new().title(title).hidden_from_robots());
 
     Ok(inertia::render(
         "Trip",
         props! {
             // Only what a READ-ONLY trip view shows, not the tool's 250 `gpx.` texts (the editor's, the kept copy's, the
             // export's, the file picker's): `gpx.details.`, `.graph.`, `.totals.`, `.places.`, `.map.`, `.trip.` and
-            // `.speed_style.` are the numbers, graphs, places and the map's notes. `units.` writes the numbers,
+            // `.speed_style.` are the numbers, graphs, places and the map's notes. `map.pad.` and the zoom are the buttons that
+            // move the map with single presses. `units.` writes the numbers,
             // `share.sheet.` is the share sheet, `share.page.gpx` and `.home` the bar's download and the way home, and
             // `trip.page.` the page's own. `nav.` only what the bar shows. `tests/components/TripPages.test.ts` mounts the
             // page with exactly these and fails on a text it asks for that is not here (the key check does not follow the
             // lazy view).
             messages => without_drawn_route_texts(locale.messages(&[
                 "trip.page.", "gpx.picture.", "share.sheet.", "share.page.gpx", "share.page.home", "gpx.details.", "gpx.graph.",
-                "gpx.totals.", "gpx.places.", "trip.story.", "gpx.map.", "gpx.trip.", "gpx.speed_style.",
+                "gpx.totals.", "gpx.places.", "trip.story.", "gpx.map.", "gpx.trip.", "gpx.speed_style.", "map.pad.", "map.tools.zoom_",
                 "units.", "common.", "photos.", "nav.home_label", "nav.theme_", "nav.close", "nav.stats",
                 "stats.walked", "stats.time", "stats.steps", "stats.climb", "stats.calories", "stats.kcal", "stats.unknown",
                 "stats.add_weight",

@@ -7,6 +7,7 @@
 // the same tile fixtures draw it as draw the outdoor style.
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { STUB, inViewer, liveMapReady, logRequests, mapReady, mapSettled, openPage, stubImagery } from './support';
+import { doubleLetters } from './accessibility';
 import { steadyGeolocation } from './geolocation';
 
 // Software WebGL on a CI machine is slow; a map needs room.
@@ -384,8 +385,7 @@ test.describe('with a walk', () => {
             await bothClear('during a recording');
 
             // The browser's own text size, as a person sets it: the em of a media query follows it, which a style on the page does not do.
-            const browser = await page.context().newCDPSession(page);
-            await browser.send('Page.setFontSizes', { fontSizes: { standard: 32 } });
+            await doubleLetters(page);
             await expect
                 .poll(() => page.evaluate(() => getComputedStyle(document.documentElement).fontSize))
                 .toBe('32px');

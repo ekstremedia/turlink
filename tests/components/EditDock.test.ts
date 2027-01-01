@@ -80,3 +80,76 @@ it('keeps the recorded walk dock and command search limited to correcting actual
         );
     }
 });
+
+/** The dock over an open file, with its point 7 selected. */
+async function dock() {
+    const stack = await openForEditing(fixtureText('loop'));
+    stack.editing.setOn(true);
+    stack.editing.select(7);
+    const host = mountVapor(EditDock, { track: stack.track(), editing: stack.editing });
+    return { ...stack, host };
+}
+
+it('says what was done while the panels are away, and leaves it to them when they are there', async () => {
+    const { host, editing } = await dock();
+    const said = host.querySelector('[data-edit="map-announcement"]')!;
+    expect(said.getAttribute('role')).toBe('status');
+    await editing.nudge('north');
+    await nextTick();
+    await nextTick();
+    expect(said.textContent).toBe('');
+
+    editing.mapOnly.value = true;
+    await editing.nudge('east');
+    await nextTick();
+    await nextTick();
+    expect(said.textContent).toBe('Punkt 8 flyttet 1 m øst.');
+
+    // Full screen shows the map alone as well.
+    editing.mapOnly.value = false;
+    Object.defineProperty(document, 'fullscreenElement', { value: host, configurable: true });
+    document.dispatchEvent(new Event('fullscreenchange'));
+    await nextTick();
+    expect(said.textContent).toBe('Punkt 8 flyttet 1 m øst.');
+    Reflect.deleteProperty(document, 'fullscreenElement');
+});
+
+it('names the button for the panels after what it does, and does not say that it is pressed too', async () => {
+    const { editing, track } = await openForEditing(fixtureText('loop'));
+    editing.setOn(true);
+    const host = mountVapor(EditDock, { track: track(), editing });
+    const button = host.querySelector<HTMLButtonElement>('[data-edit="focus"]')!;
+    for (const name of ['focus', 'panels', 'focus'] as const) {
+        expect(button.getAttribute('aria-label')).toBe(nb[`gpx.edit.${name}`]);
+        expect(button.hasAttribute('aria-pressed')).toBe(false);
+        button.click();
+        await nextTick();
+    }
+});
+
+it('tells how many tools a search found, and when there are none', async () => {
+    const { host } = await dock();
+    const dialog = host.querySelector('dialog')!;
+    dialog.showModal = () => (dialog.open = true);
+    host.querySelector<HTMLButtonElement>('button[data-edit="search"]')!.click();
+    await nextTick();
+    const said = dialog.querySelector('.tool-found')!;
+    expect(said.textContent).toBe('');
+    const field = dialog.querySelector('input')!;
+    for (const [words, answer] of [
+        [nb['gpx.edit.clear'], 'Antall treff: 1'],
+        ['xyzzy', nb['gpx.edit.no_hits']],
+    ] as const) {
+        field.value = words;
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+        await nextTick();
+        expect(said.textContent).toBe(answer);
+        expect(said.classList.contains('sr-only')).toBe(answer !== nb['gpx.edit.no_hits']);
+    }
+});
+
+it('names no key for a tool that does not answer to it there', async () => {
+    const { host } = await dock();
+    for (const tool of host.querySelectorAll('.point-dock button:not([data-edit="search"])'))
+        expect(tool.hasAttribute('aria-keyshortcuts')).toBe(false);
+});

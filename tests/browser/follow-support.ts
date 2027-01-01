@@ -38,6 +38,8 @@ export async function stopFollowing(page: Page) {
 export async function openFinder(page: Page) {
     if (await bar(page).count()) {
         await page.evaluate(() => {
+            // The last link stands in the address until the map has moved, and the same address twice is no news to the page.
+            if (location.hash === '#find') history.replaceState(history.state, '', location.pathname + location.search);
             location.hash = 'find';
         });
         await expect(page.getByTestId('map-finder')).toBeVisible();

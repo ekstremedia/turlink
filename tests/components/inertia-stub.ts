@@ -39,8 +39,8 @@ export interface Visit {
     accept: () => void;
     /** The request never got an answer (the device is offline, the server is down). */
     networkError: () => void;
-    /** The server answered with an error status. Answers what the page's handler did (`false` keeps the page). */
-    httpException?: (status: number) => unknown;
+    /** The server answered with an error status, and a body if it has one. Answers what the page's handler did (`false` keeps the page). */
+    httpException?: (status: number, data?: unknown) => unknown;
 }
 
 export const inertia = {
@@ -87,8 +87,8 @@ function useForm<T extends Data>(initial: T) {
     for (const method of ['post', 'put', 'delete'] as const) {
         Object.assign(form, {
             [method](url: string, options: Options = {}) {
+                // The errors stay until the answer, as Inertia's do: a page that wants them gone takes them away itself.
                 form.processing = true;
-                form.clearErrors();
                 const data = Object.fromEntries(Object.keys(fields).map((name) => [name, (form as Data)[name]]));
                 const done = () => {
                     form.processing = false;
@@ -106,6 +106,7 @@ function useForm<T extends Data>(initial: T) {
                         done();
                     },
                     accept() {
+                        form.clearErrors();
                         options.onSuccess?.();
                         // Inertia uses the successful form values as the defaults for the next reset.
                         for (const name of Object.keys(fields)) (fields as Data)[name] = (form as Data)[name];
@@ -114,6 +115,11 @@ function useForm<T extends Data>(initial: T) {
                     networkError() {
                         options.onNetworkError?.(new Error('Network Error'));
                         done();
+                    },
+                    httpException(status, data) {
+                        const kept = options.onHttpException?.({ status, data });
+                        done();
+                        return kept;
                     },
                 });
             },
@@ -144,8 +150,8 @@ function record(method: Visit['method'], url: string, data: Data, options: Optio
             options.onNetworkError?.(new Error('Network Error'));
             options.onFinish?.();
         },
-        httpException: (status) => {
-            const kept = options.onHttpException?.({ status });
+        httpException: (status, data) => {
+            const kept = options.onHttpException?.({ status, data });
             options.onFinish?.();
             return kept;
         },
@@ -154,8 +160,8 @@ function record(method: Visit['method'], url: string, data: Data, options: Optio
 
 /** `router.post(url, data, options)` and the others the pages use, recorded like a form's visit. */
 const router = {
-    on: (event: 'before', listener: () => void) => {
-        inertia.before.add(listener);
+    on: (event: 'before' | 'httpException', listener: () => void) => {
+        if (event === 'before') inertia.before.add(listener);
         return () => inertia.before.delete(listener);
     },
     get: (url: string, data: Data = {}, options: Options = {}) => record('get', url, data, options),
@@ -186,4 +192,13 @@ const Link = defineComponent({
     },
 });
 
-export const inertiaModule = { useForm, router, Link, usePage: () => inertia.page };
+/** The title a page gives itself. The real one also keeps the tags the server sent. */
+const Head = defineComponent({
+    props: { title: { type: String, required: true } },
+    setup: (props) => () => {
+        document.title = props.title;
+        return null;
+    },
+});
+
+export const inertiaModule = { useForm, router, Link, Head, usePage: () => inertia.page };

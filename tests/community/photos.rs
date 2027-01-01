@@ -587,3 +587,160 @@ async fn galleries_use_indexed_metadata_only_and_respect_album_and_account_limit
         .assert_status(422);
     Ok(())
 }
+
+/// An app from before descriptions sends the pin alone. It must get its answer and leave the words in peace.
+#[laravel::test]
+async fn a_walker_can_say_what_a_photo_shows_and_an_older_app_keeps_it(app: Application) -> laravel::Result<()> {
+    let _disk = storage::fake("local")?;
+    let _uploads = UPLOADS.lock().await;
+    for mount in MOUNTS {
+        let site = Site::on(&app, mount);
+        let owner = site.person("owner").await?;
+        let other = site.person("other").await?;
+        let plan = plan(&site, &owner).await;
+        let album = format!("/route-photos/for/plan/{plan}");
+        let mut data = upload("1");
+        data["description"] = json!("  En bro over elva \u{1F332} ");
+        let added = site.post(&owner, &album, data.clone()).await;
+        added.assert_status(201);
+        let photo = added.json();
+        let shows = "En bro over elva \u{1F332}";
+        assert_eq!(photo["description"], shows);
+        let list = async || site.get(&owner, &album).await.json()["photos"][0].clone();
+        assert_eq!(list().await["description"], shows);
+
+        let item = format!("/route-photos/{}", photo["id"].as_str().unwrap());
+        let moved = site
+            .put(&owner, &item, json!({"lon":10.0,"lat":60.0,"method":"manual"}))
+            .await;
+        moved.assert_ok();
+        assert_eq!(moved.json()["description"], shows);
+        // The words alone leave the pin where it is.
+        let longest = "å".repeat(300);
+        let said = site.put(&owner, &item, json!({"description":longest})).await;
+        said.assert_ok();
+        assert_eq!(said.json()["description"], longest);
+        assert_eq!(said.json()["lon"], 10.0);
+        assert_eq!(said.json()["method"], "manual");
+        // Nothing here is public, so nobody has to approve it.
+        assert!(said.json().get("review").is_none());
+        // An empty object has always been how a pin is removed.
+        let unpinned = site.put(&owner, &item, json!({})).await.json();
+        assert_eq!(unpinned["lon"], json!(null));
+        assert_eq!(unpinned["description"], longest);
+
+        for (wrong, key) in [
+            (json!("å".repeat(301)), "api.error.out_of_range"),
+            (json!("To\nlinjer"), "api.error.invalid"),
+            (json!("Bjelle\u{7}"), "api.error.invalid"),
+        ] {
+            let refused = site.put(&owner, &item, json!({"description":wrong})).await;
+            refused.assert_status(422);
+            assert!(refused.text().contains(key), "{}", refused.text());
+            data["description"] = wrong;
+            site.post(&owner, &album, data.clone()).await.assert_status(422);
+        }
+        site.put(&owner, &item, json!({"description":7}))
+            .await
+            .assert_status(422);
+        site.put(&other, &item, json!({"description":"Not mine"}))
+            .await
+            .assert_status(404);
+        assert_eq!(list().await["description"], longest);
+
+        for none in [json!("   "), json!(null)] {
+            site.put(&owner, &item, json!({"description":"En bro"}))
+                .await
+                .assert_ok();
+            let cleared = site.put(&owner, &item, json!({"description":none})).await;
+            cleared.assert_ok();
+            assert!(cleared.json().get("description").is_none());
+            assert!(list().await.get("description").is_none());
+        }
+    }
+    Ok(())
+}
+
+/// New words take a published photo back to the reviewer. Nothing unread is ever shown beside it.
+#[laravel::test]
+async fn words_on_a_public_photo_wait_for_a_reviewer_with_the_picture(app: Application) -> laravel::Result<()> {
+    let _disk = storage::fake("local")?;
+    let _uploads = UPLOADS.lock().await;
+    let site = Site::on(&app, Mount::Account);
+    let author = site.person("author").await?;
+    let walker = site.person("walker").await?;
+    let (id, revision) = approved(&site, &author).await?;
+    let album = format!("/route-photos/for/route/{id}");
+    let public = format!("/api/routes/{id}/photos?revision={revision}");
+    let gallery = async || app.get(&public).await.json()["photos"].clone();
+    let mut data = upload(&revision);
+    for (key, value) in [
+        ("public", json!(true)),
+        ("lon", json!(10.0)),
+        ("lat", json!(60.0)),
+        ("method", json!("manual")),
+        ("description", json!("En bro")),
+    ] {
+        data[key] = value;
+    }
+    let photo = site.post(&walker, &album, data).await.json();
+    let key = photo["id"].as_str().unwrap();
+    let item = format!("/route-photos/{key}");
+    let say = async |words: Value| {
+        let answer = site.put(&walker, &item, json!({"description":words})).await;
+        answer.assert_ok();
+        answer.json()
+    };
+    let decide = async |review: &str| {
+        db::query!("UPDATE route_photos SET review={review} WHERE id={key}::uuid")
+            .update()
+            .await
+    };
+    assert_eq!(photo["review"], "pending");
+    assert_eq!(gallery().await, json!([]));
+    assert!(site.get(&author, &album).await.json()["photos"] == json!([]));
+
+    decide("accepted").await?;
+    assert_eq!(gallery().await[0]["description"], "En bro");
+
+    // The same words again, or a pin, change nothing that has to be read.
+    assert_eq!(say(json!("En bro ")).await["review"], "accepted");
+    site.put(&walker, &item, json!({"lon":10.0001,"lat":60.0,"method":"manual"}))
+        .await
+        .assert_ok();
+    assert_eq!(gallery().await.as_array().unwrap().len(), 1);
+
+    assert_eq!(say(json!("En ny bro")).await["review"], "pending");
+    assert_eq!(gallery().await, json!([]));
+    for size in ["image", "thumbnail"] {
+        app.get(format!("/api/routes/photos/{key}/{size}"))
+            .await
+            .assert_status(404);
+    }
+    // To take the words away is not to publish any.
+    decide("accepted").await?;
+    assert_eq!(say(json!(null)).await["review"], "accepted");
+    assert!(gallery().await[0].get("description").is_none());
+    // A photo from before the queue has no review, and its first words need one all the same.
+    db::query!("UPDATE route_photos SET review=NULL WHERE id={key}::uuid")
+        .update()
+        .await?;
+    assert_eq!(say(json!("En bro")).await["review"], "pending");
+    // New words are no way round a refusal.
+    decide("rejected").await?;
+    assert_eq!(say(json!("En annen bro")).await["review"], "rejected");
+    assert_eq!(gallery().await, json!([]));
+
+    decide("accepted").await?;
+    site.post(
+        &author,
+        &format!("/contributed-routes/{id}/withdraw"),
+        json!({"revision":1}),
+    )
+    .await
+    .assert_ok();
+    app.get(&public).await.assert_status(404);
+    site.delete(&walker, &item).await.assert_status(204);
+    assert!(site.get(&walker, &album).await.json()["photos"] == json!([]));
+    Ok(())
+}

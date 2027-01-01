@@ -9,6 +9,7 @@ import { createServer as httpServer } from 'node:http';
 import { createConnection, createServer } from 'node:net';
 import { promisify } from 'node:util';
 import { expect, type Browser, type BrowserContext, type Page, type Request } from '@playwright/test';
+import { judge } from './accessibility';
 import { BASE_URL, databaseMissing, databaseName, readMarker } from './database';
 import { openFinder, openHalf } from './follow-support';
 import { withoutForecast } from './outings-support';
@@ -488,7 +489,7 @@ test('an approved photo turns green on every open map of its route, and an appro
         await expect
             .poll(turned)
             .toEqual(expect.arrayContaining(['route-suggested approved', 'route-place-pin just-approved']));
-        await expect(dialog.getByRole('status')).toHaveCount(0);
+        await expect(dialog.getByRole('status')).toBeEmpty();
         await expect(dialog).toBeVisible();
         await expect(bench(mine)).not.toHaveClass(/approv/);
         for (const page of [own, other]) await expect(bench(page)).toBeVisible();
@@ -1446,7 +1447,7 @@ test('an unavailable live overlay module cannot disable ordinary friendship noti
         };
         await reachable();
         await stop.click({ timeout: 10000 });
-        const warning = view.getByTestId('map-live-controls').getByRole('status');
+        const warning = view.getByTestId('map-live-controls').locator('p.map-note');
         await expect(warning).toHaveText('Venter på bekreftelse på stopp');
         for (const theme of ['dark', 'light']) {
             await view.evaluate((value) => {
@@ -1705,7 +1706,7 @@ test('a failed activity read recovers online and page restoration cannot bring b
         await map.route('**/account/activity', (route) => route.abort());
         await map.getByTestId('map-friends').click();
         const feed = map.getByTestId('friends-activity');
-        await expect(feed.getByRole('status')).toBeVisible();
+        await expect(feed.getByRole('alert')).toHaveText(nb['friends.activity_failed']);
         await map.unroute('**/account/activity');
         await map.evaluate(() => window.dispatchEvent(new Event('online')));
         await expect(feed).toContainText(owner.username);
@@ -2383,7 +2384,7 @@ test('activity announces new names once, wraps at 320px and retains focus and ol
             (await feed.getAttribute('data-retried')) ? route.continue() : route.abort(),
         );
         await page.getByTestId('friends-refresh').click();
-        await expect(feed.getByRole('status')).toBeVisible();
+        await expect(feed.getByRole('alert')).toHaveText(nb['friends.activity_failed']);
         await feed.getByRole('button').click();
         await expect(feed.locator('li')).toHaveCount(20);
         await page.unroute('**/account/activity');
@@ -2991,7 +2992,7 @@ test('the DEV invitation recovers status and focus on both narrow Friends surfac
             await expect(page.getByTestId('friends-invite-preview')).toHaveCount(0);
             await page.getByTestId('friends-invite').click();
             const preview = page.getByTestId('friends-invite-preview');
-            const status = preview.getByTestId('friends-invite-status');
+            const status = page.getByTestId('friends-invite-status');
             const send = preview.getByTestId('friends-invite-send');
             const check = preview.getByTestId('friends-invite-check');
             await expect(preview).toContainText('Prueba TurLink');
@@ -4390,6 +4391,7 @@ test('Share in the recording bar can upload just this walk with Never selected, 
         expect(await stack.sql('SELECT count(*) FROM live_sources WHERE public_digest IS NOT NULL')).toBe('0');
         await page.getByTestId('live-public').locator('summary').click();
         await expect(page.getByTestId('live-public-confirm')).toBeDisabled();
+        await judge(page, 'the live panel with the choices of a link', { dialog: true });
         await page.getByTestId('live-public-stats').check();
         await page.getByTestId('live-public-confirm').click();
         await expect(page.getByTestId('live-public-copy')).toBeVisible();

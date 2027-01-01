@@ -124,6 +124,7 @@ import AppIcon from './ui/AppIcon.vue';
 import AppToast from './ui/AppToast.vue';
 import SaidLine from './ui/SaidLine.vue';
 import { useToasts } from './ui/toast';
+import { focusFirst } from '../focus';
 import { useI18n } from '../i18n';
 import { BROWSER_MAP } from '../map-address';
 import { useLeaving } from '../motion';
@@ -186,10 +187,15 @@ const sameViewer = () =>
         ? ctl.state.account.kind === 'account' && ctl.state.account.me.user.id === id && rememberedAccountId() === id
         : (rememberedAccountId() ?? id) === id);
 const current = () => mounted && !retired.value && sameViewer();
+/** Whether the lists may be drawn. Asked anew for each drawing, because `sameViewer` reads the browser's storage. */
+const showable = () => !checking.value && !verificationFailed.value && !retired.value && sameViewer();
 
 function focusRecovery() {
     void nextTick(() => {
-        if (document.activeElement === document.body) recovery.value?.querySelector<HTMLElement>('button, a')?.focus();
+        // The heading has it when the page was come back to, and was being checked (`app.ts`).
+        const active = document.activeElement;
+        if (active === document.body || active?.matches('main, main h1'))
+            recovery.value?.querySelector<HTMLElement>('button, a')?.focus();
     });
 }
 
@@ -289,10 +295,11 @@ async function verify(manual = false) {
     draftHidden.value = false;
     keepResult = false;
     checking.value = false;
-    if (manual) {
-        await nextTick();
-        if (current() && version === historyVersion && document.activeElement === document.body) field.value?.focus();
-    }
+    await nextTick();
+    if (!current() || version !== historyVersion || document.activeElement !== document.body) return;
+    if (manual) focusAdd();
+    // The heading that stood alone while the lists were checked has made way for theirs.
+    else if (!ctl) focusFirst(['main h1'], { preventScroll: true });
 }
 
 /** Resolve the cookie independently of an obsolete remembered ID before asking for a new private document. */
@@ -885,6 +892,10 @@ const last = (rows: readonly { leaving: boolean }[]) => rows.every((row) => row.
 const fieldId = useId();
 const username = ref('');
 const submitted = ref('');
+/** "Add" was pressed with nothing in the field. */
+const missing = ref(false);
+// It was about the empty field, so it goes as soon as something is written.
+watch(username, () => (missing.value = false));
 // A route author is a temporary suggestion. Preserve a name already typed in the ordinary Friends form.
 const adding = ref(false);
 let savedDraft = '';
@@ -945,6 +956,7 @@ const focusAdd = () => (adding.value ? field.value : addToggle.value)?.focus();
 async function toggleAdd() {
     await foldSection(addToggle.value?.parentElement, () => {
         adding.value = !adding.value;
+        missing.value = false;
         if (!adding.value) withWalk.value = false;
     });
     if (!ctl) focusAdd();
@@ -978,7 +990,13 @@ watch(
 
 /** What a refusal says, as the server wrote it (the key's text); the one for every name that cannot be asked. */
 const denial = computed(() => errorText(i18n, state.error ?? undefined) ?? '');
-const refusal = computed(() => (!draftHidden.value && submitted.value === normalized.value ? denial.value : ''));
+const refusal = computed(() => {
+    if (draftHidden.value) return '';
+    // During a rolling upgrade an older server has only the account's own words for it.
+    if (missing.value)
+        return i18n.has('friends.name_required') ? t('friends.name_required') : t('account.error.username_required');
+    return submitted.value === normalized.value ? denial.value : '';
+});
 
 /** The text of what was just done. Written out, not looked up by a built key, so that the key check sees every text used. */
 function noticeText(notice: FriendsNotice): string {
@@ -1012,6 +1030,23 @@ function noticeText(notice: FriendsNotice): string {
         case 'refused':
             // The server's own text key, in the page's language; a key the page has no text for is not shown as it is.
             return i18n.has(notice.key) ? t(notice.key) : t('friends.failed');
+    }
+}
+/** What stands in place of the lists on the page: that they are being checked, or why they are gone. */
+function standing() {
+    if (checking.value) return t('friends.loading');
+    if (ctl || cleanupFailed.value || showable()) return '';
+    switch (reason.value) {
+        case 'deleted':
+            return t('api.error.account_deleted');
+        case 'expired':
+            return t('api.error.unauthenticated');
+        case 'throttled':
+            return t('account.error.throttled');
+        case 'offline':
+            return t('friends.offline');
+        case 'changed':
+            return t('friends.stale');
     }
 }
 const notice = computed(() => {
@@ -1138,7 +1173,15 @@ function acceptedWalk(valid: () => boolean, grant?: Grant) {
 }
 async function add() {
     const typed = normalized.value;
-    if (typed === '' || disabled.value || draftHidden.value) return;
+    if (disabled.value || draftHidden.value) return;
+    if (typed === '') {
+        // Away and back, so that the same answer is read again: an alert is read as it is added.
+        missing.value = false;
+        await nextTick();
+        missing.value = true;
+        field.value?.focus();
+        return;
+    }
     submitted.value = typed;
     const focus = focusVersion;
     const valid = gesture();
@@ -1192,20 +1235,22 @@ async function confirmed() {
 </script>
 
 <template>
-    <p v-if="checking" role="status">{{ t('friends.loading') }}</p>
+    <!-- Here before its words, as the region under the heading is: both stay while the lists come and go. -->
+    <p class="sr-only" role="status" data-testid="friend-request-announcement">
+        <span
+            v-if="newRequest && listsReady && showable() && i18n.has('friends.activity_request')"
+            :key="newRequest.id"
+            >{{ t('friends.activity_request', { name: newRequest.name + ' (@' + newRequest.username + ')' }) }}</span
+        >
+    </p>
     <div
-        v-else-if="!retired && !verificationFailed && sameViewer()"
+        v-if="showable()"
         ref="view"
         class="friends-view"
         :class="{ 'with-invitation': canInvite }"
         :style="ctl && leaving ? { height: closingHeight + 'px' } : undefined"
         data-testid="friends-page"
     >
-        <p v-if="!ctl && listsReady" class="sr-only" role="status" data-testid="friend-request-announcement">
-            <span v-if="newRequest && i18n.has('friends.activity_request')" :key="newRequest.id">{{
-                t('friends.activity_request', { name: newRequest.name + ' (@' + newRequest.username + ')' })
-            }}</span>
-        </p>
         <AppToast v-if="listsReady" :class="ctl ? 'dialog-toasts' : 'page-toasts'" :messages="feedback.messages" />
 
         <component
@@ -1665,43 +1710,39 @@ async function confirmed() {
         </p>
     </div>
 
-    <div v-else-if="!ctl" ref="recovery">
+    <!-- The heading stays where it is, as high as the button beside it. -->
+    <div v-else-if="!ctl" class="friends-tools">
+        <h1 class="flex min-h-11 items-center">{{ t('friends.title') }}</h1>
+    </div>
+    <SaidLine :text="standing()" role="status" class="inert:absolute" />
+    <div v-if="!ctl && !checking && !showable()" ref="recovery" class="mt-3">
         <template v-if="cleanupFailed">
             <p role="alert">{{ t('friends.cleanup_failed') }}</p>
             <button type="button" data-testid="friends-cleanup-retry" class="btn outline" @click="cleanDeleted">
                 {{ t('friends.try_again') }}
             </button>
         </template>
-        <template v-else-if="reason === 'expired' || reason === 'deleted'">
-            <p role="status">
-                {{ reason === 'deleted' ? t('api.error.account_deleted') : t('api.error.unauthenticated') }}
-            </p>
-            <a :href="path('/logg-inn')" class="btn outline" data-testid="friends-sign-in">{{ t('nav.login') }}</a>
-        </template>
-        <template v-else>
-            <p role="status">
-                {{
-                    reason === 'throttled'
-                        ? t('account.error.throttled')
-                        : reason === 'offline'
-                          ? t('friends.offline')
-                          : t('friends.stale')
-                }}
-            </p>
-            <button
-                type="button"
-                data-testid="friends-rediscover"
-                class="btn outline"
-                :disabled="retrying"
-                @click="verificationFailed ? verify(true) : rediscover()"
-            >
-                {{ t('friends.retry') }}
-            </button>
-        </template>
+        <a
+            v-else-if="reason === 'expired' || reason === 'deleted'"
+            :href="path('/logg-inn')"
+            class="btn outline"
+            data-testid="friends-sign-in"
+            >{{ t('nav.login') }}</a
+        >
+        <button
+            v-else
+            type="button"
+            data-testid="friends-rediscover"
+            class="btn outline"
+            :disabled="retrying"
+            @click="verificationFailed ? verify(true) : rediscover()"
+        >
+            {{ t('friends.retry') }}
+        </button>
     </div>
 
     <AppDialog
-        v-if="listsReady && !checking && !verificationFailed && !retired && sameViewer()"
+        v-if="listsReady && showable()"
         :open="confirming !== null"
         :title="
             question

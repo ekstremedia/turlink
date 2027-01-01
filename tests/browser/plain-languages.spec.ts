@@ -84,6 +84,65 @@ for (const route of ['om', 'kilder']) {
     });
 }
 
+test('the language menu closes with Escape, with a press outside it and when the focus leaves it', async ({ page }) => {
+    await page.goto('/om');
+    const menu = page.locator('header .lang');
+    const trigger = menu.locator('summary');
+    await trigger.press('Enter');
+    await expect(menu).toHaveAttribute('open');
+    await menu.getByRole('link', { name: 'English' }).focus();
+    await page.keyboard.press('Escape');
+    await expect(menu).not.toHaveAttribute('open');
+    await expect(trigger).toBeFocused();
+
+    await trigger.click();
+    await expect(menu).toHaveAttribute('open');
+    await page.locator('main h1').click();
+    await expect(menu).not.toHaveAttribute('open');
+
+    await trigger.click();
+    await menu.getByRole('link', { name: 'Español' }).focus();
+    await expect(menu).toHaveAttribute('open');
+    await page.locator('[data-theme-switch]').focus();
+    await expect(menu).not.toHaveAttribute('open');
+});
+
+test('the first link leads past the header, in the chosen language and without a trace in the address', async ({
+    page,
+}) => {
+    await page.goto('/om');
+    await choose(page, 'es');
+    await expect(page).toHaveURL('/es/om');
+    const skip = page.locator('.skip');
+    await expect(skip).toHaveText('Saltar al contenido');
+    await skip.focus();
+    await expect(skip).toBeInViewport({ ratio: 1 });
+    await expect(skip).toHaveCSS('opacity', '1');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('main')).toBeFocused();
+    await expect(page).toHaveURL('/es/om');
+    await page.keyboard.press('Tab');
+    await expect(page.locator('main a').first()).toBeFocused();
+});
+
+// A route's page has a foot of its own inside `main`. The language change looked for the first one on the page, failed, and
+// left the menu open over an unchanged page.
+test('a page with two feet changes language as the others do', async ({ page }) => {
+    await page.route('**/*ruter*', async (route) => {
+        const response = await route.fetch();
+        const body = (await response.text()).replace('</main>', '<article><footer>CC-BY-4.0</footer></article></main>');
+        await route.fulfill({ response, body });
+    });
+    await page.goto('/ruter');
+    await choose(page, 'es');
+    await expect(page).toHaveURL('/es/ruter');
+    await expect(page.locator('main h1')).toHaveText('Rutas de la comunidad');
+    await expect(page.locator('main footer')).toHaveText('CC-BY-4.0');
+    await expect(page.locator('.quiet-foot nav a').first()).toHaveText('Herramienta GPX');
+    await expect(page.locator('header .lang')).not.toHaveAttribute('open');
+    await expect(page.locator('header .lang summary')).toBeFocused();
+});
+
 test('a failed header language switch reopens the menu for a retry', async ({ page }) => {
     await page.goto('/');
     await page.route('**/es', (route) => route.abort(), { times: 1 });

@@ -1,9 +1,11 @@
 <script setup lang="ts">
 // The server chooses both the recipient and the exact words. Open a preview before enabling Send.
-import { nextTick, ref, useTemplateRef } from 'vue';
+import { computed, nextTick, ref, useTemplateRef } from 'vue';
+import { giveFocus } from '../focus';
 import { useI18n } from '../i18n';
 import { useLeavingRows } from '../motion-places';
 import type { FriendInvitationApi } from '../record/api';
+import SaidLine from './ui/SaidLine.vue';
 
 const props = defineProps<{ api: FriendInvitationApi }>();
 const i18n = useI18n();
@@ -27,9 +29,14 @@ const drawn = useLeavingRows(
     section,
     () => (section.value?.nextElementSibling ? [section.value.nextElementSibling] : []),
 );
-// In a `v-for` a named ref is a list, so these are set by hand.
-const status = ref<HTMLElement | null>(null);
+// In a `v-for` a named ref is a list, so this is set by hand.
 const action = ref<HTMLElement | null>(null);
+/** How it stands with the invitation. Said under the preview, in a region that is there before the preview is opened. */
+const status = computed(() => {
+    if (!open.value) return '';
+    if (error.value || busy.value) return error.value || t('friends_invite.checking');
+    return preview.value && preview.value.status !== 'ready' ? t(`friends_invite.${preview.value.status}`) : '';
+});
 
 async function check(send = false, event?: MouseEvent) {
     if (busy.value || (send && (!preview.value || preview.value.status !== 'ready' || error.value))) return;
@@ -45,7 +52,7 @@ async function check(send = false, event?: MouseEvent) {
         updatePreview(response, send);
     }
     await nextTick();
-    if (focused && document.activeElement === document.body) (action.value ?? status.value)?.focus();
+    if (focused) giveFocus([() => action.value, '[data-testid=friends-invite-status]']);
 }
 
 function updatePreview(response: Awaited<ReturnType<FriendInvitationApi['friendInvitation']>>, send: boolean) {
@@ -89,21 +96,6 @@ function toggle() {
                 <strong>{{ preview.subject }}</strong>
                 <span class="friends-invite-body">{{ preview.body }}</span>
             </p>
-            <p
-                :ref="(part) => (status = part as HTMLElement | null)"
-                role="status"
-                tabindex="-1"
-                data-testid="friends-invite-status"
-            >
-                {{
-                    error ||
-                    (busy
-                        ? t('friends_invite.checking')
-                        : preview && preview.status !== 'ready'
-                          ? t(`friends_invite.${preview.status}`)
-                          : '')
-                }}
-            </p>
             <button
                 v-if="preview?.status === 'ready' && !error"
                 type="button"
@@ -127,6 +119,7 @@ function toggle() {
                 {{ t('friends_invite.check') }}
             </button>
         </div>
+        <SaidLine :text="status" role="status" class="mt-2 inert:absolute" data-testid="friends-invite-status" />
     </section>
 </template>
 

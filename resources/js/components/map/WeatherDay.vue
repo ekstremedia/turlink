@@ -1,7 +1,8 @@
 <script setup vapor lang="ts">
 // The chosen day of the forecast panel (`WeatherBox.vue`), drawn on one axis (`weather/plot.ts`): the temperature as a line,
 // the rain as bars, the wind as arrows, with the day's sums beside them. A step is read by pointing at it, or with the arrow
-// keys; its numbers then take the day's place in the same rows. The panel makes a new one for each day, so that no day starts
+// keys; its numbers then take the day's place in the same rows. The day as a whole is the step before the first: a mouse that
+// leaves, a finger on the picked step once more and the left arrow all come back to it. The panel makes a new one for each day, so that no day starts
 // with another's step picked, and each is drawn from left to right as it comes (`wx-drawn` in `weather-box.css`).
 import { computed, ref, useTemplateRef, watch } from 'vue';
 import { useI18n } from '../../i18n';
@@ -38,13 +39,24 @@ function pickAt(at: number) {
 }
 
 const drawing = useTemplateRef<HTMLElement>('drawing');
+/** A finger or a pen is down on the step that was picked before it came, and has not been on another. */
+let again = false;
 function point(event: PointerEvent) {
+    const mouse = event.pointerType === 'mouse';
     // A finger or a pen reads where it is down; a mouse wherever it is.
-    if (event.pointerType !== 'mouse' && event.type === 'pointermove' && !event.buttons) return;
+    if (!mouse && event.type === 'pointermove' && !event.buttons) return;
     const { left, width } = drawing.value!.getBoundingClientRect();
-    if (plot.value && width) pickAt(blockAt(plot.value.blocks, ((event.clientX - left) / width) * 100));
+    if (!plot.value || !width) return;
+    const before = picked.value;
+    pickAt(blockAt(plot.value.blocks, ((event.clientX - left) / width) * 100));
+    again = !mouse && picked.value === before && (again || event.type === 'pointerdown');
 }
-/** A mouse that leaves shows the day again; what a finger picked stays. */
+/** Lifted there, it shows the day again. */
+function lift() {
+    if (again) picked.value = null;
+    again = false;
+}
+/** A mouse that leaves shows the day again; what a finger picked stays until it is pressed once more. */
 function unpoint(event: PointerEvent) {
     if (event.pointerType === 'mouse') picked.value = null;
 }
@@ -53,8 +65,9 @@ function key(event: KeyboardEvent) {
     const step = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[event.key];
     if (event.key === 'Home') pickAt(0);
     else if (event.key === 'End') pickAt(last);
-    else if (step) pickAt(pick.value < 0 ? 0 : pick.value + step);
-    else return;
+    else if (!step) return;
+    else if (pick.value + step < 0) picked.value = null;
+    else pickAt(pick.value + step);
     event.preventDefault();
 }
 
@@ -181,13 +194,14 @@ const dot = computed(() => {
             :tabindex="plot ? 0 : undefined"
             :aria-label="plot ? t('weather.box.hours') : undefined"
             :aria-valuemin="plot ? 0 : undefined"
-            :aria-valuemax="plot ? plot.blocks.length - 1 : undefined"
-            :aria-valuenow="plot ? Math.max(0, pick) : undefined"
+            :aria-valuemax="plot ? plot.blocks.length : undefined"
+            :aria-valuenow="plot ? pick + 1 : undefined"
             :aria-valuetext="plot ? said : undefined"
             data-testid="map-weather-hours"
             @keydown="key"
             @pointerdown="point"
             @pointermove="point"
+            @pointerup="lift"
             @pointerleave="unpoint"
         >
             <div v-if="band" class="wx-band" :style="band"></div>

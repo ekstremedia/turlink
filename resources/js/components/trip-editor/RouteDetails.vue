@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // The same two actions edit either a local GPX journal or the owner's unsaved revision.
 import { computed, inject, ref, watchEffect } from 'vue';
+import { holdFocus } from '../../focus';
 import { accountPlan } from '../../gpx/account-plan';
 import type { Editing } from '../../gpx/editing';
 import type { Track, Waypoint } from '../../gpx/track';
@@ -47,6 +48,7 @@ const { t } = useI18n();
 const { map, placing, busy, docked, addPlace, editPlace } = props.editing;
 const picker = ref<InstanceType<typeof PlaceEditor>>();
 const writing = ref(false);
+const fields = ref<InstanceType<typeof TripTextFields>>();
 const name = ref('');
 const description = ref('');
 // The inspector is mounted for a single open file or walk revision.
@@ -89,7 +91,10 @@ function editMarker(index: number) {
     const place = props.walk ? props.walk.places.value[index] : point && filePlace(point, index);
     if (place && !disabled.value && picker.value?.mode === 'closed') picker.value.edit(place);
 }
-const label = (p: WalkPlace) => p.name || (kinds.includes(p.kind) ? t(`trip.story.${p.kind}`) : p.kind);
+const kind = (p: WalkPlace) => (kinds.includes(p.kind) ? t(`trip.story.${p.kind}`) : p.kind);
+const label = (p: WalkPlace) => p.name || kind(p);
+/** A place with a name of its own has its kind in the icon, which a screen reader does not see. */
+const spoken = (p: WalkPlace) => (p.name ? `${kind(p)}: ${p.name}` : kind(p));
 function write() {
     const { fields } = details.edit('details', {
         name: props.track.title ?? '',
@@ -105,10 +110,16 @@ function dismiss() {
     details.dismiss({ name: name.value, description: description.value });
     writing.value = false;
 }
+/** As on the page of the walk (`WalkActions`): the button answers when the name is missing, and keeps the focus. */
+function submit() {
+    if (!disabled.value && fields.value?.check())
+        void holdFocus(document.activeElement, apply(), ['[data-testid="apply-text"]']);
+}
 async function apply() {
-    if (disabled.value) return;
     const title = name.value.trim();
     const text = description.value.trim();
+    // The same failure twice is said twice.
+    error.value = '';
     if (
         (title === (props.track.title ?? '') && text === (props.track.description ?? '')) ||
         (await props.editing.details(title, text))
@@ -119,6 +130,7 @@ async function apply() {
 async function put(p: WalkPlace, deleting: boolean) {
     if (pending.value) return false;
     checking.value = true;
+    error.value = '';
     try {
         if (props.walk && !deleting) {
             const warning = await props.walk.placeWarning([p]);
@@ -182,13 +194,16 @@ function putFile(p: WalkPlace, deleting: boolean) {
                     class="walk-action"
                     type="button"
                     :data-testid="'manage-' + p.kind"
-                    :aria-label="t('trip.page.place') + ' · ' + label(p)"
-                    :aria-description="p.note || t('trip.page.note')"
+                    :data-row="p.uuid"
                     :disabled="disabled"
                     @click="picker?.edit(p)"
                 >
                     <PlaceIcon :kind="p.kind" />
-                    <span>{{ label(p) }}<small>{{ p.note || '+ ' + t('trip.page.note') }}</small></span>
+                    <!-- What is seen is the name. What the button does, and the kind the icon shows, are read before it. -->
+                    <span
+                        ><span class="sr-only">{{ t('trip.page.place') }} · {{ p.name ? kind(p) + ': ' : '' }}</span
+                        >{{ label(p) }}<small>{{ p.note || '+ ' + t('trip.page.note') }}</small></span
+                    >
                     <AppIcon name="pencil" :size="15" />
                 </button>
                 <button
@@ -196,7 +211,7 @@ function putFile(p: WalkPlace, deleting: boolean) {
                     class="square"
                     :data-testid="'show-' + p.kind"
                     :title="t('gpx.places.show')"
-                    :aria-label="t('gpx.places.show') + ' · ' + label(p)"
+                    :aria-label="t('gpx.places.show') + ' · ' + spoken(p)"
                     :disabled="disabled || !map"
                     @click="map?.focusPlace(p, $event)"
                 >
@@ -209,8 +224,9 @@ function putFile(p: WalkPlace, deleting: boolean) {
         </details>
     </div>
     <AppDialog :open="writing" :title="t('trip.page.write')" @close="dismiss">
-        <form class="walk-form" data-testid="walk-text" @submit.prevent="apply">
+        <form class="walk-form" data-testid="walk-text" novalidate @submit.prevent="submit">
             <TripTextFields
+                ref="fields"
                 v-model:name="name"
                 v-model:description="description"
                 :required="!!walk"
@@ -222,12 +238,7 @@ function putFile(p: WalkPlace, deleting: boolean) {
                 <button type="button" class="btn outline" :disabled="pending" @click="writing = false">
                     {{ t('trip.page.cancel') }}
                 </button>
-                <button
-                    type="submit"
-                    class="btn primary"
-                    data-testid="apply-text"
-                    :disabled="pending || (!!walk && !name.trim())"
-                >
+                <button type="submit" class="btn primary" data-testid="apply-text" :disabled="pending">
                     {{ t('trip.page.done') }}
                 </button>
             </div>

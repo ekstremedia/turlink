@@ -5,6 +5,10 @@
 
     Each language renders the same controls in the same order. Capture focus just before the
     swap so Tab still works while the request is in flight and history keeps the same stop.
+
+    The menu closes as LanguageDisclosure.vue does: with Escape, which gives the focus back to the flag, and when a
+    press or the focus lands outside it. A route page has a footer of its own inside main, so the page's is asked for
+    by its class. The skip link's press is answered here so that `#main` never stays in the address.
 -#}
 <script>
 ((d,root)=>{
@@ -32,7 +36,7 @@
       root.lang=link.lang
       d.head.querySelectorAll(meta).forEach(el=>el.remove())
       d.head.append(...page.head.querySelectorAll(meta))
-      for(const part of ['.quiet-head','main','footer']){
+      for(const part of ['.quiet-head','main','.quiet-foot']){
         d.querySelector(part)?.replaceChildren(...page.querySelector(part).childNodes)
       }
       if(focused>=0)controls()[focused]?.focus({preventScroll:true})
@@ -44,12 +48,26 @@
     }
   }
   d.addEventListener('click',e=>{
+    if(e.target.matches('.skip')){
+      e.preventDefault()
+      d.querySelector('main').focus()
+    }
     const link=e.target.closest('.lang a[hreflang]')
     if(!link||e.defaultPrevented||e.button||e.metaKey||e.ctrlKey||e.shiftKey||e.altKey)return
     e.preventDefault()
     link.closest('details').open=false
     menu().focus({preventScroll:true})
     change(link,true)
+  })
+  d.addEventListener('keydown',e=>{
+    const box=menu().parentElement
+    if(e.key!=='Escape'||!box.open)return
+    box.open=false
+    menu().focus()
+  })
+  for(const type of ['pointerdown','focusin'])d.addEventListener(type,e=>{
+    const box=menu().parentElement
+    if(!box.contains(e.target))box.open=false
   })
   addEventListener('popstate',()=>change([...d.querySelectorAll('.lang a')].find(a=>a.pathname===location.pathname),false))
 })(document,document.documentElement)

@@ -10,6 +10,8 @@ const props = defineProps<{
     id: string;
     /** The version that was read here. The server refuses when the sender has sent another since. */
     version: string;
+    /** Only the individual review shows the words that would go out with the photos. */
+    hasPhotoTexts?: boolean;
     /** Brings what is true now to the page, before the button can be pressed again. */
     decided: (stale: boolean) => Promise<unknown>;
 }>();
@@ -47,6 +49,7 @@ async function approve() {
     <div class="route-decision" data-testid="route-decision">
         <!-- Never `disabled`: it keeps the focus while it rests, and a press then does nothing. -->
         <button
+            v-if="!hasPhotoTexts"
             type="button"
             class="btn primary full"
             data-testid="route-approve"

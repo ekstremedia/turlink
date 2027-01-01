@@ -38,6 +38,18 @@ describe('Error page', () => {
         }
     });
 
+    it('is called what it says, in its language, and not by the English reason', () => {
+        mount(404);
+        expect(document.title).toBe('Fant ikke siden · TurLink');
+        mount(404, en, 'en');
+        expect(document.title).toBe('Page not found · TurLink');
+        // The advice after the first sentence is for the page, not for a tab.
+        mount(419);
+        expect(document.title).toBe('Siden har gått ut på tid · TurLink');
+        mount(418);
+        expect(document.title).toBe('Noe gikk galt · TurLink');
+    });
+
     it('uses the generic text for any other status', () => {
         expect(said(mount(418))).toBe('418Noe gikk galt.Hjem');
     });

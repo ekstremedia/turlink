@@ -2,6 +2,7 @@
 import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
+import { judge } from './accessibility';
 import { register } from './accounts-support';
 import { databaseMissing } from './database';
 import { mapReady, openPage, placementTarget } from './support';
@@ -129,7 +130,7 @@ test('suggest a new marker on an existing route without creating a private copy'
     const gallery = page.getByTestId('route-photo-gallery');
     await expect(gallery.locator('.photo-large')).toBeVisible();
     await expect(gallery.getByRole('button', { name: t('community.editor.delete') })).toBeVisible();
-    await gallery.getByRole('button', { name: t('community.photos.edit') }).click();
+    await gallery.getByRole('button', { name: t('community.photos.change'), exact: true }).click();
     await expect(gallery.getByRole('slider')).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(gallery).toBeHidden();
@@ -381,6 +382,9 @@ test('a timed file suggests the day in Norway and the calendar can be dismissed 
     await fits(page);
 });
 
+/** The licence is a link in a line of text, and the credit button the map library's: neither has to be 44 px. */
+const INLINE = /licence|maplibregl/;
+
 test('include an off-path marker photo saved by the app only after selecting that place', async ({ page }) => {
     const trip = randomUUID();
     const place = randomUUID();
@@ -401,6 +405,7 @@ test('include an off-path marker photo saved by the app only after selecting tha
             revision,
             place_id: place,
             method: 'manual',
+            description: 'Made-up private words',
             image: readFileSync('public/icons/gpx-192.png', 'base64'),
         },
     });
@@ -429,7 +434,15 @@ test('include an off-path marker photo saved by the app only after selecting tha
             }
         }
     }
+    // What the album says about the photo is shown before it is published, and can be changed without touching the album.
+    const { id } = await result.json();
+    const words = panel.getByTestId('publication-texts').getByRole('textbox');
+    await expect(words).toHaveValue('Made-up private words');
+    await words.fill('A spring');
+    await judge(page, 'Sharing step', { dialog: true, apart: INLINE });
     await panel.getByTestId('route-next').click();
+    await expect(panel.getByTestId('publication-words')).toHaveText('A spring');
+    await judge(page, 'Confirm step', { dialog: true, apart: INLINE });
     await panel.getByTestId('route-walked').check();
     await panel.getByTestId('route-accepted').check();
     const [sent] = await Promise.all([
@@ -437,7 +450,10 @@ test('include an off-path marker photo saved by the app only after selecting tha
         panel.getByTestId('route-next').click(),
     ]);
     expect(sent.status()).toBe(200);
-    expect(sent.request().postDataJSON().photo_ids).toEqual([(await result.json()).id]);
+    expect(sent.request().postDataJSON().photo_ids).toEqual([id]);
+    expect(sent.request().postDataJSON().photo_descriptions).toEqual({ [id]: 'A spring' });
+    const album = await page.request.get('/account/route-photos/for/trip/' + trip);
+    expect((await album.json()).photos[0].description).toBe('Made-up private words');
     expect(sent.request().postData()).not.toContain(place);
 });
 
@@ -641,4 +657,96 @@ test('a hidden zone added before sending requires a separate decision on the rev
     expect(sent).toHaveLength(1);
     expect(JSON.parse(sent[0]!).route.segments[0]).toHaveLength(points.length);
     expect(sent[0]).not.toMatch(/zone|shift|bearing|radius/i);
+});
+
+test('the library and every step to the public route can be gone through and read with the keyboard alone', async ({
+    page,
+}) => {
+    test.setTimeout(120_000);
+    await openPage(page);
+    for (const title of ['Park', 'Lake']) {
+        const saved = await page.request.post('/account/route-plans', {
+            headers: { 'X-XSRF-TOKEN': await xsrf(page) },
+            data: {
+                route: {
+                    title,
+                    source: 'drawing',
+                    segments: [points.map(({ lon, lat }, i) => [lon, lat, i])],
+                    places: [],
+                },
+            },
+        });
+        expect(saved.ok()).toBe(true);
+    }
+    await page.locator('#gpx-file').setInputFiles(file);
+    await menu(page, 'library');
+    const library = page.getByTestId('route-library');
+    const press = async (control: ReturnType<Page['locator']>) => {
+        await control.focus();
+        await page.keyboard.press('Enter');
+    };
+    const park = library.getByRole('article', { name: 'Park', exact: true });
+    const button = (key: string, within = library) => within.getByRole('button', { name: t(key), exact: true });
+    await expect(park).toBeVisible();
+    await judge(page, 'the private routes', { dialog: true });
+    await press(button('community.editor.rename', park));
+    const name = library.getByLabel(t('community.editor.title'));
+    await expect(name).toBeFocused();
+    await name.fill('Forest');
+    await page.keyboard.press('Enter');
+    const forest = library.getByRole('article', { name: 'Forest', exact: true });
+    await expect(forest.getByTestId('open-plan')).toBeFocused();
+    await press(button('community.editor.delete', forest));
+    await expect(library.getByText('Forest', { exact: true })).toBeFocused();
+    await expect(button('community.editor.delete')).toHaveAccessibleDescription(
+        'Forest ' + t('community.editor.delete_private'),
+    );
+    await judge(page, 'the question before a route is deleted', { dialog: true, fewest: 1 });
+    await press(button('community.editor.delete'));
+    await expect(forest).toHaveCount(0);
+    await expect(button('community.editor.plans')).toBeFocused();
+    await press(button('community.editor.submissions'));
+    await expect(button('community.editor.submissions')).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(library).toBeHidden();
+
+    await press(page.locator('[data-tool=submit]:visible'));
+    const panel = page.getByTestId('submit-route');
+    const next = panel.getByTestId('route-next');
+    // The map's credits are a `summary`, which Playwright cannot name. The licence is a link in a sentence.
+    const steps = { dialog: true, apart: /maplibregl-ctrl-attrib-button|testid=licence/ };
+    const step = (key: string) => panel.getByRole('heading', { name: t(key), exact: true });
+    await expect(next).toBeVisible();
+    await judge(page, 'the cut of the route', steps);
+    await press(next);
+    await expect(step('community.editor.details')).toBeFocused();
+    await expect(panel.getByTestId('publish-step-0')).toHaveAccessibleName(
+        `${t('community.editor.choose')} ${t('community.editor.done')}`,
+    );
+    await expect(panel.getByTestId('publish-step-2')).toHaveAccessibleName('3 ' + t('community.editor.sharing'));
+    const title = panel.getByTestId('submission-title');
+    await title.fill('');
+    await press(next);
+    await expect(title).toBeFocused();
+    await expect(title).toHaveAttribute('aria-invalid', 'true');
+    await expect(title).toHaveAccessibleDescription(t('community.editor.title_missing'));
+    await judge(page, 'the details without a title', steps);
+    await title.fill('Park');
+    await press(panel.locator('.publish-extra summary'));
+    await expect(panel.getByRole('group', { name: t('community.editor.months') }).getByRole('checkbox')).toHaveCount(
+        12,
+    );
+    await judge(page, 'the season and the time', steps);
+    await press(next);
+    await expect(step('community.editor.sharing')).toBeFocused();
+    await judge(page, 'what is shared', steps);
+    await press(next);
+    await expect(step('community.editor.confirm')).toBeFocused();
+    await judge(page, 'the confirmation', steps);
+    for (const box of ['route-walked', 'route-accepted']) {
+        await panel.getByTestId(box).focus();
+        await page.keyboard.press('Space');
+    }
+    await press(next);
+    await expect(library.getByText(t('community.editor.sent_note'))).toBeFocused();
 });

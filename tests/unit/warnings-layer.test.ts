@@ -5,8 +5,8 @@ import { warningsLayer } from '../../resources/js/map/warnings-layer';
 import { fakeMap } from './fake-map';
 import { outlines, shapes } from './warnings-support';
 
-const OURS = ['warnings-fill', 'warnings-edge', 'warnings-number'];
-const BASE = ['road-service-casing', 'water-name'];
+const OURS = ['warnings-fill', 'warnings-casing', 'warnings-edge', 'warnings-number'];
+const BASE = ['road-service-casing', 'water-name', 'place-country'];
 const WORDS = { flood: 'Flom', landslide: 'Jordskred' };
 
 /** The avalanche regions of the made-up list, each with a level. */
@@ -80,6 +80,49 @@ describe('the warned areas', () => {
         expect(dash('warnings-edge')).toBeUndefined();
     });
 
+    it('have a line on both sides of the edge, whose dashes go with the edge’s at every zoom', () => {
+        const { fake, layer } = setup();
+        layer.show('flood', [area(1, 3, 10)]);
+        layer.show('landslide', [area(2, 3, 10)]);
+        layer.show('avalanche', regions());
+        const sum = (lengths: number[]) => lengths.reduce((all, one) => all + one, 0);
+        for (const stem of ['warnings', 'warnings-flood', 'warnings-landslide']) {
+            const edge = fake.layers.get(`${stem}-edge`)!;
+            const casing = fake.layers.get(`${stem}-casing`)!;
+            const widths = (paint: typeof edge) => [4, 6].map((at) => (paint['line-width'] as number[])[at]!);
+            const wider = widths(casing).map((width, at) => width / widths(edge)[at]!);
+            expect(wider[0]).toBeGreaterThan(1.5);
+            expect(wider[1]).toBeCloseTo(wider[0]!, 9);
+            expect(casing['line-opacity']).toEqual(edge['line-opacity']);
+            if (stem === 'warnings') continue;
+            // A dash is told in widths of its own line: as long a repeat on the map.
+            const repeat = (paint: typeof edge, width: number) => sum(paint['line-dasharray'] as number[]) * width;
+            expect(repeat(casing, wider[0]!)).toBeCloseTo(repeat(edge, 1), 9);
+        }
+    });
+
+    it('case the two darkest levels in white over the imagery, which is dark, and every level in ink on the map', () => {
+        const ink = { '--warning-ink': 'ink', '--warning-paper': 'paper' } as Record<string, string>;
+        vi.stubGlobal('getComputedStyle', () => ({ getPropertyValue: (name: string) => ink[name] ?? name }));
+        try {
+            const { fake, layer } = setup();
+            layer.show('avalanche', regions());
+            const casing = () => JSON.stringify(fake.layers.get('warnings-casing')!['line-color']);
+            expect(casing()).toBe('"ink"');
+            fake.map.addLayer({ id: 'imagery', type: 'raster', paint: {} } as never);
+            fake.fire('styledata');
+            expect(casing()).toBe('["match",["get","level"],1,"ink",2,"ink",3,"ink",4,"paper",5,"paper","ink"]');
+            // One that comes while the imagery is the ground too.
+            layer.show('flood', [area(1, 4, 10)]);
+            expect(JSON.stringify(fake.layers.get('warnings-flood-casing')!['line-color'])).toBe(casing());
+            fake.map.removeLayer('imagery');
+            fake.fire('styledata');
+            expect(casing()).toBe('"ink"');
+        } finally {
+            vi.unstubAllGlobals();
+        }
+    });
+
     it('relabels existing warning signs without replacing layers or reviving a hidden hazard', () => {
         const { fake, layer, levels } = setup();
         layer.show('flood', [area(1, 3, 10)]);
@@ -95,27 +138,33 @@ describe('the warned areas', () => {
         expect(levels('warnings-landslide-areas')).toEqual([{ level: 2, sign: 'Landslide 2' }]);
     });
 
-    it('lie under the roads and the names, again after the base map is changed', () => {
+    it('lie under the roads, with their signs over the names, again after the base map is changed', () => {
         const { fake, layer, install, remove } = setup();
         layer.show('landslide', [area(2, 2, 10)]);
         layer.show('avalanche', regions());
         layer.show('flood', [area(1, 2, 10)]);
         const ours = () => {
             const at = fake.order.indexOf('warnings-fill');
-            expect(fake.order.slice(at, at + 6)).toEqual([
+            expect(fake.order.slice(at, at + 9)).toEqual([
                 'warnings-fill',
+                'warnings-casing',
                 'warnings-edge',
                 'warnings-flood-fill',
+                'warnings-flood-casing',
                 'warnings-flood-edge',
                 'warnings-landslide-fill',
+                'warnings-landslide-casing',
                 'warnings-landslide-edge',
             ]);
-            expect(fake.order[at + 6]).toBe('road-service-casing');
-            expect(fake.order.slice(at + 7, at + 11)).toEqual([
-                'warnings-number',
-                'warnings-flood-number',
-                'warnings-landslide-number',
+            expect(fake.order[at + 9]).toBe('road-service-casing');
+            // What lies highest is placed first: a name gives way to a level, and not a level to a name.
+            expect(fake.order.slice(at + 10, at + 16)).toEqual([
                 'water-name',
+                'place-country',
+                'warnings-landslide-number',
+                'warnings-flood-number',
+                'warnings-number',
+                'ground',
             ]);
         };
         ours();

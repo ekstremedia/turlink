@@ -3,7 +3,7 @@
 import { nb as kartNb, en as kartEn } from 'kart3d/route';
 import { describe, expect, it } from 'vite-plus/test';
 import { inNorway, mostlyOutsideNorway } from '../../resources/js/map/coverage';
-import { kartStrings, translated } from '../../resources/js/map/strings';
+import { kartStrings, nameMap, translated, tripStrings } from '../../resources/js/map/strings';
 import { builtTrack, fixtureTrack, trackFromGpx, trackOf } from './support';
 
 describe('inNorway', () => {
@@ -99,6 +99,33 @@ describe('mostlyOutsideNorway', () => {
     });
 });
 
+describe('a map of our own', () => {
+    it('has its name and that of its credits in the page’s language, and again when the language changes', () => {
+        const host = document.createElement('div');
+        // What MapLibre makes, with the names it gives in every language.
+        host.innerHTML =
+            '<canvas class="maplibregl-canvas" aria-label="Map"></canvas><details><summary class="maplibregl-ctrl-attrib-button" title="Toggle attribution" aria-label="Toggle attribution"></summary></details>';
+        const credits = host.querySelector('summary')!;
+        for (const [locale, map, button] of [
+            ['nb', 'Kart', 'Kartdata'],
+            ['nn', 'Kart', 'Kartdata'],
+            ['en', 'Map', 'Map data'],
+            ['es', 'Mapa', 'Datos del mapa'],
+        ]) {
+            nameMap(host, locale!);
+            expect(host.querySelector('canvas')!.getAttribute('aria-label')).toBe(map);
+            expect([credits.title, credits.getAttribute('aria-label')]).toEqual([button, button]);
+        }
+    });
+
+    it('needs no credits button: satellite pictures have their credits written out', () => {
+        const host = document.createElement('div');
+        host.innerHTML = '<canvas class="maplibregl-canvas"></canvas>';
+        nameMap(host, 'es');
+        expect(host.querySelector('canvas')!.getAttribute('aria-label')).toBe('Mapa');
+    });
+});
+
 describe('the words of the controls', () => {
     it('hold every key kart3d’s Bokmål does, in Nynorsk and in Spanish, none of them empty', () => {
         for (const [language, strings] of Object.entries(translated)) {
@@ -113,6 +140,20 @@ describe('the words of the controls', () => {
         expect(kartStrings('nn').play).toBe('Spel av');
         expect(kartStrings('es').play).toBe('Reproducir');
         expect(kartStrings('de')).toEqual(kartNb);
+    });
+
+    // WCAG 3.3.2: on a trip's map one finger and the plain wheel scroll the page (`cooperateWithPage`).
+    it('say of a trip’s map that it takes two fingers, or Ctrl with the wheel', () => {
+        for (const locale of ['nb', 'nn', 'en', 'es']) {
+            const [trip, kart] = [tripStrings(locale), kartStrings(locale)];
+            const changed = Object.keys(kart).filter(
+                (key) => trip[key as keyof typeof trip] !== kart[key as keyof typeof kart],
+            );
+            expect(changed.sort(), locale).toEqual(['helpMouseWheel', 'helpTouchDrag', 'helpTouchTilt']);
+            expect(trip.helpMouseWheel, locale).toMatch(/Ctrl.*⌘/);
+        }
+        expect(tripStrings('nb').helpTouchDrag).toContain('to fingre');
+        expect(tripStrings('de')).toEqual(tripStrings('nb'));
     });
 
     it('are copies: changing one language does not change the next call', () => {

@@ -22,14 +22,15 @@ pub fn routes(route: &mut Router, mount: &str) {
     };
     let photos = "/route-photos/for/{kind}/{id}";
     route.get(photos, route_photos::index);
+    // Beyond the picture there is room for a description of 300 letters, which can be escaped in JSON.
     route.post(photos, route_photos::store).middleware((
-        LimitBody::bytes((16 << 20) + 1024),
+        LimitBody::bytes((16 << 20) + 5120),
         Throttle::per_hour(60).bucket("photo-uploads"),
     ));
     route.get("/route-photos/{id}/{size}", route_photos::show);
     route
         .put("/route-photos/{id}", route_photos::update)
-        .middleware(LimitBody::bytes(1024));
+        .middleware(LimitBody::bytes(5120));
     route.delete("/route-photos/{id}", route_photos::destroy);
     route.get("/route-plans", route_plans::index);
     route.get("/route-plans/{id}", route_plans::show);

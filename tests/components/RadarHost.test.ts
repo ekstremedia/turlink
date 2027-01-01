@@ -28,6 +28,9 @@ const original = { ...radarSource };
 const pageTexts = Object.fromEntries(Object.entries(en).filter(([key]) => !key.startsWith('radar.')));
 const ownTexts = Object.fromEntries(Object.entries(en).filter(([key]) => key.startsWith('radar.')));
 
+/** What the strip says, and does not show, of the light precipitation below. */
+const WET = 'Precipitation on the radar here. Light at its peak.';
+
 /** What our server answers, and what each pixel of its pictures says: replaced by a test. */
 let list: () => Promise<Response>;
 let pixel: (x: number, y: number) => number;
@@ -95,6 +98,7 @@ function mount({ zoom = 8, box = { west: 9, south: 61, east: 11, north: 62 } } =
         settings: { layer: 'outdoor', avalanche: false, flood: false, landslide: false, creditsRead: true },
         viewOverlay: {} as { layer?: string },
         account: { kind: 'guest' },
+        placing: null as { radius: number } | null,
         panel: 'none',
     });
     const view = createMapView();
@@ -230,7 +234,9 @@ describe('the radar on the map screen', () => {
             'Heavy',
             'MET Norway',
         ]);
-        expect(text('map-radar-notes')).toBe('');
+        // Said, and not shown: who sees the map sees it there.
+        expect(text('map-radar-notes')).toBe(WET);
+        expect(by('map-radar-notes')!.firstElementChild!.className).toBe('sr-only');
         await later(120_000);
         expect(by('map-radar')!.textContent).toContain('9 min ago');
     });
@@ -297,9 +303,21 @@ describe('the radar on the map screen', () => {
         handle.dispatchEvent(new Event('input'));
         await later(100);
         expect(text('map-radar-time')).toBe('02:20');
-        expect(handle.getAttribute('aria-valuetext')).toBe('02:20');
+        // What the map shows then is said with it, for who cannot see it: of each picture and not of the newest alone.
+        expect(handle.getAttribute('aria-valuetext')).toBe('02:20. Light precipitation at its peak');
         await later(5_000);
         expect([text('map-radar-time'), by('map-radar-play')!.dataset.state]).toEqual(['02:20', 'off']);
+    });
+
+    it('says on the handle that an older picture is dry here', async () => {
+        pixel = () => 0;
+        const { by } = await mountOn();
+        await later(1_500);
+        const handle = by('map-radar-at') as HTMLInputElement;
+        handle.value = '3';
+        handle.dispatchEvent(new Event('input'));
+        await later(100);
+        expect(handle.getAttribute('aria-valuetext')).toBe('02:20. No precipitation here');
     });
 
     it('has neither Play nor a handle for one picture alone', async () => {
@@ -478,6 +496,39 @@ describe('the radar on the map screen', () => {
         expect(credits.querySelector('[data-testid="map-credits"]')?.getAttribute('data-state')).toBe('open');
     });
 
+    it('shuts the credits with Escape, the focus back on their button, and when a zone is to be placed', async () => {
+        const { ui, ctl, view } = mount();
+        view.credits = document.createElement('div');
+        const credits = mountVapor(MapCredits, { ctl, ui, view, pane: false }, { locale: 'en', messages: pageTexts });
+        const part = <T extends HTMLElement>(name: string) =>
+            credits.querySelector<T>(`[data-testid="map-credits${name}"]`)!;
+        const state = () => part('').dataset.state;
+        part('-button').click();
+        await later(0);
+        expect(document.activeElement).toBe(part('-ok'));
+        const escape = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
+        part('-ok').dispatchEvent(escape);
+        await later(0);
+        expect(state()).toBe('shut');
+        expect(document.activeElement).toBe(part('-button'));
+        // The screen's own steps wait for the next press.
+        expect(escape.defaultPrevented).toBe(true);
+
+        part('-button').click();
+        await later(0);
+        ctl.state.placing = { radius: 300 };
+        await later(0);
+        expect(state()).toBe('shut');
+        // They can still be read then, and are shut after it.
+        part('-button').click();
+        await later(0);
+        expect(state()).toBe('open');
+        part('-ok').click();
+        ctl.state.placing = null;
+        await later(0);
+        expect(state()).toBe('shut');
+    });
+
     it('credits nobody while the radar is not available: nothing of it is drawn', async () => {
         list = async () => Response.json(answer({ state: 'unavailable', pictures: undefined }));
         const { ui, props } = await mountOn();
@@ -537,6 +588,23 @@ describe('what the strip says of the map', () => {
         expect(text('map-radar-notes')).toBe('No precipitation on the radar here');
         // Out over the pictures' edge.
         view.box = { west: 4, south: 61, east: 7, north: 62 };
+        await later(100);
+        expect(text('map-radar-notes')).toBe('');
+    });
+
+    it.each([
+        [1, 'Light'],
+        [2, 'Moderate'],
+        [3, 'Heavy'],
+    ])('that there is precipitation here, and how heavy it gets: %i', async (heaviest, level) => {
+        // Light all over, with a line of the heaviest.
+        pixel = (x) => (x === 48 ? heaviest : 1);
+        const { by, text } = await mountOn();
+        expect(text('map-radar-notes')).toBe(`Precipitation on the radar here. ${level} at its peak.`);
+        // An hour ago is not now.
+        const handle = by('map-radar-at') as HTMLInputElement;
+        handle.value = '6';
+        handle.dispatchEvent(new Event('input'));
         await later(100);
         expect(text('map-radar-notes')).toBe('');
     });
@@ -607,7 +675,7 @@ describe('what the strip says of the map', () => {
         expect(text('map-radar-notes')).toBe('Fetching the radar pictures …');
         reply(Response.json(answer()));
         await later(100);
-        expect(text('map-radar-notes')).toBe('');
+        expect(text('map-radar-notes')).toBe(WET);
     });
 
     it('that its own code could not be fetched, and tries again', async () => {
@@ -636,7 +704,7 @@ describe('the strip and the picture on the map', () => {
         list = async () => Response.json(answer({ pictures: picturesAt(12, 7, 2) }));
         picture = async () => new Response('', { status: 502 });
         await later(5 * 60_000);
-        expect([text('map-radar-time'), text('map-radar-notes')]).toEqual(['03:05', '']);
+        expect([text('map-radar-time'), text('map-radar-notes')]).toEqual(['03:05', WET]);
         expect(by('map-radar')!.textContent).toContain('12 min ago');
         picture = async () => new Response(png(100, 120, pixel));
         await later(61_000);
@@ -655,11 +723,11 @@ describe('the strip and the picture on the map', () => {
             '02:20',
         ]);
         await later(800);
-        expect(text('map-radar-notes')).toBe('Fetching the radar pictures …');
+        expect(text('map-radar-notes')).toBe(`Fetching the radar pictures …${WET}`);
         fail();
         await later(100);
         expect([text('map-radar-time'), (by('map-radar-at') as HTMLInputElement).value]).toEqual(['03:05', '12']);
-        expect(text('map-radar-notes')).toBe('Could not fetch the radar pictures');
+        expect(text('map-radar-notes')).toBe(`Could not fetch the radar pictures${WET}`);
         // What is pressed next is another matter.
         picture = async () => new Response(png(100, 120, pixel));
         await later(61_000);

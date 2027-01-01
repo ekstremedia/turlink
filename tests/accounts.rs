@@ -2010,6 +2010,11 @@ async fn a_form_from_another_site_is_refused_without_a_token(app: Application) -
         response.assert_status(403);
         assert_eq!(response.header("x-csrf-error"), Some("token-mismatch"));
     }
+    // To a person it is a page that has been open too long, whatever the number says.
+    let late = app.post("/en/login").header("sec-fetch-site", elsewhere).await;
+    late.assert_status(403)
+        .assert_see_html("<title>This page has expired · TurLink</title>")
+        .assert_see_html("Reload it and try again.");
     // Nothing changed: the account is as it was, and no one new registered.
     app.assert_database_has("users", json!({ "id": user.id, "name": "Mari Eksempel" }))
         .await;
@@ -2030,6 +2035,29 @@ async fn the_browsers_cookie_keeps_it_in_after_its_session_has_run_out(app: Appl
     app.get("/profil").with_cookies_from(&laptop).await.assert_ok();
     app.travel(3.hours());
     app.get("/profil").with_cookies_from(&laptop).await.assert_ok();
+
+    Ok(())
+}
+
+/// No time limit a walker meets (WCAG 2.2.1): what was typed on a page that was open for longer than the session is saved as it
+/// is sent, without a new sign-in. That is why a session needs no longer life than the framework's.
+#[laravel::test]
+async fn a_form_open_for_longer_than_the_session_is_saved_as_it_was_typed(app: Application) -> laravel::Result<()> {
+    let user = mari().await?;
+    let laptop = app
+        .post("/login")
+        .form(login_form("mari@example.com", test_password()))
+        .await;
+
+    app.travel(30.hours());
+    app.put("/profile")
+        .with_cookies_from(&laptop)
+        .header("sec-fetch-site", "same-origin")
+        .form(profile_form(&[("name", "Mari Ny")]))
+        .await
+        .assert_redirect_to("/profil");
+    app.assert_database_has("users", json!({ "id": user.id, "name": "Mari Ny" }))
+        .await;
 
     Ok(())
 }

@@ -20,6 +20,9 @@ import { finderLabels, routeCount, type FavouritesGroup } from './route-finder-s
 import RouteHost from './RouteHost.vue';
 import { useMedia, focusTestId, ROUTE_PREVIEW, waitingText, type ScreenUi } from './screen';
 
+/** So long after the last key a search says what it found. */
+const SAID_AFTER_MS = 600;
+
 const props = defineProps<{ ctl: Controller; ui: ScreenUi; view: MapView }>();
 const i18n = useI18n();
 const { t, number, path } = i18n;
@@ -373,6 +376,33 @@ const noneNearby = computed(
         query.value === '',
 );
 
+/**
+ * How many rows a search leaves, for who does not see them: a moment after the last key, so that the typing is not talked over,
+ * and nothing before there is a search.
+ */
+function useFound(typed: () => string, count: () => number, words: (count: number) => string) {
+    const found = ref('');
+    watch([typed, count], ([text, rows], _, cleanup) => {
+        const pause = setTimeout(() => (found.value = text.trim() && words(rows)), SAID_AFTER_MS);
+        cleanup(() => clearTimeout(pause));
+    });
+    return found;
+}
+const found = useFound(
+    () => query.value,
+    () => shownCount.value,
+    (count) => {
+        if (!count) return t('map.finder.empty');
+        return count === 1 ? t('map.finder.found_one') : t('map.finder.found', { count: number(count) });
+    },
+);
+// That none are left the favourites say themselves.
+const foundKept = useFound(
+    () => favQuery.value,
+    () => kept.value.shown,
+    (count) => (count ? routeCount(words, count) : ''),
+);
+
 /** The account's trips could not be read: said until they are, also while they are asked for again. */
 const unread = ref(false);
 watch(
@@ -596,7 +626,7 @@ watch(
                 class="square route-star comes"
                 data-testid="route-favourite"
                 :aria-pressed="head.star.on"
-                :aria-label="head.star.label"
+                :aria-label="head.star.name"
                 :title="head.star.label"
                 @click="pressStar"
             >
@@ -675,6 +705,7 @@ watch(
                         />
                     </label>
                 </div>
+                <p class="sr-only" role="status" data-testid="route-favourites-found">{{ foundKept }}</p>
                 <div class="map-finder-scroll">
                     <FavouritesHost
                         v-if="favourites"
@@ -710,6 +741,7 @@ watch(
                     </div>
                 </div>
 
+                <p class="sr-only" role="status" data-testid="map-finder-found">{{ found }}</p>
                 <div ref="ownList" class="map-finder-scroll">
                     <div v-if="guest" class="map-ask" data-testid="map-finder-signin">
                         <p>{{ t('map.trips.guest_note') }}</p>

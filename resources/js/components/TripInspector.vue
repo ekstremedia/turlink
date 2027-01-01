@@ -14,6 +14,7 @@
 import { accountPlan } from '../gpx/account-plan';
 import { storyKey } from '../trips/story';
 import { computed, inject, nextTick, ref } from 'vue';
+import { holdFocus } from '../focus';
 import type { Editing } from '../gpx/editing';
 import { keyPlaces } from '../gpx/places';
 import type { SavedCopy } from '../gpx/saved';
@@ -111,8 +112,13 @@ function showWaypoint(waypoint: Waypoint, event: MouseEvent) {
         <component v-if="story?.actions" :is="story.actions" :track="track" />
         <component v-if="story?.panel.value" :is="story.panel.value" :distance="units.distance" />
         <div v-else-if="story?.panelFailed.value" class="story-lost comes" data-testid="trip-story-lost">
-            <p role="status">{{ t('trip.story.failed') }}</p>
-            <button type="button" class="btn outline" data-testid="trip-story-retry" @click="story.loadPanel()">
+            <p role="alert">{{ t('trip.story.failed') }}</p>
+            <button
+                type="button"
+                class="btn outline"
+                data-testid="trip-story-retry"
+                @click="holdFocus($event.target, story.loadPanel(), ['[data-testid=trip-story]'])"
+            >
                 {{ t('trip.page.retry') }}
             </button>
         </div>

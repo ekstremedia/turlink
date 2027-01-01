@@ -4,7 +4,7 @@
 //
 // The plot is one `slider` for assistive technology, like the trip graphs: a single tab stop whose arrow keys move from
 // bar to bar and whose value text is the reading, so thirty bars are not thirty stops and none is a target too small for a
-// finger. A pointer reads the bar under it. The drawing is measured and laid out in pixels, so that the corners stay
+// finger. Escape takes the reading away. A pointer reads the bar under it. The drawing is measured and laid out in pixels, so that the corners stay
 // round and a bar never grows wider than 24 px.
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from '../../i18n';
@@ -24,12 +24,14 @@ const props = defineProps<{ title: string; total: string; points: Point[] }>();
 const { t, number } = useI18n();
 
 const HEIGHT = 120;
+/** How large the reader's letters are beside the browser's usual 16 px. What holds words grows with them. */
+const letters = ref(1);
 /** Room above the plot for the top label, at its left for the value axis, and below for the dates. */
 const TOP = 8;
-const LEFT = 40;
-const BELOW = 22;
+const left = computed(() => 40 * letters.value);
+const below = computed(() => 22 * letters.value);
 /** How wide a date under the axis may be. */
-const TICK_WIDTH = 64;
+const tickWidth = computed(() => 64 * letters.value);
 
 const plot = ref<HTMLElement>();
 const width = ref(600);
@@ -37,7 +39,10 @@ let observer: ResizeObserver | undefined;
 
 onMounted(() => {
     if (typeof ResizeObserver === 'undefined') return;
-    observer = new ResizeObserver(([entry]) => (width.value = entry!.contentRect.width || width.value));
+    observer = new ResizeObserver(([entry]) => {
+        width.value = entry!.contentRect.width || width.value;
+        letters.value = Math.max(1, parseFloat(getComputedStyle(document.documentElement).fontSize) / 16 || 1);
+    });
     observer.observe(plot.value!);
 });
 onBeforeUnmount(() => observer?.disconnect());
@@ -51,13 +56,13 @@ const top = computed(() => {
     }
 });
 
-const slot = computed(() => (width.value - LEFT) / props.points.length);
+const slot = computed(() => (width.value - left.value) / props.points.length);
 
 /** The bars: rounded at the value, square on the baseline, 2 px of air between neighbours. */
 const bars = computed(() => {
     const wide = Math.max(1, Math.min(24, slot.value - 2));
     return props.points.map((point, index) => {
-        const x = LEFT + index * slot.value + (slot.value - wide) / 2;
+        const x = left.value + index * slot.value + (slot.value - wide) / 2;
         // Something is always seen, however small beside the highest.
         const high = point.value > 0 ? Math.max(2, (point.value / top.value) * HEIGHT) : 0;
         const radius = Math.min(4, wide / 2, high);
@@ -70,7 +75,7 @@ const bars = computed(() => {
 });
 
 /** Every how many bars a date is written, counted back from the last so that today always has one. */
-const every = computed(() => Math.max(1, Math.ceil(TICK_WIDTH / slot.value)));
+const every = computed(() => Math.max(1, Math.ceil(tickWidth.value / slot.value)));
 const ticks = computed(() => {
     const last = props.points.length - 1;
     return bars.value
@@ -96,6 +101,10 @@ const tip = computed(() => {
     const share = ((bars.value[current.value]?.middle ?? 0) / width.value) * 100;
     return { left: `${share}%`, transform: `translateX(-${share}%)` };
 });
+/** The longest reading. Drawn unseen, it keeps the room that any of them needs over the bars, also where it takes two lines. */
+const longest = computed(() =>
+    props.points.map((point) => `${point.label}: ${point.text}`).reduce((a, b) => (b.length > a.length ? b : a), ''),
+);
 const shown = ref(false);
 
 // Another series (months for days, or newly counted totals) has other bars: the place kept is not one of them, so the
@@ -119,6 +128,7 @@ function key(event: KeyboardEvent) {
     if (event.key === 'Home') move(0);
     else if (event.key === 'End') move(props.points.length - 1);
     else if (event.key in STEPS) move(current.value + STEPS[event.key]!);
+    else if (event.key === 'Escape') shown.value = false;
     else return;
     // The arrows would scroll the page; here they move along the graph.
     event.preventDefault();
@@ -126,7 +136,7 @@ function key(event: KeyboardEvent) {
 
 function point(event: PointerEvent) {
     const box = plot.value!.getBoundingClientRect();
-    move(Math.floor((event.clientX - box.left - LEFT) / slot.value));
+    move(Math.floor((event.clientX - box.left - left.value) / slot.value));
 }
 </script>
 
@@ -152,16 +162,17 @@ function point(event: PointerEvent) {
             @pointerdown="point"
             @pointerleave="shown = false"
         >
-            <svg :height="TOP + HEIGHT + BELOW" width="100%" aria-hidden="true" focusable="false">
+            <p class="graph-room" aria-hidden="true"><span>{{ longest }}</span></p>
+            <svg :height="TOP + HEIGHT + below" width="100%" aria-hidden="true" focusable="false">
                 <g v-for="share in [1, 0.5, 0]" :key="share">
                     <line
                         class="graph-line"
-                        :x1="LEFT"
+                        :x1="left"
                         x2="100%"
                         :y1="TOP + HEIGHT * (1 - share)"
                         :y2="TOP + HEIGHT * (1 - share)"
                     />
-                    <text :x="LEFT - 6" :y="TOP + HEIGHT * (1 - share) + 4" text-anchor="end">
+                    <text :x="left - 6" :y="TOP + HEIGHT * (1 - share) + 4" text-anchor="end">
                         {{ number(top * share) }}
                     </text>
                 </g>
@@ -176,7 +187,7 @@ function point(event: PointerEvent) {
                     v-for="tick in ticks"
                     :key="tick.key"
                     :x="tick.x"
-                    :y="TOP + HEIGHT + 16"
+                    :y="TOP + HEIGHT + 16 * letters"
                     :text-anchor="tick.anchor"
                 >
                     {{ tick.text }}

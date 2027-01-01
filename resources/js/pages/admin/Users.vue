@@ -7,8 +7,9 @@
 // ticked can be deleted together, once their number has been typed. Both come back to this list as it was. Only what is
 // on the screen is ever selected: an account that leaves the list leaves the selection.
 import { Link, router, useForm } from '@inertiajs/vue3';
-import { computed, onBeforeUnmount, ref, useTemplateRef, watch } from 'vue';
-import { errorText, focusFirstInvalid, type AuthProps } from '../../account';
+import { computed, onBeforeUnmount, ref, useId, useTemplateRef, watch } from 'vue';
+import { errorText, focusFirstInvalid, heldVisit, type AuthProps } from '../../account';
+import { behindTheDoor } from '../../admin-requests';
 import AccountActions from '../../components/admin/AccountActions.vue';
 import AccountMenu from '../../components/admin/AccountMenu.vue';
 import AdminShell from '../../components/admin/AdminShell.vue';
@@ -17,7 +18,7 @@ import TextField from '../../components/TextField.vue';
 import AppDialog from '../../components/ui/AppDialog.vue';
 import { useI18n, type LanguageLink } from '../../i18n';
 import { useLeaving } from '../../motion';
-import { isEditable, useAdminDates, type Account } from '../../admin';
+import { isEditable, useAdminDates, usePinnedHeight, type Account } from '../../admin';
 
 type SortKey = 'name' | 'username' | 'email' | 'created' | 'last_seen' | 'trips' | 'status';
 type Direction = 'asc' | 'desc';
@@ -46,6 +47,7 @@ const { day, moment } = useAdminDates();
 const natural = (sort: SortKey): Direction => (['created', 'last_seen', 'trips'].includes(sort) ? 'desc' : 'asc');
 
 const search = ref(props.filters.q);
+const searchId = useId();
 /** The list last asked for. It is ahead of `filters` until the answer is here, and the next choice builds on it. */
 const asked = ref({ ...props.filters });
 let timer: ReturnType<typeof setTimeout> | undefined;
@@ -93,6 +95,7 @@ function visit(choice: Partial<typeof props.filters> = {}, replace = false) {
             preserveState: true,
             preserveScroll: true,
             only: ['rows', 'total', 'page', 'pages', 'filters', 'languages'],
+            ...behindTheDoor(() => visit(choice, replace)),
         },
     );
 }
@@ -132,7 +135,15 @@ watch(
     (rows) => (selected.value = selected.value.filter((id) => rows.some((row) => row.id === id))),
 );
 const selection = useTemplateRef<HTMLElement>('selection');
-const { shown: ticked, leaving } = useLeaving(() => selected.value.length, selection);
+const { shown: ticked, leaving } = useLeaving(
+    () => selected.value.length,
+    selection,
+    // "Clear" goes with what was ticked. Here the next choice begins.
+    () => document.querySelector<HTMLElement>('thead [data-select] input'),
+);
+
+// What gets the focus is scrolled clear of the bar, however many rows its buttons need (WCAG 2.4.11).
+usePinnedHeight(selection, '--selection', () => document.documentElement);
 
 /**
  * The usernames the dialog says it deletes, in the table's order: those it was opened for, also
@@ -152,8 +163,14 @@ function askToDelete() {
 }
 
 function deleteSelected() {
+    if (deletion.processing) return;
+    // The same refusal twice is said twice.
+    deletion.clearErrors();
     deletion.delete(path('/admin/users'), {
         preserveScroll: true,
+        // The button that opened the dialog goes with the accounts: on to the line that says how many are left.
+        ...heldVisit(['[data-list-start]']),
+        ...behindTheDoor(deleteSelected),
         onSuccess: () => (deleting.value = false),
         onError: focusFirstInvalid,
     });
@@ -165,14 +182,14 @@ function deleteSelected() {
         <h1>{{ t('admin.users.title') }}</h1>
         <Link class="btn primary admin-new" :href="path('/admin/brukere/ny')">{{ t('admin.users.create') }}</Link>
         <form class="admin-search" role="search" @submit.prevent="visit({}, true)">
+            <label :for="searchId">{{ t('admin.users.search') }}</label>
             <input
+                :id="searchId"
                 :value="search"
                 type="search"
                 name="q"
                 maxlength="100"
                 autocomplete="off"
-                :aria-label="t('admin.users.search')"
-                :placeholder="t('admin.users.search')"
                 @input="typed"
             />
         </form>
@@ -232,7 +249,7 @@ function deleteSelected() {
         </div>
 
         <!-- A new password ends the app sign-ins, which "last seen" is read from. -->
-        <AccountActions ref="actions" @replaced="router.reload({ only: ['rows'] })" />
+        <AccountActions ref="actions" @replaced="router.reload({ only: ['rows'], ...behindTheDoor() })" />
         <AppDialog
             :open="deleting"
             :title="t('admin.users.delete_selected', { count: number(names.length) })"
@@ -253,7 +270,7 @@ function deleteSelected() {
                     <button type="button" class="btn outline" @click="deleting = false">
                         {{ t('admin.user.cancel') }}
                     </button>
-                    <button type="submit" class="btn danger" :disabled="deletion.processing">
+                    <button type="submit" class="btn danger" :aria-disabled="deletion.processing">
                         {{ t('admin.users.delete_selected', { count: number(names.length) }) }}
                     </button>
                 </div>

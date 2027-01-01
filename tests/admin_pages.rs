@@ -546,6 +546,7 @@ async fn an_accounts_page_counts_what_it_has_and_never_shows_a_token(app: Applic
     let response = open(&app, &admin, &format!("/admin/brukere/{id}")).await;
 
     response.assert_ok().assert_inertia().component("admin/User");
+    response.assert_see_html("<title data-inertia=\"title\">@ola – Konto · TurLink</title>");
     let body = response.text();
     assert!(!body.contains(&token) && !body.contains(&ApiToken::hash(&token)));
     let props = Value::Object(response.assert_inertia().page().props.clone());
@@ -694,11 +695,13 @@ async fn the_log_lists_the_newest_first_and_names_a_deleted_account_by_its_numbe
 /// The users table holds the texts of its dialogs too, because it asks for nothing when one opens. The dashboard has the
 /// switches for registration and submissions, and why registration stays closed. Measured with both review queues empty.
 /// The header's About dialog explains how to find a route and edit a GPX file, and links to the questions: 64 to 104 bytes.
+/// The link past the menu to the content has a text: 32 to 36 bytes. So have the menu's link to the accessibility statement
+/// and the words that say a link opens a new tab: 64 to 75 bytes.
 const MEASURED: [(Locale, usize, usize); 4] = [
-    (Locale::Nb, 3_715, 10_842),
-    (Locale::Nn, 3_713, 10_865),
-    (Locale::En, 3_725, 10_947),
-    (Locale::Es, 3_908, 11_451),
+    (Locale::Nb, 3_820, 10_947),
+    (Locale::Nn, 3_812, 10_964),
+    (Locale::En, 3_825, 11_047),
+    (Locale::Es, 4_019, 11_562),
 ];
 
 #[laravel::test]

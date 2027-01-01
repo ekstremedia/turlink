@@ -1753,7 +1753,7 @@ async fn the_sites_own_delete_tells_the_other_sessions_of_the_account(app: Appli
     Ok(())
 }
 
-/// A browser that sat idle past its session (two hours; the row is collected) and is signed in only by its own
+/// A browser that sat idle past its session (a day; the row is collected) and is signed in only by its own
 /// 400-day cookie: the state of nearly every browser that has not been used today.
 async fn an_idle_browser(app: &Application) -> laravel::Result<Credential> {
     let browser = sign_in(app, Mount::Account, "mari@example.com").await;

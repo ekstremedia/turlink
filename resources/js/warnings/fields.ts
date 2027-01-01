@@ -16,6 +16,18 @@ export const names = (value: unknown) =>
         .filter(Boolean)
         .join(', ');
 
+/** Small words that only the one language has, and that hardly a sentence of it does without. */
+const NORWEGIAN = /\b(?:og|er|av|det|som|ikke|til|med|en|et|kan|har)\b/gi;
+const ENGLISH = /\b(?:the|and|of|is|are|to|in|with|be|a|on|can|may)\b/gi;
+/**
+ * The language of a text in NVE's answer in `language`: some of the texts in its English one are Norwegian, and a screen reader
+ * has to be told which.
+ */
+export function languageOf(text: string, language: 'nb' | 'en'): 'nb' | 'en' {
+    const count = (some: RegExp) => text.match(some)?.length ?? 0;
+    return count(NORWEGIAN) > count(ENGLISH) ? 'nb' : language;
+}
+
 /** A moment that NVE or MET names, as the weekday, the day and the time in Norway; `null` for anything that is not a time. */
 export const stampWith =
     (date: I18n['date']) =>
@@ -32,7 +44,8 @@ export const stampWith =
               })
             : null;
 
-export type Row = [field: string, label: string, value: unknown];
+/** `ours` is a value in the page's own words, and not as NVE has it. */
+export type Row = [field: string, label: string, value: unknown, ours?: boolean];
 /** The fields of `of` that are not among the `placed`, named by `where` they stand. */
 export const unplaced = (of: unknown, placed: ReadonlySet<string>, where: string): Row[] =>
     Object.entries((of ?? {}) as Fields)
@@ -50,15 +63,18 @@ export const rest = (all: Fields, placed: ReadonlySet<string>, known: readonly R
         .map(([field, value]) => [field, field, value]);
 };
 
-/** The rows that have something in them, their values in words. */
-export const filled = (rows: Row[]) =>
+/** The rows that have something in them, their values in words and the language of those that are NVE's, in its answer in `language`. */
+export const filled = (rows: Row[], language: 'nb' | 'en') =>
     rows
         .filter(
             ([, , value]) =>
                 value !== null && value !== undefined && value !== '' && !(Array.isArray(value) && value.length === 0),
         )
-        .map(([field, label, value]) => ({
+        .map(([field, label, value, ours]) => ({
             field,
             label,
             value: typeof value === 'string' ? value : JSON.stringify(value),
+            // A number or a code is in no language.
+            lang:
+                typeof value === 'string' && !ours && /\p{L}{3}/u.test(value) ? languageOf(value, language) : undefined,
         }));

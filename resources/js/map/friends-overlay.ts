@@ -5,6 +5,8 @@ import type { I18n } from '../i18n';
 import { canMove, PANE_MS, reducedMotion, SCREEN_MS, settled } from '../motion';
 import { liveDistance } from '../trips/live-distance';
 import type { LiveFriends } from '../trips/live-friends';
+import { metresApart } from '../trips/drawn';
+import { nameNear, TOLD_ANEW_M } from './near-name';
 import { fixAge, remaining, sameGrant, sameWalk, visibleWalks, type LiveWalk, type Trail } from '../trips/live-walk';
 
 // The first marker loads the same details panel opened by a name in Friends.
@@ -166,6 +168,8 @@ export function overlay(
     /** Takes a friend's dot off the map: it fades, unless everything has to go at once. */
     async function leave({ pin }: { pin: Marker }, atOnce: boolean) {
         const element = pin.getElement();
+        // The friend's walk has ended, or is not to be seen: the keyboard goes on from the map, and not from the top of the page.
+        if (element.contains(document.activeElement)) map.getCanvas().focus({ preventScroll: true });
         const dot = element.querySelector<HTMLElement>('.friend-dot');
         if (!atOnce && canMove(dot)) {
             going.add(pin);
@@ -176,8 +180,22 @@ export function overlay(
         pin.remove();
     }
 
+    /** Puts the chosen friend's place among the names, for the panel's words: anew when the friend has come some way. */
+    function locate(drawn = false) {
+        const chosen = state.focused;
+        const walk = chosen && visibleWalks(model).find((one) => sameWalk(chosen, one));
+        if (!walk?.position) return void (state.place &&= null);
+        const at: [number, number] = [walk.position.lon, walk.position.lat];
+        const before = state.place?.source === walk.source ? state.place : null;
+        if (before && metresApart(before.at, at) < TOLD_ANEW_M && (before.near || !drawn)) return;
+        state.place = { source: walk.source, at, near: nameNear(map, at) };
+    }
+    // Where no name could be read, there may be one when the map has been drawn.
+    const settledMap = () => locate(true);
+
     function render() {
         const visible = visibleWalks(model);
+        locate();
         for (const [key, pick] of markers) {
             if (visible.some((walk) => walk.source === key && walk.position)) continue;
             void leave(pick, state.concealed || !model.allowed());
@@ -216,6 +234,7 @@ export function overlay(
     map.on('error', sourceError);
     map.on('style.load', safeRender);
     map.on('click', model.dismiss);
+    map.on('idle', settledMap);
     const unwatch = watch(
         () => [
             state.rendererFailed,
@@ -236,6 +255,7 @@ export function overlay(
         map.off('style.load', safeRender);
         map.off('error', sourceError);
         map.off('click', model.dismiss);
+        map.off('idle', settledMap);
         for (const pin of [...going, ...[...markers.values()].map((pick) => pick.pin)]) pin.remove();
         erase();
     };

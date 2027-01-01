@@ -13,7 +13,11 @@
     flex-wrap: wrap;
 }
 .review-search {
+    align-items: end;
     margin: 16px 0;
+}
+.review-search > :has([type='search']) {
+    flex: 0 1 420px;
 }
 .review-selection,
 .review-status {
@@ -82,6 +86,7 @@
     color: var(--muted);
 }
 .review-search input[type='search'] {
+    width: 100%;
     margin: 0;
 }
 .review-search select,
@@ -90,7 +95,7 @@
     padding: 8px 12px;
     background: var(--surface);
     color: var(--ink);
-    border: 1px solid var(--edge);
+    border: 1px solid var(--field-edge);
     border-radius: 12px;
     font: inherit;
 }
@@ -98,6 +103,8 @@
 .review-search select {
     appearance: none;
     padding: 8px 30px 8px 14px;
+    /* A list cannot wrap what is chosen: with large letters on a phone it stays in sight. */
+    font-size: min(1rem, 7vw);
     background:
         linear-gradient(45deg, transparent 50%, currentColor 50%) right 17px center / 5px 5px no-repeat,
         linear-gradient(135deg, currentColor 50%, transparent 50%) right 12px center / 5px 5px no-repeat,
@@ -136,10 +143,23 @@
     min-width: 0;
     overflow-wrap: anywhere;
 }
+/* On the cards (admin.css) a name with large letters goes under its picture before it would break in the middle. */
+@media (max-width: 68.7487em) {
+    .review-open {
+        flex-wrap: wrap;
+        justify-content: flex-start;
+    }
+    .review-caption {
+        flex: 1 1 0;
+        min-width: auto;
+        max-width: 100%;
+        overflow-wrap: break-word;
+    }
+}
 .review-caption > span {
     text-decoration: underline;
 }
-.review-caption .review-marker {
+.review-caption > small {
     color: var(--muted);
     font-weight: 400;
 }
@@ -155,6 +175,9 @@
 .review-open + small {
     margin-left: 10px;
     color: var(--muted);
+}
+.review-version {
+    white-space: nowrap;
 }
 dialog.admin-review {
     width: min(94vw, 980px);
@@ -294,9 +317,9 @@ dialog.route-review {
 }
 .review-viewer .trip-speed {
     min-height: 44px;
-    padding: 0 10px;
-    background: var(--raised);
+    padding-left: 10px;
     color: var(--ink);
+    border: 1px solid var(--field-edge);
     border-radius: 10px;
 }
 .review-timeline {
@@ -510,7 +533,7 @@ dialog.route-review {
 }
 /* Keep both decisions within reach while the photo and its map scroll. */
 .admin-review:has(.review-photo-pair) {
-    scroll-padding-bottom: 88px;
+    scroll-padding-bottom: calc(var(--answers, 78px) + 10px);
 }
 .admin-review:has(.review-photo-pair) > .review-actions {
     position: sticky;
@@ -633,14 +656,20 @@ dialog.route-review {
         flex: 1 1 auto;
         padding-inline: 8px;
     }
-    .review-search select,
+    .review-search :is(div, select),
     .review-selection,
     .review-editor {
         width: 100%;
     }
-    .review-selection > *,
-    .review-actions > * {
+    .review-search > :has([type='search']) {
+        flex-basis: 100%;
+    }
+    .review-selection > * {
         flex: 1;
+    }
+    /* By their words: three equal ones broke them in the middle. */
+    .review-actions > * {
+        flex: 1 1 auto;
     }
 }
 

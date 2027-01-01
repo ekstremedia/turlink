@@ -89,11 +89,6 @@
     font-size: 0.9375rem;
     line-height: 1.4;
 }
-.me-name [data-detail='username'] {
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-}
 .me-private {
     display: inline-flex;
     align-items: center;
@@ -416,8 +411,8 @@ a.me-row:hover > span:first-child,
 .me-out.remove {
     color: var(--danger);
 }
-/* Why a setting was refused, under its row. */
-.me-rows .field-error {
+/* Why a setting was refused, under its row. A form inside a row keeps its errors by the field. */
+.me-rows > li > .field-error {
     margin: -8px 0 12px;
 }
 /* The offer right after registering, between the person and the rows. */

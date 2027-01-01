@@ -1,19 +1,23 @@
 <script setup lang="ts">
 // Public previews and amendment editors load markers. The uploader’s pending pins use account-bound reads.
 import type { PhotoMarker } from './client';
-import { onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import { useDialogDraft } from '../dialog-draft';
 import type { PhotoDraft } from './RoutePhotos.vue';
 import { hasAccountHint } from '../account';
+import { giveFocus, holdFocus } from '../focus';
 import { useI18n } from '../i18n';
 import { onRouteDecided } from '../routes/decided';
+import { placeOnRoute } from '../trips/route-place';
 import PhotoIcon from './PhotoIcon.vue';
 import type { TripMap } from '../map/trip-map';
 import type { MapView } from '../map/view';
 import { useMarks } from './marks';
+import { atMarker } from './place';
 import type { PhotoPin } from './markers';
 import type { Photo, PhotoTarget, Suggested } from './client';
 import type { PhotoRoute } from './prepare';
+import type { XY } from '../trips/public-walk';
 
 const props = defineProps<{
     target?: PhotoTarget;
@@ -46,12 +50,38 @@ const selectedId = ref<string>();
 const initialIds = shallowRef<string[]>();
 const focused = shallowRef<PhotoPin>();
 const pins = shallowRef<PhotoPin[]>([]);
+/**
+ * How far along the route the photos are that nobody has described, for their names in the card and on the map. The geometry is
+ * read only where the route is at hand, and only for those: it can be long.
+ */
+const along = computed(() => {
+    const known = new Map<string, number>();
+    const unsaid = published.value.filter(
+        ({ method, place_kind, description }) => method && !place_kind && !description,
+    );
+    const path = props.preview && unsaid.length ? props.route() : undefined;
+    if (!path || !('lines' in path)) return known;
+    for (const { id, lon, lat } of unsaid) {
+        const place = placeOnRoute(path.lines as XY[][], [lon!, lat!]);
+        if (place && place.alongM !== null) known.set(id, place.alongM);
+    }
+    return known;
+});
 const highlighted = ref<string>();
 const refresh = ref(0);
 const decided = ref(0);
 const { marks, celebrate, forget } = useMarks(() => show(published.value));
 let markers: typeof import('./markers') | undefined;
+/** What can have the focus when the thumbnail or the marker that had it is gone: the album, or what leads to it. */
+const ENTRIES = [
+    '.photo-carousel .photo-row button',
+    '[data-testid="open-route-photos"]',
+    '[data-testid="route-more"]',
+];
 function show(photos: Photo[]) {
+    // Nobody else's: in the editor the button is made anew after every step, while "Undo" waits for its focus.
+    const held = document.activeElement;
+    if (held?.closest('.photo-carousel, .photo-anchor')) void holdFocus(held, nextTick(), ENTRIES);
     published.value = photos;
     pins.value = photos.length ? markers!.publicPins(photos, marks.value) : [];
 }
@@ -130,6 +160,10 @@ async function open(ids?: string[], selected?: string, place?: PhotoMarker) {
 onMounted(() => {
     if (props.start) void open();
 });
+function closed() {
+    route.value = undefined;
+    void nextTick(() => giveFocus(ENTRIES));
+}
 function locate(point: PhotoPin & Pick<Photo, 'place_kind'>) {
     props.editor?.focusPlace(point, new MouseEvent('click'));
     const camera = props.view?.camera();
@@ -221,11 +255,14 @@ function erase() {
 }
 onBeforeUnmount(erase);
 watch(
-    [() => props.view?.live()?.map ?? editorMap.value, focused, pins],
-    async ([map, point, all]) => {
-        if (!map?.project || !map.getContainer || (!point && !all.length)) return erase();
+    [() => props.view?.live()?.map ?? editorMap.value, focused, pins, along],
+    async ([map, point, placed, metres]) => {
+        if (!map?.project || !map.getContainer || (!point && !placed.length)) return erase();
+        const all = placed.map((pin) => ({ ...pin, alongM: metres.get(pin.id) }));
         // A group uses its first photo as the cover. Keep the chosen point first at every zoom.
-        const visible = point ? [point, ...all.filter((pin) => pin.id !== point.id)] : all;
+        const visible = point
+            ? [{ ...all.find((pin) => pin.id === point.id), ...point }, ...all.filter((pin) => pin.id !== point.id)]
+            : all;
         // The same markers change in place, so that a colour eases into the next.
         if (drawn?.map === map && drawn.point === point) {
             drawn.layer.update(visible, arrivals);
@@ -265,6 +302,8 @@ watch([highlighted, () => props.view?.live()?.map, route], async ([id, map, gall
         :photos="published"
         :marks="marks"
         :busy="busy"
+        :along="along"
+        :place="(photo: Photo) => target?.places?.find((place) => atMarker(photo, place))?.name"
         @highlight="highlighted = $event"
         @open="
             open(
@@ -277,7 +316,7 @@ watch([highlighted, () => props.view?.live()?.map, route], async ([id, map, gall
         v-else-if="!preview"
         type="button"
         :class="editing ? 'walk-action' : 'btn outline'"
-        :disabled="busy"
+        :aria-disabled="busy || undefined"
         aria-haspopup="dialog"
         data-testid="open-route-photos"
         @click="open()"
@@ -303,6 +342,6 @@ watch([highlighted, () => props.view?.live()?.map, route], async ([id, map, gall
         :selected-id="selectedId"
         @changed="changed"
         @locate="locate"
-        @close="route = undefined"
+        @close="closed"
     />
 </template>

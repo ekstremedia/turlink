@@ -325,19 +325,51 @@ test('the map itself shows that it has the focus, and has a name in the page’s
         page.locator('.maplibregl-canvas').evaluate((canvas) => {
             canvas.focus();
             const style = getComputedStyle(canvas);
-            return [style.outlineStyle, parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset)];
+            // A second ring in the page's own colour inside it: the map can have the colour of the first.
+            const inner = getComputedStyle(canvas.closest('.maplibregl-map')!, '::before').boxShadow;
+            return [
+                style.outlineStyle,
+                parseFloat(style.outlineWidth) + parseFloat(style.outlineOffset),
+                inner.endsWith(' 3px inset'),
+            ];
         });
     await openMap(page);
     await page.keyboard.press('Tab');
-    expect(await ring(page)).toEqual(['solid', 0]);
+    expect(await ring(page)).toEqual(['solid', 0, true]);
     await expect(page.locator('.maplibregl-canvas')).toHaveAttribute('aria-label', 'Kart');
 
     await page.goto('/rediger-kart');
     await page.setInputFiles('#gpx-file', fixture('spikes-timed'));
     await mapReady(page);
     await page.keyboard.press('Tab');
-    expect(await ring(page)).toEqual(['solid', 0]);
+    expect(await ring(page)).toEqual(['solid', 0, true]);
     await expect(page.locator('.maplibregl-canvas')).toHaveAttribute('aria-label', 'Kart');
+});
+
+test('where the system sets the colours, a switch shows whether it is on and a chosen button that it is', async ({
+    page,
+}) => {
+    await page.emulateMedia({ forcedColors: 'active' });
+    await openMap(page);
+    await page.getByTestId('map-layers').click();
+    const panel = page.getByTestId('map-layers-menu');
+    const colours = (checked: boolean) =>
+        panel
+            .locator(`[role="switch"][aria-checked="${checked}"] > i`)
+            .first()
+            .evaluate((track) => ({
+                track: getComputedStyle(track).backgroundColor,
+                knob: getComputedStyle(track, '::after').backgroundColor,
+            }));
+    const [on, off] = [await colours(true), await colours(false)];
+    // The track says which, and the knob is seen on both.
+    expect(on.track).not.toBe(off.track);
+    expect(on.knob).not.toBe(on.track);
+    expect(off.knob).not.toBe(off.track);
+
+    const choice = (pressed: boolean) => panel.locator(`.map-base[aria-pressed="${pressed}"]`).first();
+    await expect(choice(true)).toHaveCSS('outline-style', 'solid');
+    await expect(choice(false)).toHaveCSS('outline-style', 'none');
 });
 
 test('the share sheet and the trimmer cut no ring, and the sheet does not jump when the shares come', async ({

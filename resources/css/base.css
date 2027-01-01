@@ -90,6 +90,11 @@ button:disabled {
     outline: 3px solid var(--focus);
     outline-offset: 3px;
 }
+/* A title, a message or a section that only takes the focus from a script, to be read out, is nothing to press: it shows no
+   ring. What the Tab key stops at keeps its own. */
+[tabindex='-1']:focus-visible:not(a, button, input, select, textarea) {
+    outline: none;
+}
 ::selection {
     color: #102319;
     background: var(--gold);
@@ -111,6 +116,7 @@ svg {
 /* Rows: everything that lines its children up on one line with a small gap. */
 button,
 .btn,
+.skip,
 .brand,
 .row,
 .header-end,
@@ -130,6 +136,7 @@ button,
 
 /* Buttons. 44 px is the smallest target a finger hits reliably. */
 .btn,
+.skip,
 .square {
     min-height: 44px;
     border-radius: 10px;
@@ -140,6 +147,23 @@ button,
     padding: 0 18px;
     white-space: nowrap;
     border: 1px solid transparent;
+}
+/* The way past the header is the first stop of the Tab key on every page (partials/skip.html, app.html), and out of sight until
+   the focus is on it. */
+.skip {
+    position: fixed;
+    inset: 12px auto auto 12px;
+    z-index: 100;
+    padding: 0 18px;
+    background: var(--surface);
+    box-shadow: var(--shadow);
+    transition: var(--t-pane) var(--ease);
+    transition-property: opacity, translate;
+}
+.skip:not(:focus) {
+    opacity: 0;
+    translate: 0 -14px;
+    pointer-events: none;
 }
 /* A button gives a little under the finger. */
 @media (prefers-reduced-motion: no-preference) {
@@ -230,7 +254,13 @@ button,
 .header-end > :is(.divider, .login, .btn) {
     display: none;
 }
-/* The menu's sign ends on the page's line, not its 44 px of target. */
+/* Words set wide apart leave the signs less room (WCAG 1.4.12). */
+@media (max-width: 339.98px) {
+    .mast {
+        gap: 2px;
+    }
+}
+/* The last sign ends on the page's line, not its 44 px of target. */
 .header-end {
     gap: 4px;
     margin-right: -13px;
@@ -348,8 +378,12 @@ dialog[open]::backdrop,
     padding: 14px 14px 8px 22px;
     background: var(--surface);
 }
+/* With large letters on a small phone a title of one long word stays beside the ✕, and a longer one breaks. */
 .modal-head h2 {
+    min-width: 0;
     padding-top: calc((44px - 1lh) / 2);
+    font-size: min(1.45rem, 10.5vw);
+    overflow-wrap: anywhere;
 }
 .modal-head button {
     flex: none;
@@ -407,6 +441,9 @@ dialog[open]::backdrop,
 .control:focus-within {
     box-shadow: 0 0 0 3px var(--selected);
     border-color: var(--focus);
+    /* Seen only where the system sets the colours (`forced-colors`), which takes the shadow away. */
+    outline: 2px solid transparent;
+    outline-offset: 2px;
 }
 .control input {
     outline: none;
@@ -424,18 +461,28 @@ dialog[open]::backdrop,
     color: var(--faint);
     opacity: 1;
 }
+/* Half of the text's colour, which a browser gives it, is too faint in both themes. */
+:where(input, textarea)::placeholder {
+    color: var(--muted);
+    opacity: 1;
+}
 .control button {
     min-height: 44px;
 }
-.field.invalid .control {
+.field.invalid .control:not(:focus-within) {
     border-color: var(--danger);
 }
-.field-error {
+.field-error,
+.field-note {
     display: block;
     margin-top: 6px;
     font-size: 0.85rem;
     font-weight: 400;
     color: var(--danger);
+}
+/* What the value must be (`TextField`), where its error would stand. */
+.field-note {
+    color: var(--muted);
 }
 
 @container mast (width >= 28.875rem) {
@@ -474,7 +521,7 @@ dialog[open]::backdrop,
 @container mast (width >= 64.25rem) {
     .header-end {
         gap: 22px;
-        margin: 0 0 0 auto;
+        margin-left: auto;
     }
     .wide-nav,
     .header-end > :is(.divider, .login) {
@@ -482,7 +529,7 @@ dialog[open]::backdrop,
         align-items: center;
     }
     .header-end .divider {
-        margin-left: -10px;
+        margin-right: -10px;
     }
     .header-end .burger {
         display: none;
@@ -492,8 +539,10 @@ dialog[open]::backdrop,
         font-size: 0.96rem;
         font-weight: 700;
     }
+    /* Two lines only when the reader spaces the text out (WCAG 1.4.12). */
     .wide-nav {
-        gap: clamp(22px, 2.5vw, 42px);
+        flex-wrap: wrap;
+        gap: 0 clamp(22px, 2.5vw, 42px);
     }
     /* 44 px each way, as every other target of the site: the padding alone makes a line of text 43 px, and "Hjem" is 38 wide. */
     .wide-nav > *,

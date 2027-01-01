@@ -1,5 +1,5 @@
 //! How errors read under `/api` and `/account`: the apps and the web map get a text key, never a sentence,
-//! and no cache keeps an answer.
+//! and no cache keeps an answer. A page gets the error in the language of its address ([`page_in_its_language`]).
 //!
 //! The framework answers a request with no (or a revoked) token or session with
 //! `401 {"message": "Unauthenticated."}` and an exhausted `Throttle` with `429 {"message": "Too Many Attempts."}`:
@@ -11,10 +11,14 @@
 
 use laravel::http::header::{CACHE_CONTROL, CONTENT_LENGTH, CONTENT_TYPE, HeaderValue};
 use laravel::http::{Request, Response, StatusCode};
+use laravel::inertia::Inertia;
 use laravel::prelude::*;
 use laravel::validation::InvalidInput;
 use serde_json::{Value, json};
 
+use crate::http::middleware::languages_of;
+use crate::support::Locale;
+use crate::support::design::{CONTOUR_HEART, ICONS, UNAVAILABLE_CSS};
 use crate::support::locale::text_key;
 
 /// Rewrites a refusal of `/api` or `/account` into the contract's shape; any other response is returned as it
@@ -38,6 +42,55 @@ pub fn api_error_keys(response: Response, error: &laravel::Error, request: &Requ
     };
 
     private_no_store(response)
+}
+
+/// An error page in the language of the address, for a request that failed before the pages' own middleware ran: a form
+/// sent too late (`403`), an address that only takes a form (`405`) or a session that cannot be read (`500`). The
+/// framework's page for them is in English. Every other error has the Inertia page `Error`, which looks the same.
+pub fn page_in_its_language(response: Response, _error: &laravel::Error, request: &Request) -> Response {
+    let status = response.status();
+    let is_page = response
+        .headers()
+        .get(CONTENT_TYPE)
+        .is_some_and(|kind| kind.as_bytes().starts_with(b"text/html"));
+    // With debugging on, a developer needs the framework's page for a fault of ours.
+    let for_a_developer = status.is_server_error() && laravel::config().app.debug;
+    if !is_page || for_a_developer || request.extension::<Inertia>().is_some() {
+        return response;
+    }
+
+    let locale = Locale::of_path(request.path());
+    // A form sent too late is a `403` to the framework. To the person it is not about what they may see.
+    let late = response.headers().contains_key("x-csrf-error");
+    let key = format!("error.{}", if late { 419 } else { status.as_u16() });
+    let text = match locale.t(&key) {
+        unknown if unknown == key => locale.t("error.generic"),
+        text => text,
+    };
+    // The first sentence, as the Inertia page's title (`app.html`, `Error.vue`).
+    let title = text.split('.').next().unwrap_or(text);
+    let drawn = view(
+        "shared_trip",
+        data! {
+            locale => locale.code(),
+            t => locale.messages(&["nav.home", "nav.theme_", "common."]),
+            languages => languages_of(request.path(), locale),
+            css => UNAVAILABLE_CSS.as_str(),
+            contours => CONTOUR_HEART,
+            icons => &*ICONS,
+            home_href => locale.path("/"),
+            failed => json!({ "status": status.as_u16(), "text": text, "title": format!("{title} · TurLink") }),
+        },
+    )
+    .render();
+    // A fault in this page must not hide the one it is about.
+    let Ok(html) = drawn else {
+        return response;
+    };
+    let mut page = html.into_response().with_status(status);
+    keep_headers(&response, &mut page);
+
+    page
 }
 
 /// `response` with the body `{ "message": key }`: the status and every header stay.
@@ -70,13 +123,18 @@ fn first_key_as_message(response: Response, error: &laravel::Error) -> Response 
 /// `response` with `body` as its JSON: the status and every header but the length and the type stay.
 fn with_body(response: Response, body: Value) -> Response {
     let mut with_body = Response::new((response.status(), Json(body)));
-    for (name, value) in response.headers() {
-        if name != CONTENT_LENGTH && name != CONTENT_TYPE {
-            with_body.headers_mut().append(name.clone(), value.clone());
-        }
-    }
+    keep_headers(&response, &mut with_body);
 
     with_body
+}
+
+/// Gives `to` every header of `from` but the length and the type of its body.
+fn keep_headers(from: &Response, to: &mut Response) {
+    for (name, value) in from.headers() {
+        if name != CONTENT_LENGTH && name != CONTENT_TYPE {
+            to.headers_mut().append(name.clone(), value.clone());
+        }
+    }
 }
 
 /// `Cache-Control: private, no-store`, the one value every answer of these mounts has. It replaces what the

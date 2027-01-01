@@ -14,6 +14,15 @@ const SITE: &str = "http://localhost:8159";
 
 /// Exercise the real SMTP selection with a fake transport and synchronous queue.
 fn mail_app() -> Application {
+    site("")
+}
+
+/// The same with an address to write to.
+fn with_contact() -> Application {
+    site("kontakt@example.com")
+}
+
+fn site(contact: &str) -> Application {
     app::testing::configure()
         .with_envs([
             ("APP_URL", SITE),
@@ -21,8 +30,26 @@ fn mail_app() -> Application {
             ("MAIL_HOST", "127.0.0.1"),
             ("MAIL_PORT", "1"),
             ("FRIEND_MAIL_DEMO", "false"),
+            ("CONTACT_EMAIL", contact),
         ])
         .create()
+}
+
+/// Somebody else has the account, and its owner cannot get in. The notice says where to write.
+#[laravel::test(app=with_contact)]
+async fn a_security_notice_says_where_to_write_for_help(_app: Application) -> laravel::Result<()> {
+    let mail = mail::fake();
+    mail::to("walker@example.test")
+        .queue(SecurityMail {
+            locale: Locale::Nn,
+            change: Change::PasswordChanged,
+        })
+        .await?;
+    let messages = mail.queued::<SecurityMail>();
+    let (html, text) = (messages[0].html().unwrap(), messages[0].text().unwrap());
+    assert!(html.contains("href=\"mailto:kontakt@example.com\""));
+    assert!(text.contains("kontakt@example.com"));
+    Ok(())
 }
 
 #[laravel::test(app=mail_app)]
@@ -241,6 +268,7 @@ async fn codes_and_security_notices_work_without_pictures_in_every_language(_app
             for body in [message.html().unwrap(), message.text().unwrap()] {
                 assert!(body.contains(locale.t(key)));
                 assert!(body.contains(locale.t("mail.security.note")));
+                assert!(!body.contains("mailto:"));
             }
         }
     }

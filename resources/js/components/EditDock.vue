@@ -3,7 +3,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue';
 import { moveDock } from '../gpx/dock-motion';
 import type { Editing, EditTool } from '../gpx/editing';
-import { holdFocus } from '../gpx/focus';
+import { holdFocus } from '../focus';
 import type { Track } from '../gpx/track';
 import { useI18n } from '../i18n';
 import type { IconName } from '../icons';
@@ -11,12 +11,13 @@ import AppDialog from './ui/AppDialog.vue';
 import AppIcon from './ui/AppIcon.vue';
 import PlaceButton from './trip-editor/PlaceButton.vue';
 import RouteMenu from './RouteMenu.vue';
+import '../tips';
 import '../../css/edit-dock.css';
 
 const props = defineProps<{ editing: Editing; track: Track }>();
 const { t, number } = useI18n();
 const { group, connection, grouping, curve, recorded } = props.editing;
-const { tool, snapping, mapOnly, cancelDrag, selected, busy, routePart, routeMenu, routeCopy } = props.editing;
+const { tool, snapping, mapOnly, cancelDrag, selected, busy, routePart, routeMenu, routeCopy, heard } = props.editing;
 const canMoveRoute = computed(() => !recorded && (!!props.track.pointCount || !!routeCopy.value));
 const canMove = computed(
     () => canMoveRoute.value || (!!props.track.waypoints.length && (!recorded || !!props.editing.addPlace.value)),
@@ -66,6 +67,11 @@ const pinAbove = ref(narrow?.matches ?? false);
 const resize = () => (pinAbove.value = !!narrow?.matches);
 narrow?.addEventListener?.('change', resize);
 onBeforeUnmount(() => narrow?.removeEventListener?.('change', resize));
+// The panel says what the editor did. With the map alone, or in full screen, it is away and the map says it.
+const filling = ref(false);
+const fills = () => (filling.value = !!document.fullscreenElement);
+onMounted(() => document.addEventListener('fullscreenchange', fills));
+onBeforeUnmount(() => document.removeEventListener('fullscreenchange', fills));
 // Reveal the available cuts on a phone at the first pick. Respect a later choice to hide them.
 if (recorded && !expanded.value)
     watch(
@@ -196,6 +202,12 @@ const commands = computed(() => {
     if (!term) return available.filter((c) => !c.disabled).slice(0, 5);
     return available.filter((c) => t(`gpx.edit.${c.key}`).toLocaleLowerCase().includes(term));
 });
+/** What the search found. The list changes under the field, where a screen reader does not look. */
+const found = computed(() => {
+    if (!query.value.trim()) return '';
+    const count = commands.value.length;
+    return count ? t('gpx.edit.hits', { count: number(count) }) : t('gpx.edit.no_hits');
+});
 async function show() {
     query.value = '';
     open.value = true;
@@ -298,7 +310,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', shortcuts, true));
             type="button"
             :aria-label="mapOnly ? t('gpx.edit.panels') : t('gpx.edit.focus')"
             :data-caption="mapOnly ? t('gpx.edit.panels') : t('gpx.edit.focus')"
-            :aria-pressed="mapOnly"
+            :class="{ 'panels-away': mapOnly }"
             data-edit="focus"
             @click="mapOnly = !mapOnly"
         >
@@ -335,7 +347,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', shortcuts, true));
             :aria-label="mapAction('undo')"
             :data-caption="t('gpx.edit.undo')"
             :disabled="busy > 0 || !track.edit.undo"
-            @click="editing.undo()"
+            @click="holdFocus($event.target, editing.undo(), ['[data-edit=map-redo]'])"
         >
             <AppIcon name="undo-2" />
         </button>
@@ -346,7 +358,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', shortcuts, true));
             :aria-label="mapAction('redo')"
             :data-caption="t('gpx.edit.redo')"
             :disabled="busy > 0 || !track.edit.redo"
-            @click="editing.redo()"
+            @click="holdFocus($event.target, editing.redo(), ['[data-edit=map-undo]'])"
         >
             <AppIcon name="redo-2" />
         </button>
@@ -392,7 +404,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', shortcuts, true));
                 :class="{ ready: item.key === 'connect' && connection === 'join' }"
                 :data-edit="item.key.replace('_', '-')"
                 :aria-pressed="item.pressed"
-                :aria-keyshortcuts="item.key === 'split' ? 'S' : item.key === 'merge' ? 'M' : undefined"
                 :data-caption="t(`gpx.edit.${item.key}`)"
                 :aria-label="item.key === 'group' ? mapAction(item.key) : t(`gpx.edit.${item.key}`)"
                 :disabled="item.disabled"
@@ -402,6 +413,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', shortcuts, true));
             </button>
         </div>
     </div>
+    <p role="status" class="sr-only" data-edit="map-announcement">{{ mapOnly || filling ? heard : '' }}</p>
     <RouteMenu v-if="tool === 'translate' && !recorded" :editing="editing" :track="track" />
     <AppDialog :open="open" :title="t('gpx.edit.search')" @close="open = false">
         <div class="tool-search">
@@ -419,6 +431,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', shortcuts, true));
                     <AppIcon :name="c.icon" :size="18" />{{ t(`gpx.edit.${c.key}`) }}
                 </button>
             </div>
+            <p role="status" class="tool-found" :class="{ 'sr-only': commands.length }">{{ found }}</p>
         </div>
     </AppDialog>
 </template>

@@ -30,6 +30,7 @@ vi.mock('../../resources/js/map', () => ({
             destroy: () => void map.destroyed++,
             setTrack: () => {},
             setSuggestions: () => {},
+            watchView: () => () => {},
             heightAt: async () => 1000,
             centre: () => ({ lon: 10, lat: 60 }),
         };
@@ -146,6 +147,13 @@ describe("the owner's page of a trip, /trips/{uuid}", () => {
         }
         expect(host.querySelector('.walk-contours')).toBeNull();
         expect(host.textContent).not.toContain(nb['gpx.open.privacy']);
+    });
+
+    it('has the name of the walk as its title, also after the owner gave it another', async () => {
+        document.title = 'Rundt vannet · TurLink';
+        serve({ [`/account/trips/${UUID}`]: () => Response.json(answer('Over åsen')) });
+        mountPage(Trip, ownerProps());
+        await settled(() => expect(document.title).toBe('Over åsen · TurLink'));
     });
 
     it("has the bar's links, a download of the server's own GPX and the way to the map, in the page's language", async () => {

@@ -6,6 +6,7 @@
 // A native file picker cannot be driven by a test, so the one thing done by other means is the choice of the
 // file itself: Playwright puts it into the input the keyboard has focused, which is what the picker would do.
 import { expect, test, type Page } from '@playwright/test';
+import { tabTo } from './accessibility';
 import { fixture, openPage, status, totals, watchForProblems, ZONE } from './support';
 
 test.setTimeout(90_000);
@@ -13,33 +14,14 @@ test.setTimeout(90_000);
 const tool = (page: Page, name: string) => page.locator(`[data-edit="${name}"]`);
 const focused = (page: Page) => page.locator(':focus');
 
-/**
- * Presses Tab (Shift+Tab with `back`) until the focus is on an element that matches `selector`, and returns how many
- * presses it took. A page whose control cannot be reached fails here, with the stops that were passed.
- */
-async function tabTo(page: Page, selector: string, { back = false, limit = 120 } = {}) {
-    const passed: string[] = [];
-    for (let presses = 1; presses <= limit; presses++) {
-        await page.keyboard.press(back ? 'Shift+Tab' : 'Tab');
-        const stop = await page.evaluate((selector) => {
-            const element = document.activeElement as HTMLElement | null;
-            return {
-                matches: Boolean(element?.matches(selector)),
-                label: `${element?.tagName.toLowerCase()}${element?.dataset?.edit ? `[${element.dataset.edit}]` : ''}`,
-            };
-        }, selector);
-        if (stop.matches) return presses;
-        passed.push(stop.label);
-    }
-    throw new Error(`${selector} cannot be reached by ${back ? 'Shift+' : ''}Tab. Passed: ${passed.join(', ')}`);
-}
-
 test('a trip is opened, read, corrected and exported with the keyboard alone', async ({ page, baseURL }) => {
     const problems = watchForProblems(page, baseURL!);
     await openPage(page);
 
-    // 1. The toolbar comes first (home, help, language and theme), then the drop zone's own file input, with the zone's
-    // name. The profile link is not a stop on a device that has not logged in.
+    // 1. The way past the toolbar comes first, then the toolbar (home, help, language and theme), then the drop zone's own
+    // file input, with the zone's name. The profile link is not a stop on a device that has not logged in.
+    await page.keyboard.press('Tab');
+    await expect(page.getByRole('link', { name: 'Hopp til innholdet' })).toBeFocused();
     await page.keyboard.press('Tab');
     await expect(page.getByRole('link', { name: 'TurLink, hjem' })).toBeFocused();
     expect(await tabTo(page, 'input[type="file"]')).toBe(4);

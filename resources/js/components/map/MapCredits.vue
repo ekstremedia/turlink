@@ -11,7 +11,8 @@
 // its key: while that is there the line does not say it again.
 //
 // Satellite's box is open until the person has pressed OK on it once; that is kept on the device. After that, and on Outdoor, the
-// credits start as the button. Only the person shuts the box, and full screen (R38), which is no OK: it is open again afterwards.
+// credits start as the button. The person shuts the box with OK or Escape, and full screen (R38) and the placing of a hidden
+// zone shut it too. That is no OK: Satellite's is open again afterwards.
 import { computed, nextTick, ref, useTemplateRef, watch } from 'vue';
 import { useI18n } from '../../i18n';
 import type { MapView } from '../../map/view';
@@ -61,15 +62,16 @@ const varsom = computed(() =>
     page.locale === 'nb' || page.locale === 'nn' ? 'https://www.varsom.no/' : 'https://www.varsom.no/en/',
 );
 const wanted = computed(() => asked.value || (satellite.value && !props.ctl.state.settings.creditsRead));
-/** In full screen the box is asked for there, or it is shut. */
-const askedInFull = ref(false);
+/** In full screen, and while a zone is placed, the box is asked for there, or it is shut. */
+const apart = computed(() => props.ui.fullscreen || props.ctl.state.placing !== null);
+const askedApart = ref(false);
 /**
  * With a pane at its foot a low map has no room for the box and a toast: the box gives way while something
  * is said, and is back after it.
  */
 const low = useMedia('(max-height: 612px)');
 const saying = computed(() => low.value && props.pane && props.ui.toasts.messages.length > 0);
-const open = computed(() => (props.ui.fullscreen ? askedInFull.value : wanted.value && !saying.value));
+const open = computed(() => (apart.value ? askedApart.value : wanted.value && !saying.value));
 
 // The library's elements go into their places when the map is up, and again if the map is started anew.
 watch(
@@ -83,8 +85,11 @@ watch(
 
 useCreditMotion(() => open.value, button, box);
 watch(
-    () => props.ui.fullscreen,
-    () => (askedInFull.value = false),
+    () => [props.ui.fullscreen, props.ctl.state.placing !== null],
+    ([, placing]) => {
+        askedApart.value = false;
+        if (placing) asked.value = false;
+    },
 );
 
 /**
@@ -98,7 +103,7 @@ function pressed(event: MouseEvent) {
 
 /** OK or the button: the other one takes its place, with the focus. */
 async function show(opened: boolean) {
-    if (props.ui.fullscreen) askedInFull.value = opened;
+    if (apart.value) askedApart.value = opened;
     asked.value = opened;
     if (!opened && satellite.value) props.ctl.setSetting('creditsRead', true);
     await nextTick();
@@ -118,6 +123,7 @@ async function show(opened: boolean) {
             data-testid="map-credits-box"
             @mousedown="pressed"
             @click="pressed"
+            @keydown.esc.prevent="show(false)"
         >
             <div class="map-credits-sources">
                 <div ref="text" class="map-credits-text"></div>
@@ -144,6 +150,7 @@ async function show(opened: boolean) {
             </button>
         </div>
         <div v-show="!open" class="map-credits-line">
+            <span class="sr-only">{{ t('map.credits.scale') }}: </span>
             <div ref="scale" class="map-scale"></div>
             <button
                 ref="button"

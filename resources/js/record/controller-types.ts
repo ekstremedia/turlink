@@ -148,6 +148,8 @@ export interface Notes {
      * removed or resized meanwhile).
      */
     cleaned: { count: number; looked: number; total: number; stopped?: Cleaned['stopped'] | 'changed' } | null;
+    /** Everything has been removed from this device since the settings were opened. */
+    removedAll: boolean;
     /** A walk was discarded and nothing has started since (R13). */
     discarded: boolean;
     /** The yes to the guest's favourites did not move them: the account's list is full, or it failed. Asked again. */
@@ -185,6 +187,8 @@ export interface ControllerState {
     /** The owner's walks on this device, the newest first; a guest's are the last three. */
     trips: TripRecord[];
     permission: 'unknown' | 'granted' | 'denied' | 'prompt';
+    /** How many presses needed the position while the browser refused it: the screen answers each in the toast. */
+    refusals: number;
     position: GeoFix | null;
     /** The device has said since the last fix that it cannot tell where it is: `position` is where it was. */
     positionLost: boolean;

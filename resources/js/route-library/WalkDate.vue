@@ -1,6 +1,7 @@
 <script setup lang="ts">
 // A Monday-first calendar for the public walk date. A legacy month is shown as a month until a day is picked.
 import { computed, nextTick, ref } from 'vue';
+import { holdFocus } from '../focus';
 import { useI18n } from '../i18n';
 import AppDialog from '../components/ui/AppDialog.vue';
 import AppIcon from '../components/ui/AppIcon.vue';
@@ -17,6 +18,9 @@ const year = computed(() => current.value.getUTCFullYear());
 const month = computed(() => current.value.getUTCMonth());
 const latest = new Date(today);
 const lastYear = latest.getUTCFullYear();
+/** At either end an arrow rests, but is not `disabled`, which would drop the focus of somebody who pressed it there. */
+const earliest = computed(() => year.value === 1900 && !month.value);
+const newest = computed(() => year.value === lastYear && month.value === latest.getUTCMonth());
 const monthCount = computed(() => (year.value === lastYear ? latest.getUTCMonth() + 1 : 12));
 const monthName = (i: number) => date(Date.UTC(2000, i, 1), { month: 'long', timeZone: 'UTC' });
 const weekday = (i: number, width: 'short' | 'long') => date(Date.UTC(2024, 0, i), { weekday: width, timeZone: 'UTC' });
@@ -103,7 +107,10 @@ function navigate(event: KeyboardEvent) {
                 class="btn outline"
                 data-testid="submission-date-clear"
                 :disabled="!value"
-                @click="choose('')"
+                @click="
+                    holdFocus($event.target, nextTick(), ['[data-testid=submission-date]']);
+                    choose('');
+                "
             >
                 {{ t('community.editor.clear_date') }}
             </button>
@@ -113,8 +120,8 @@ function navigate(event: KeyboardEvent) {
                 <div class="walk-month">
                     <button
                         type="button"
-                        :disabled="year === 1900 && !month"
-                        @click="jump(-1)"
+                        :aria-disabled="earliest || undefined"
+                        @click="earliest || jump(-1)"
                         :aria-label="t('community.editor.prev_month')"
                         :title="t('community.editor.prev_month')"
                     >
@@ -138,8 +145,8 @@ function navigate(event: KeyboardEvent) {
                     </select>
                     <button
                         type="button"
-                        :disabled="year === lastYear && month === latest.getUTCMonth()"
-                        @click="jump(1)"
+                        :aria-disabled="newest || undefined"
+                        @click="newest || jump(1)"
                         :aria-label="t('community.editor.next_month')"
                         :title="t('community.editor.next_month')"
                     >

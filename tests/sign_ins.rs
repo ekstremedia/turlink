@@ -908,6 +908,16 @@ async fn an_ended_browser_is_out_at_its_next_request_with_or_without_its_session
     assert!(signed_in(&app, &here).await);
     assert!(signed_in(&app, &third).await);
 
+    // The login page says why it opened, in the page's language. A guest who was never signed in came to log in.
+    let sent = app.get("/en/profil").with_cookies_from(&there).await;
+    sent.assert_redirect_to("/en/logg-inn");
+    let login = app.get("/en/logg-inn").with_cookies_from(&sent).await;
+    login.assert_ok().assert_see("You are no longer logged in.");
+    login.assert_inertia().flash("notice", "account.login.ended");
+    let guest = app.get("/en/profil").await;
+    let login = app.get("/en/logg-inn").with_cookies_from(&guest).await;
+    login.assert_inertia().missing_flash("notice");
+
     Ok(())
 }
 

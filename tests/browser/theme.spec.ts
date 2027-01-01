@@ -89,7 +89,7 @@ test('the landing page works with scripts switched off: dark, and the languages 
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Hiking map of Norway – find and share hikes');
     // What is seen stands still on its first word: the words change by script (front-page.spec.ts).
     await expect(page.locator('.say [data-words] > :first-child')).toHaveText('Enjoy your');
-    await expect(page.locator('.say > :last-child')).toHaveText('walk.');
+    await expect(page.locator('.say > span:last-of-type')).toHaveText('walk.');
 
     await expect(page.getByRole('link', { name: 'Log in' })).toBeVisible();
     await expect(page.getByRole('link', { name: 'My profile' })).toBeHidden();

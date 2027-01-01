@@ -155,6 +155,11 @@ export function bearingTo(from: { lat: number; lon: number }, to: { lat: number;
     return (Math.atan2(east, to.lat - from.lat) * 180) / Math.PI;
 }
 
+const EIGHTHS = ['n', 'ne', 'e', 'se', 's', 'sw', 'w', 'nw'] as const;
+
+/** The eighth of the compass a bearing of so many degrees is in, for who is told it in words (`map.follow.towards.`). */
+export const eighthOf = (bearing: number) => EIGHTHS[((Math.round(bearing / 45) % 8) + 8) % 8]!;
+
 /** How far it is between two `[lon, lat]` near each other. */
 export function metresApart([lon, lat]: readonly [number, number], [toLon, toLat]: readonly [number, number]): number {
     return Math.hypot((toLon - lon) * Math.cos((lat * Math.PI) / 180), toLat - lat) * DEGREE_M;

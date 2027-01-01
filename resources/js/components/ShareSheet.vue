@@ -1,8 +1,8 @@
 <script setup vapor lang="ts">
 // The share sheet of one trip (`docs/map-screen.md`, R22 and R28): a dialog on the trip's page and on the map's review.
 // It makes a link (how long it works, how much of each end it hides, whether the GPX may be downloaded), shows the
-// address to copy, lists the links the trip has and withdraws one (which kills it at once: the server asks the share
-// table on every read). Under them is the part for friends: share with chosen friends or with every friend (the same
+// address to copy, lists the links the trip has and withdraws one once a question is answered (which kills it at once:
+// the server asks the share table on every read). Under them is the part for friends: share with chosen friends or with every friend (the same
 // two settings, no end), change what a friend's share hides and allows, and withdraw it. The friends to choose from are
 // the accepted ones of the friends page.
 //
@@ -25,6 +25,7 @@ import {
 } from '../trips/shares';
 import AppDialog from './ui/AppDialog.vue';
 import AppToast from './ui/AppToast.vue';
+import { useSlowMapLoad } from './map/screen';
 import { useClipboardFeedback } from './ui/clipboard';
 import { useToasts } from './ui/toast';
 
@@ -43,6 +44,8 @@ const { t, number, date, path } = useI18n();
 let walk = props.uuid;
 const shares = createShares({ api: props.api ?? createAccountApi(), uuid: walk });
 const { state } = shares;
+/** Said only when it takes time, in a region that was there before its words: many screen readers pass over one that was not. */
+const slow = useSlowMapLoad(() => state.status === 'loading');
 
 // The link's form. It starts from the account's settings once they are read, and keeps what the
 // person chose after a link is made.
@@ -289,6 +292,29 @@ async function focusAfter(target: () => HTMLElement | null | undefined) {
     if (props.open) (target() ?? byTestId('share-retry'))?.focus();
 }
 
+/** "Try again" goes once the lists are there, and the focus goes on to the first field of what came. */
+async function retry() {
+    await shares.load();
+    await focusAfter(() => byTestId('share-expiry'));
+}
+
+// Everybody who has the link loses it, and a new one gets another address: it is asked about first (WCAG 3.3.4). What a friend
+// was given can be given again.
+const withdrawing = shallowRef<Share | null>(null);
+/** The link as the question draws it: kept until the dialog has faded. */
+const { shown: asked } = useLeaving(() => withdrawing.value, useTemplateRef<HTMLElement>('question'));
+watch([() => props.open, () => props.uuid, () => props.suspended], () => (withdrawing.value = null));
+const ending = (link: Share | null | undefined) => link?.url?.slice(-4) ?? '';
+
+/** The question closes first, and gives the focus back to the button in the sheet. `withdraw` takes it on from there. */
+async function confirmWithdraw() {
+    const link = withdrawing.value;
+    if (!link || state.working) return;
+    withdrawing.value = null;
+    await nextTick();
+    await withdraw(link);
+}
+
 async function withdraw(link: Share) {
     forFriends.value = link.kind !== 'link';
     await shares.withdraw(link.id);
@@ -459,14 +485,17 @@ const friendName = (share: Share) =>
                 {{ t('trip.page.improve') }}
             </button>
 
-            <p v-if="state.status === 'loading'" class="muted-line" role="status" data-testid="share-loading">
+            <p v-if="state.status === 'loading'" class="muted-line" data-testid="share-loading">
                 {{ t('share.sheet.loading_all') }}
             </p>
+            <div class="sr-only" role="status" data-testid="share-said">
+                {{ slow ? t('share.sheet.loading_all') : '' }}
+            </div>
             <template v-if="state.status === 'failed'">
                 <p class="share-fault" role="alert" data-testid="share-load-failed">
                     {{ t('share.sheet.load_failed_all') }}
                 </p>
-                <button type="button" class="btn outline" data-testid="share-retry" @click="shares.load()">
+                <button type="button" class="btn outline" data-testid="share-retry" @click="retry">
                     {{ t('share.sheet.retry') }}
                 </button>
             </template>
@@ -598,9 +627,10 @@ const friendName = (share: Share) =>
                             class="btn outline"
                             :data-testid="`share-withdraw-${link.id}`"
                             :disabled="state.working"
-                            @click="withdraw(link)"
+                            @click="withdrawing = link"
                         >
                             {{ t('share.sheet.withdraw') }}
+                            <span class="sr-only">{{ t('share.sheet.withdraw_link', { end: ending(link) }) }}</span>
                         </button>
                     </li>
                 </ul>
@@ -614,7 +644,7 @@ const friendName = (share: Share) =>
                 </p>
                 <p class="muted-line">{{ t('share.sheet.friends_intro') }}</p>
 
-                <p v-if="state.candidates === null" class="share-fault" data-testid="share-friends-failed">
+                <p v-if="state.candidates === null" class="share-fault" role="alert" data-testid="share-friends-failed">
                     {{ t('share.sheet.friends_failed') }}
                 </p>
                 <template v-else-if="state.candidates.length === 0">
@@ -810,6 +840,29 @@ const friendName = (share: Share) =>
                     </li>
                 </ul>
             </section>
+        </div>
+    </AppDialog>
+    <AppDialog
+        :open="withdrawing !== null"
+        :title="asked ? t('share.sheet.withdraw_title', { end: ending(asked) }) : ''"
+        @close="withdrawing = null"
+    >
+        <div v-if="asked" ref="question" data-testid="share-withdraw-question">
+            <p class="case-note">{{ t('share.sheet.withdraw_ask') }}</p>
+            <div class="row confirm">
+                <button type="button" class="btn outline" data-testid="share-withdraw-no" @click="withdrawing = null">
+                    {{ t('share.sheet.cancel') }}
+                </button>
+                <button
+                    type="button"
+                    class="btn danger"
+                    data-testid="share-withdraw-yes"
+                    :disabled="state.working"
+                    @click="confirmWithdraw"
+                >
+                    {{ t('share.sheet.withdraw') }}
+                </button>
+            </div>
         </div>
     </AppDialog>
 </template>

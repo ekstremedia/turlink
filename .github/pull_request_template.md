@@ -20,4 +20,5 @@
 ## Checklist
 
 - [ ] I reviewed the diff, including the tests, documentation and changelog.
+- [ ] Anything new to see or press works with the keyboard alone, with a screen reader, at 320 px and with text at 200 %, and [the table](https://github.com/ekstremedia/turlink/blob/main/docs/accessibility.md) is still true. Or nothing visible changed.
 - [ ] The change, its examples, logs and screenshots contain no real tracks, positions, names, share links, tokens or other private data.

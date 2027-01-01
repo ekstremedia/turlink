@@ -41,6 +41,7 @@ export function loadSettings(): Settings {
         avalanche: flag(saved.avalanche, DEFAULT_SETTINGS.avalanche),
         flood: flag(saved.flood, DEFAULT_SETTINGS.flood),
         landslide: flag(saved.landslide, DEFAULT_SETTINGS.landslide),
+        pad: flag(saved.pad, DEFAULT_SETTINGS.pad),
         creditsRead: flag(saved.creditsRead, DEFAULT_SETTINGS.creditsRead),
     };
 }
