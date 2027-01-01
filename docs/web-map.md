@@ -307,6 +307,8 @@ closing its card if selected. The heatmap draws each trail once in a thin stroke
 Public routes turn grey. The ground keeps its original colours on both base maps. My tracks use solid green strokes with a white edge.
 
 While a trail is selected the other routes, walks and heat trails fade. They still answer presses.
+The chooser temporarily brings a row’s line forward on hover, keyboard focus or touch. It keeps the
+selection and camera in place and requests no preview until the row is chosen.
 A preview draws the coarse line first. The complete line replaces it and supplies the extent of a chosen part.
 A single continuous marked route can use terrain heights. The recording core computes ascent. Walking time
 assumes four kilometres per hour plus ten minutes per hundred metres climbed, rounded to ten minutes.

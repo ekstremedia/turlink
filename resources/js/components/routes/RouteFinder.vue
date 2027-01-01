@@ -897,7 +897,16 @@ watch(
     },
     { flush: 'sync' },
 );
+// A row can bring its line forward without changing the page, moving the map or requesting a preview.
+const pointedChoice = ref<string | null>(null);
+watch(
+    () => routes.step,
+    () => (pointedChoice.value = null),
+    { flush: 'sync' },
+);
 watchEffect(() => {
+    const compare = pointedChoice.value && routes.hits.find((item) => item.id === pointedChoice.value);
+    if (compare && compare !== hit.value) return routes.layer?.card(compare, routes.at);
     const item = hit.value;
     if (!item || opened.value) return routes.layer?.card(null);
     const lines = looked.value?.preview.lines;
@@ -1699,6 +1708,7 @@ onBeforeUnmount(() => (step.value = null));
                 :model="model"
                 :star="star"
                 :estimate="estimate"
+                @point="pointedChoice = $event"
                 @back="back"
                 @say="beside?.say($event)"
             >

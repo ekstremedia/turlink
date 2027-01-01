@@ -560,7 +560,8 @@ thousandths of a degree. Hide the other routes and stop discovery while recordin
   selected walk. Pointing with a mouse gives the name and length.
 - The card (`route-card`) has one page per walk or route here, own walks first, then shortest routes. Swipe or
   use `route-previous` and `route-next`. The page count (`route-pages`) opens the short list (`route-pick`) with
-  the current row marked. Above five choices start there. A row shows that card.
+  the current row marked. Above five choices start there. Hovering, focusing or holding a row highlights
+  its line without moving the map. Leaving the row or scrolling away restores the selected line.
 - Press the card or the same line to open it. A list row opens directly. A walk opens its review. Keep the heading,
   fit the part clear of the header, weather, controls, credits and panel, and fit again when the screen changes.
   Give a part its place along the trail and an action for the whole route. Keep the geometry section id stable.

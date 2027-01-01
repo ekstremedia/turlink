@@ -17,7 +17,7 @@ import AppIcon from '../ui/AppIcon.vue';
 import '../../../css/route-card.css';
 
 const props = defineProps<{ ctl: Controller; model: RouteFinderModel; star?: PanelStar; estimate?: string }>();
-const emit = defineEmits<{ back: []; say: [message: string] }>();
+const emit = defineEmits<{ back: []; say: [message: string]; point: [id: string | null] }>();
 const i18n = useI18n();
 const { t, number, date } = i18n;
 const selection = routeSelection(props.ctl);
@@ -198,6 +198,7 @@ function press(e: MouseEvent) {
                 :row="item"
                 :testid="'route-choice-' + item.id"
                 :current="s.index === index"
+                @point="(on: boolean) => emit('point', on ? item.id : null)"
                 @press="selection.page(index)"
             />
             <li v-if="choices.length < s.hits.length">

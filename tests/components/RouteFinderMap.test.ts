@@ -754,7 +754,7 @@ describe('the map', () => {
     });
 
     it('goes straight to a short list above five hits, ordered by length, with no framing until opening', async () => {
-        const { host, click, fake } = await paths([9, 4, 7, 3, 5, 8]);
+        const { host, click, fake, lit } = await paths([9, 4, 7, 3, 5, 8]);
         await click();
         expect(id(host, 'route-pick')!.querySelector('h2')!.textContent).toBe('6 på samme sted');
         const items = [...host.querySelectorAll('[data-testid^="route-choice-"]')];
@@ -762,6 +762,16 @@ describe('the map', () => {
             [3, 4, 5, 7, 8, 9].map((n) => 'route-choice-' + uuid(n)),
         );
         expect(items[0]!.textContent).toContain('Gamle stien 3');
+        for (const pointerType of ['mouse', 'touch']) {
+            items[3]!.dispatchEvent(new PointerEvent('pointerenter', { pointerType }));
+            await vi.waitFor(() => expect(lit()).toEqual([uuid(7)]));
+            expect(items[0]!.getAttribute('aria-current')).toBe('true');
+            expect(fake.moves).toEqual([]);
+            items[3]!.dispatchEvent(
+                new PointerEvent(pointerType === 'touch' ? 'pointercancel' : 'pointerleave', { pointerType }),
+            );
+            await vi.waitFor(() => expect(lit()).toEqual([uuid(3)]));
+        }
         await press(items[3]);
         expect(text(host, 'route-pages')).toBe('4 av 6 her');
         expect(fake.moves).toEqual([]);

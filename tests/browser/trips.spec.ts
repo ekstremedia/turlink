@@ -597,9 +597,19 @@ for (const phone of [false, true]) {
             };
             await expect.poll(highlighted).toBe(pine);
             const next = page.getByTestId(`route-choice-${birch}`);
+            const before = page.url();
+            if (!phone) {
+                await next.hover();
+                await expect.poll(highlighted).toBe(birch);
+                await page.mouse.move(5, 5);
+                await expect.poll(highlighted).toBe(pine);
+            }
             await row.focus();
             await page.keyboard.press('Tab');
             await expect(next).toBeFocused();
+            await expect.poll(highlighted).toBe(birch);
+            await expect(row).toHaveAttribute('aria-current', 'true');
+            expect(page.url()).toBe(before);
             if (phone) await next.tap();
             else await page.keyboard.press('Enter');
             await expect(name).toHaveText('Bjørkestien');

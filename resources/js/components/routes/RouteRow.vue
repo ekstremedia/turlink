@@ -42,6 +42,7 @@ function focused({ target }: FocusEvent) {
             @click="emit('press')"
             @pointerenter="emit('point', true)"
             @pointerleave="emit('point', false)"
+            @pointercancel="emit('point', false)"
             @focus="focused"
             @blur="emit('point', false)"
         >
