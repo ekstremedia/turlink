@@ -411,8 +411,7 @@ const visible = computed(() =>
             <button
                 type="button"
                 class="map-note-close"
-                :aria-label="t('nav.close')"
-                :aria-describedby="`map-note-${note.id}`"
+                :aria-label="`${t('nav.close')}: ${note.text}`"
                 @click="close($event, note.id)"
             >
                 <AppIcon name="x" :size="18" />

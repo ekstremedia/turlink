@@ -7574,9 +7574,9 @@ describe('the map for somebody who does not see it or uses the keyboard alone', 
             ...host.querySelectorAll<HTMLElement>('.map-walk-notes [data-row]:not([inert]) .map-note-close'),
         ];
         const [first, second] = closes();
-        expect(document.getElementById(first!.getAttribute('aria-describedby')!)!.textContent).toBe(
-            nb['map.note.other_tab'],
-        );
+        // Two notes have a button each, and the name says which.
+        expect(first!.getAttribute('aria-label')).toBe(`${nb['nav.close']}: ${nb['map.note.other_tab']}`);
+        expect(second!.getAttribute('aria-label')).toBe(`${nb['nav.close']}: ${nb['map.error.export_failed']}`);
         first!.focus();
         await press(first!);
         expect(document.activeElement).toBe(second);

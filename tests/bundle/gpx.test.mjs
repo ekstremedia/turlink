@@ -379,8 +379,8 @@ test('trip view and editor load independently and readers skip the entire editin
         // and with buttons, says what was done and keeps the focus through it. Measured 25,137 / 9,316.
         [walk, 25_263, 9_363],
         // Drawing, selecting and moving on the map. The tools say what a press did and how many a search found, and the focus
-        // stays when a button goes: 34,757 / 12,099.
-        [tools, 34_931, 12_160],
+        // stays when a button goes: 35,086 / 12,194.
+        [tools, 35_262, 12_255],
         // Terra Draw, for Freehand alone: 75,465 / 19,831.
         [ink, 75_569, 19_931],
     ]) {
