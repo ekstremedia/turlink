@@ -855,10 +855,9 @@ for (const [width, height, lang] of [
         await catalogue(context);
         await page.setViewportSize({ width, height });
         await page.goto(`${lang}/kart#find`);
-        // On a phone the panel takes most of the height, so the map is lower than `liveMapReady` asks for.
-        await expect
-            .poll(() => liveLayers(page).then((layers) => layers.length), { timeout: 30_000 })
-            .toBeGreaterThan(0);
+        // The list can arrive before the first idle frame installs the paths. A base layer alone
+        // does not have the paint properties whose strength is measured below.
+        await expect.poll(() => liveLayers(page), { timeout: 30_000 }).toContain('found-routes');
         await expect(page.getByTestId(`route-row-${A.id}`)).toBeVisible();
         const pill = page.getByTestId('route-zoom-in');
         // At 61.6° N the scale turns from 10 km to 20 km between these two.

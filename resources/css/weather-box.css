@@ -930,6 +930,10 @@
             /* The footer sits in the other column, so reserve the last pixel of the chart's focus ring here. */
             padding-bottom: 1px;
         }
+        /* A 360 px high phone needs room for the ring above and below the hourly chart. */
+        .wx-plot .wx-row {
+            padding-top: 2px;
+        }
         /* The days already end in a line, and a second one would frame the empty room under them. */
         .wx-foot {
             grid-area: foot;

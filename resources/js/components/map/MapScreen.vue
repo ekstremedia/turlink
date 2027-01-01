@@ -441,7 +441,8 @@ const placing = computed(() => state.placing !== null);
 const finding = computed(() => state.panel === 'finder' && !ui.fullscreen);
 /** A trip is open in the review (R41), in place of the bar. */
 const reviewing = computed(() => props.ctl.trips.state.review !== null);
-/** Under 744 px the bar is docked under the map, where the finder needs its room; above it is in the navbar (`map.css`). */
+/** A low phone moves Find into the header. The forecast and the two halves of a followed route keep phone sheets. */
+const phone = useMedia('(max-width: 743.98px)');
 const docked = useMedia('(max-width: 743.98px) and (min-height: 511px), (max-width: 599.98px)');
 const routes = routeSelection(props.ctl).state;
 const beside = useMedia('(min-width: 1112px) and (min-height: 511px)');
@@ -457,7 +458,7 @@ const following = computed(() => props.ctl.trips.state.follow !== null);
 /** The bar is the route and the walk (R27). Not in the review, nor while a zone is placed. */
 const paired = computed(() => following.value && !reviewing.value && !placing.value);
 /** On a phone the map has the navbar's place too while a route is followed. */
-const bare = computed(() => docked.value && paired.value);
+const bare = computed(() => phone.value && paired.value);
 // Keep a keyboard user on the map when the focused request expires or is withdrawn.
 watch(
     () => ui.toasts.messages,
@@ -521,7 +522,7 @@ const called = computed(() => ui.fullscreen && paired.value && followNews(props.
 const acting = computed(() => !walking.value && !placing.value && !reviewing.value);
 /** Friends and the forecast share the space below the map on a phone. */
 const selectedFriend = () => state.live?.profile;
-const sheet = computed(() => docked.value && (ui.weatherOpen || !!selectedFriend()));
+const sheet = computed(() => phone.value && (ui.weatherOpen || !!selectedFriend()));
 /** The half of the bar whose sheet is open. It stands over the bar on a phone, under the navbar from 744 px. */
 const half = computed(() => {
     if (!paired.value || ui.fullscreen || (ui.pair === 'walk' && !walking.value)) return null;
@@ -538,7 +539,7 @@ const narrow = useMedia('(max-width: 820px)');
 const besideFinder = useMedia('(max-width: 1212px)');
 /** What is open needs the strip's place, so the strip is away. The radar stays on, and the credits name MET Norway (R54). */
 const covered = computed(() => {
-    if (docked.value) return finding.value || sheet.value || !!half.value || ui.layersOpen;
+    if (phone.value) return finding.value || sheet.value || !!half.value || ui.layersOpen;
     if (ui.layersOpen && (low.value || narrow.value || (finding.value && besideFinder.value))) return true;
     return low.value && !!half.value;
 });
@@ -567,24 +568,24 @@ useStage(
         hasBar.value,
         bare.value,
         called.value,
-        docked.value && half.value,
+        phone.value && half.value,
     ],
     () => routes.step === 'open' || !!ui.previewRoute || !!selectedFriend() || half.value === 'details',
 );
 // The one opened last stays. At once (`sync`), so that the screen changes its layout once.
 watch(
     () => ui.weatherOpen,
-    (open) => open && docked.value && state.panel === 'finder' && props.ctl.openPanel('none'),
+    (open) => open && phone.value && state.panel === 'finder' && props.ctl.openPanel('none'),
     { flush: 'sync' },
 );
 watch(
-    () => docked.value && state.panel === 'finder',
+    () => phone.value && state.panel === 'finder',
     (both) => both && closeWeather(ui, false),
 );
 // So it is with the bar's sheets: the forecast and the finder on a phone, and the forecast's panel, have the same room.
 watch(
     () =>
-        [ui.weatherOpen, (docked.value || ui.pair === 'details') && state.panel === 'finder', !!selectedFriend()].some(
+        [ui.weatherOpen, (phone.value || ui.pair === 'details') && state.panel === 'finder', !!selectedFriend()].some(
             Boolean,
         ),
     (other) => other && (ui.pair = null),
@@ -596,7 +597,7 @@ watch(
         if (!open) return;
         closeWeather(ui, false);
         state.live?.dismiss();
-        if (docked.value && state.panel === 'finder') props.ctl.openPanel('none');
+        if (phone.value && state.panel === 'finder') props.ctl.openPanel('none');
     },
     { flush: 'sync' },
 );
@@ -661,7 +662,7 @@ watch(now, () => props.ctl.tick());
 // (Save, Discard) and the actions are back, so Record has it; the finder is closed, so Find routes has it (it opened the finder).
 watch(walking, (now, before) => {
     // The actions come back with a walk that ends, and Record has the focus: on a phone the sheet would stand in their place.
-    if (before && !now && docked.value) closeWeather(ui, false);
+    if (before && !now && phone.value) closeWeather(ui, false);
     if (before && !now && !returningToMenu && !ui.friendsOpen) focusTestId('map-record');
     if (now && document.activeElement?.closest('.map-bar, .map-review-controller'))
         focusTestId(paired.value ? 'map-pair-walk' : 'map-pause');
