@@ -99,6 +99,46 @@ test('a trip in 3D has tilt buttons beside the other controls on a narrow phone'
     const before = await pitch();
     await tilt.tap();
     await expect.poll(pitch).toBeCloseTo(before - 10);
+
+    // A screen reader reads the number out as it changes: once when the map rests, and not each degree on the way.
+    await mapStill(page);
+    const number = pad(page).getByRole('status');
+    await expect(number).toHaveText(`${Math.round(before - 10)}°`);
+    await number.evaluate((element) => {
+        const said: string[] = [];
+        Object.assign(window, { said });
+        new MutationObserver(() => said.push(element.textContent!)).observe(element, {
+            characterData: true,
+            childList: true,
+            subtree: true,
+        });
+    });
+    const said = () => page.evaluate(() => (window as unknown as { said: string[] }).said);
+    await pad(page).getByTestId('map-tilt-up').tap();
+    await expect.poll(said).toEqual([`${Math.round(before)}°`]);
+    // As the flyover moves the map: a new view for every frame.
+    const last = Math.round(before) - 15;
+    await inViewer(
+        page,
+        (viewer) =>
+            new Promise<void>((done) => {
+                const map = viewer.getMap();
+                let left = 30;
+                const step = () => {
+                    map.jumpTo({ pitch: map.getPitch() - 0.5 });
+                    if (--left) requestAnimationFrame(step);
+                    else done();
+                };
+                step();
+            }),
+    );
+    await expect.poll(said).toEqual([`${Math.round(before)}°`, `${last}°`]);
+
+    // The key for flat and 3D takes the tilt buttons away from under the focus.
+    await tilt.focus();
+    await page.keyboard.press('3');
+    await expect(tilt).toHaveCount(0);
+    await expect(pad(page).getByRole('button', { name: 'Zoom inn' })).toBeFocused();
 });
 
 test('a place is put where the map is moved to with the buttons, which can be asked for while it is placed', async ({
@@ -181,6 +221,16 @@ for (const [width, height] of [
             await expect(page.locator('.point-dock:not([inert])')).toBeVisible();
         }
         await expect.poll(() => crowded(page), 'editing with the pad').toEqual([]);
+        // The row that tilts a 3D map takes its own room.
+        if (height > 256) {
+            await toggle(page).press('3');
+            await expect(pad(page).getByTestId('map-tilt-up')).toBeVisible();
+            await mapStill(page);
+            await expect.poll(() => crowded(page), 'editing in 3D with the pad').toEqual([]);
+            await toggle(page).press('3');
+            await expect(pad(page).getByTestId('map-tilt-up')).toHaveCount(0);
+            await mapStill(page);
+        }
         await toggle(page).tap();
         await expect(pad(page)).toHaveCount(0);
         await expect.poll(() => crowded(page), 'editing').toEqual([]);

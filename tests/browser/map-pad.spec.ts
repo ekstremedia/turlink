@@ -57,6 +57,18 @@ test('a single tap tilts the 3D map even above the bottom bar at 400% zoom', asy
     await expect(pad.getByTestId('map-tilt-up')).toHaveCount(0);
 });
 
+test('a link to a tilted map tells its tilt from the start, and the button can take it back', async ({ page }) => {
+    await askForPad(page);
+    // Another page first: a changed fragment alone moves the map that is already there.
+    await page.goto('about:blank');
+    await page.goto('/kart#12/61.5/8.7/0/45');
+    await liveMapReady(page);
+    const pad = page.getByTestId('map-pad');
+    await expect(pad.getByRole('status')).toHaveText('45°');
+    await pad.getByTestId('map-tilt-down').tap();
+    await expect(pad.getByRole('status')).toHaveText('35°');
+});
+
 test('a map that is turned has a compass, which puts north up and hands the focus on', async ({ page }) => {
     const north = page.getByTestId('map-north');
     await expect(north).toHaveCount(0);

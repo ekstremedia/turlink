@@ -2,13 +2,14 @@
 // Buttons for what else takes a drag or two fingers on the map: move it, turn it, zoom, and north up again (WCAG 2.5.1 and
 // 2.5.7). The last row tilts a 3D map. A person asks for them in the settings, and
 // until then the map has none. They only say what was pressed: the map screen and the GPX tool each move a map of their own.
+import { useTemplateRef, watch } from 'vue';
 import { MAX_PITCH } from '../../map/view-link';
 import { useI18n } from '../../i18n';
 import '../../map/pad-icons';
 import '../../../css/map-pad.css';
 import AppIcon from '../ui/AppIcon.vue';
 
-defineProps<{ bearing: number; pitch?: number; atMinZoom?: boolean; atMaxZoom?: boolean }>();
+const props = defineProps<{ bearing: number; pitch?: number; atMinZoom?: boolean; atMaxZoom?: boolean }>();
 const emit = defineEmits<{
     /** Which way to look: a step to the right and a step down, each -1, 0 or 1. */
     pan: [x: number, y: number];
@@ -18,6 +19,15 @@ const emit = defineEmits<{
     turn: [step: 1 | 0 | -1];
 }>();
 const { t } = useI18n();
+
+// A key can make the map flat while a tilt button has the focus. It goes to the button over it before that one is gone.
+const zoomIn = useTemplateRef<HTMLButtonElement>('zoomIn');
+watch(
+    () => props.pitch === undefined,
+    (flat) => {
+        if (flat && document.activeElement?.matches('[data-testid^="map-tilt-"]')) zoomIn.value?.focus();
+    },
+);
 </script>
 
 <template>
@@ -71,6 +81,7 @@ const { t } = useI18n();
             <AppIcon name="chevron-down" />
         </button>
         <button
+            ref="zoomIn"
             type="button"
             :aria-label="t('map.tools.zoom_in')"
             :title="t('map.tools.zoom_in')"

@@ -22,7 +22,7 @@ written as [Release notes](docs/changelog.md) says.
   a dialog over the page, so that nothing typed is lost (#98).
 
 - Ask before a shared link is withdrawn. Show the descriptions that go with a route's photos before it is published, and
-  take changed ones in `photo_descriptions` (#98).
+  take the ones to publish in `photo_descriptions` (#98).
 
 - Let “Record walk” and “My position” ask the browser again after its question was dismissed (#98).
 

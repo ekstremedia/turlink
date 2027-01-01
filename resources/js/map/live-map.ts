@@ -957,12 +957,15 @@ export async function startLiveMap(options: LiveMapOptions): Promise<
         bearing = next;
         tell();
     };
-    map.on('pitchend', () => {
+    const tiltedTo = () => {
         pitch = Math.round(map.getPitch());
         tell();
-    });
+    };
+    map.on('pitchend', tiltedTo);
     map.on('rotate', turnedTo);
     turnedTo();
+    // A link has tilted the map before this listens.
+    tiltedTo();
     map.on('moveend', () => {
         courses.follow.turned();
         courses.chosen.turned();

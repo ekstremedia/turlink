@@ -118,8 +118,12 @@ export interface TripMapOptions {
     frames?: FrameClock;
 }
 
+/** The map has come to rest when it has not moved for so long. */
+const RESTS_MS = 200;
+
 /** How the map stands, for the buttons that move it. */
 export interface PadView {
+    /** The tilt the map last rested at, in 3D alone: it is read out, so it does not follow each degree on the way. */
     pitch?: number;
     bearing: number;
     atMinZoom: boolean;
@@ -625,17 +629,28 @@ export function mountTrip(engine: TripMapEngine, options: TripMapOptions): TripM
             let stop = () => {};
             const wait = viewer.onStyleLoad(({ map }) => {
                 stop();
+                let pitch = map.getPitch();
+                let rest: ReturnType<typeof setTimeout> | undefined;
                 const look = () => {
                     const zoom = map.getZoom();
                     tell({
                         bearing: map.getBearing(),
-                        pitch: viewer.getState().mode === '3d' ? Math.round(map.getPitch()) : undefined,
+                        pitch: viewer.getState().mode === '3d' ? Math.round(pitch) : undefined,
                         atMinZoom: zoom <= map.getMinZoom(),
                         atMaxZoom: zoom >= map.getMaxZoom(),
                     });
                 };
+                // A flyover ends a movement with every frame, so only time tells that the map rests.
+                const moved = () => {
+                    clearTimeout(rest);
+                    rest = setTimeout(() => {
+                        pitch = map.getPitch();
+                        look();
+                    }, RESTS_MS);
+                    look();
+                };
                 look();
-                map.on('move', look);
+                map.on('move', moved);
                 let mode = viewer.getState().mode;
                 const unwatch = viewer.on('state', (state) => {
                     if (state.mode === mode) return;
@@ -643,8 +658,9 @@ export function mountTrip(engine: TripMapEngine, options: TripMapOptions): TripM
                     look();
                 });
                 stop = () => {
+                    clearTimeout(rest);
                     unwatch();
-                    map.off('move', look);
+                    map.off('move', moved);
                 };
             });
             return () => {

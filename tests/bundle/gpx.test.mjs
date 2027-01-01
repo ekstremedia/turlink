@@ -406,12 +406,13 @@ test('the trip view chunk stays at the size it was measured at, with room for or
     assert.ok(raw < room(40_805), `the trip view chunk is ${raw} bytes`);
     assert.ok(gzip < room(14_620), `the trip view chunk is ${gzip} bytes gzipped`);
     // The buttons that move the map with single presses come once the map is there: 1,702 / 922, and 1,575 / 619 of styles.
+    // The row that tilts a 3D map has its own room, also in the editor on a phone: 1,798 / 671 of styles.
     const pad = 'resources/js/components/TripPad.vue';
     assert.ok(manifest[TRIP_VIEW].dynamicImports.includes(pad), 'the pad comes on demand');
     assert.ok(!withImports(TRIP_VIEW).has(manifest[pad].file), 'the trip view loads the pad up front');
     for (const [file, most, gzipped] of [
         [manifest[pad].file, 1_702, 922],
-        [manifest[pad].css[0], 1_575, 619],
+        [manifest[pad].css[0], 1_798, 671],
     ]) {
         const size = sizes(file);
         assert.ok(size.raw < room(most) && size.gzip < room(gzipped), `${file} ${JSON.stringify(size)}`);

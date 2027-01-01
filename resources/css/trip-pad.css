@@ -89,4 +89,8 @@
         --pad-height: 150px;
         --pad-map: 428px;
     }
+    .work.editing:has(.map-pad output) {
+        --pad-height: 194px;
+        --pad-map: 472px;
+    }
 }

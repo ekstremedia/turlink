@@ -34,8 +34,8 @@ Use the parts that do this already. [How TurLink looks and moves](../resources/A
 
 ## Test a screen
 
-A program finds about a third of the faults. The rest takes a person, or an agent that uses the screen. Write "met" only
-for what somebody has tried.
+A program finds about a third of the faults. The rest takes a person, or an agent that uses the screen. Write "checked"
+only for what somebody has tried, and "partial" with what is missing.
 
 1. **Keyboard.** Put the mouse away. Tab through the screen, open and close everything, and finish what people come to do.
    You always see where you are, never get stuck and never start again from the top.
