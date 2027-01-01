@@ -2350,6 +2350,18 @@ describe('the words for a result', () => {
     const texts = (more: object, position: Place | null = null) =>
         factsOf(result(more), position, i18n).map((fact) => fact.text.replace(/\u00a0/g, ' '));
 
+    it('keeps even a very short connector above zero in the list', () => {
+        for (const [length_m, expected] of [
+            [3, '3 m'],
+            [24, '24 m'],
+            [589, '590 m'],
+            [995, '1 km'],
+        ] as const) {
+            const row = rowOf(result({ length_m, total_m: undefined }), null, i18n);
+            expect(row.facts[0]?.text.replace(/\u00a0/g, ' ')).toBe(expected);
+        }
+    });
+
     it('give a title by the label: the name, else the number, else what kind of path it is', () => {
         expect(titleOf(result({ name: '<b>Ola</b>' }), i18n)).toBe('<b>Ola</b>');
         const numbered = result({ label: 'numbered', name: undefined, number: '12a' });

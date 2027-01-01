@@ -4,9 +4,8 @@ import { watch } from 'vue';
 import type { Controller } from '../record/controller';
 import type { MapView } from '../map/view';
 import { routeLayer } from '../map/route-layer';
-import { listDistanceText } from '../record/format';
 import type { I18n } from '../i18n';
-import { numberTitle, pathTitle } from './describe';
+import { numberTitle, pathTitle, routeDistanceText } from './describe';
 import { routeSelection } from './selection';
 import { walkerLines } from './walkers';
 import '../../css/route-lines.css';
@@ -25,7 +24,7 @@ export function showRoutes(ctl: Controller, view: MapView, words: I18n) {
             processed: words.t('routes.credit.processed'),
             numbered: (number) => numberTitle(number, words),
             path: (activity, place) => pathTitle(activity, words, place),
-            distance: (m) => listDistanceText(m, words.number),
+            distance: (m) => routeDistanceText(m, words.number),
             zoomIn: words.t('routes.zoom_in'),
         },
         may,

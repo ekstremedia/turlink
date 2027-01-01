@@ -3,7 +3,7 @@
 // A code with no text here is left out, so no code of the server reaches the screen.
 import type { I18n } from '../i18n';
 import { placeKind } from '../place-icons';
-import { listDistanceText, metresText } from '../record/format';
+import { listDistanceText, wayText } from '../record/format';
 import type { FollowFacts } from '../trips/types';
 import { hasLines, type FollowReason, type LineAnswer, type LinesAnswer, type PreviewAnswer } from './contract';
 import { pathOf } from './drawing';
@@ -56,9 +56,9 @@ export function titleOf(summary: Summary, i18n: I18n): string {
     return pathTitle(summary.crossing === 'all' ? 'boat' : summary.activity, i18n, summary.place);
 }
 
-/** A distance on the ground: whole tens of metres under a kilometre, else kilometres. */
-function away(metres: number, number: I18n['number']): string {
-    return metres < 995 ? metresText(Math.round(metres / 10) * 10, number) : listDistanceText(metres, number);
+/** Use whole metres for short connectors, tens below a kilometre and tenths of a kilometre after that. */
+export function routeDistanceText(metres: number, number: I18n['number']): string {
+    return metres < 995 ? wayText(metres, number) : listDistanceText(metres, number);
 }
 
 const withoutBoat = (metres: number, byBoat?: number) => Math.max(0, metres - (byBoat ?? 0));
@@ -72,7 +72,7 @@ export function routeMetres(result: Pick<Summary, 'length_m' | 'total_m' | 'mapp
 
 /** A walk's length as it is told: what is by boat is not part of it, and it says so. */
 export function lengthText(metres: number, byBoat: number | undefined, { t, number }: I18n): string {
-    const distance = away(withoutBoat(metres, byBoat), number);
+    const distance = routeDistanceText(withoutBoat(metres, byBoat), number);
     return byBoat ? t('routes.boat.without', { distance }) : distance;
 }
 
@@ -128,7 +128,10 @@ export function factsOf(result: Summary, position: Place | null, i18n: I18n, sho
     if ('awayM' in result && result.awayM !== undefined) {
         facts.push(distanceAway(result.awayM, i18n));
     } else if (result.start && position) {
-        const distance = away(metresBetween(position, { lon: result.start[0], lat: result.start[1] }), number);
+        const distance = routeDistanceText(
+            metresBetween(position, { lon: result.start[0], lat: result.start[1] }),
+            number,
+        );
         // A marked route can be begun anywhere: its `start` is the place of it nearest the person.
         const route = 'kind' in result && result.kind === 'route';
         facts.push({ text: route ? t('map.follow.to_route', { distance }) : t('routes.start_away', { distance }) });
@@ -168,7 +171,7 @@ export function goingOf(
     const { t, number } = i18n;
     const said: string[] = [];
     if (to && position) {
-        const distance = away(metresBetween(position, { lon: to[0], lat: to[1] }), number);
+        const distance = routeDistanceText(metresBetween(position, { lon: to[0], lat: to[1] }), number);
         const text =
             result.kind === 'route' ? t('map.follow.to_route', { distance }) : t('routes.start_away', { distance });
         said.push(`${text[0]!.toLocaleUpperCase()}${text.slice(1)}.`);
@@ -220,7 +223,7 @@ export function pictureOf(drawing: number[][] | undefined): string {
 // From 10 km use whole kilometres. A tenth of one says little that far off.
 function distanceAway(metres: number, { t, number }: I18n): Fact {
     const rounded = metres < 10_000 ? metres : Math.round(metres / 1000) * 1000;
-    return { text: t('routes.away', { distance: away(rounded, number) }) };
+    return { text: t('routes.away', { distance: routeDistanceText(rounded, number) }) };
 }
 
 /** The short line under a drawing. A sum of separate sections is a mapped length, not one continuous walk. */
