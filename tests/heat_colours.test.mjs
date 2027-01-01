@@ -1,5 +1,5 @@
 /**
- * Contrast on the outdoor map (R30). Measure the painted colours, including the veil over the ground
+ * Contrast on the outdoor map (R30). Measure the unmodified ground and roads
  * and the partial opacity of routes. Two colours can have similar luminance and clearly different hues.
  */
 import assert from 'node:assert/strict';
@@ -62,9 +62,8 @@ test('every heat stop stays distinct from the routes and roads on the outdoor ma
     const layers = JSON.parse(read('public/map/outdoor.json')).layers;
     const fill = layers.find(({ id }) => id === 'landcover').paint['fill-color'];
     const ground = fill.filter((value) => typeof value === 'string' && value.startsWith('#'));
-    const veiled = (hex) => over(tokens.veil, rgb(hex), 0.42);
-    const roads = layers.filter(({ id }) => /^road-.*-fill$/.test(id)).map(({ paint }) => veiled(paint['line-color']));
-    const routes = ground.flatMap((hex) => [0.4, 0.6].map((alpha) => over(tokens.route, veiled(hex), alpha)));
+    const roads = layers.filter(({ id }) => /^road-.*-fill$/.test(id)).map(({ paint }) => rgb(paint['line-color']));
+    const routes = ground.flatMap((hex) => [0.4, 0.6].map((alpha) => over(tokens.route, rgb(hex), alpha)));
     const stops = ['low', 'two', 'three', 'mid', 'six', 'eight', 'high'].map((name) => lab(tokens[name]));
     const minimum = (colours) =>
         Math.min(...colours.flatMap((colour) => stops.map((stop) => difference(lab(colour), stop))));

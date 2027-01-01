@@ -141,7 +141,9 @@ A single route opens straight into details, fitting the pressed section. A walk 
 or picker first. Back returns to a card only when one was shown. The list stays mounted to preserve its search
 and scroll.
 Only the public tab starts an area search. Mine reads the person's trips and the shared list. Favourites uses the
-saved list. Both can narrow the lines without starting another catalogue search.
+saved list. For a guest, join saved walker route ids to the current public overview for their names, distances,
+grades and drawings. The tab can request the overview while the route layer is hidden. Keep those details in
+memory only and drop them with the overview. Neither tab starts an area search.
 
 Pressing a current byline opens `AuthorRoutes.vue`, which
 asks for the latest four publications. A selection opens that exact route even if the search already holds an
@@ -301,8 +303,8 @@ the ends of each segment in place, including cuts. My tracks and the opened walk
 `trips/heat-trails.ts` keeps one drawing per distinct geometry. Only the lines, dots and counts reach MapLibre.
 `track-pointing.ts` and the public paths share a nearest-line hit test. Heatmap walks at a press use the same
 pages and short list as other walks. A new answer replaces each walk’s cut. A missing walk leaves the list,
-closing its card if selected. The heatmap keeps its thin strokes. A pale veil and grey public lines separate it
-from the outdoor map. Satellite has no veil.
+closing its card if selected. The heatmap keeps its thin strokes and turns public routes grey. The ground
+keeps its original colours on both base maps. My tracks use solid green strokes with a white edge.
 
 While a trail is selected the other routes, walks and heat trails fade. They still answer presses.
 A preview draws the coarse line first. The complete line replaces it and supplies the extent of a chosen part.

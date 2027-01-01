@@ -70,12 +70,15 @@ export function showRoutes(ctl: Controller, view: MapView, words: I18n) {
         (value) => layer.paths(value),
         { immediate: true, flush: 'sync' },
     );
+    const needWalkers = () =>
+        active() && ((app.settings.routes && s.filters?.source !== 'catalogue') || s.needsWalkerNames);
     let request: AbortController | undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
     function update() {
         clearTimeout(timer);
         request?.abort();
-        if (!enabled() || document.hidden || s.filters?.source === 'catalogue') {
+        if (!needWalkers() || document.hidden) {
+            s.walkers = [];
             layer.walkers([]);
             return;
         }
@@ -85,6 +88,7 @@ export function showRoutes(ctl: Controller, view: MapView, words: I18n) {
         const { signal } = (request = new AbortController());
         void walkerLines(may, signal).then((lines) => {
             if (signal.aborted) return;
+            s.walkers = lines;
             layer.walkers(lines);
             // A withdrawn or replaced route may be a different page, with its previous detailed line cached.
             if (!pages.length && !single) return;
@@ -97,7 +101,7 @@ export function showRoutes(ctl: Controller, view: MapView, words: I18n) {
         });
         timer = setTimeout(update, 60_000);
     }
-    const walkers = watch([enabled, () => s.filters?.source === 'catalogue'], update, {
+    const walkers = watch(needWalkers, update, {
         immediate: true,
         flush: 'sync',
     });
@@ -113,6 +117,7 @@ export function showRoutes(ctl: Controller, view: MapView, words: I18n) {
         live.matchTracks(undefined);
         paths();
         layer.dispose();
+        s.walkers = [];
         s.layer = null;
     };
 }

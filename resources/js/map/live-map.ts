@@ -6,7 +6,7 @@
 //
 // What is drawn, bottom to top: kart3d's background, the style (Outdoor, or Satellite with our huts and names over Esri's
 // imagery; the contours, huts and peaks of either as the layers panel has them, `showDetails`) under kart3d's hidden placeholder
-// basemap, kart3d's terrain and hillshade, the contour lines (`installLiveContours`), My tracks (stippled lines on a white
+// basemap, kart3d's terrain and hillshade, the contour lines (`installLiveContours`), My tracks (solid lines on a white
 // casing, R41), the walk's line (one GeoJSON source that grows with each fix, with a dot at its start), the accuracy ring, and
 // the position's dot with its heading. Everything of ours is put on in `viewer.onStyleLoad`, which kart3d calls for the first
 // style and for every one made again (a restored graphics context): the position, the lines and the tracks are kept in memory
@@ -158,7 +158,7 @@ export interface LiveMap {
     /** The line of the walk: segments of `[lon, lat]`. */
     setLine(segments: Array<Array<[number, number]>>): void;
     /**
-     * My tracks: the owner's old trips as stippled lines under the walk's line (R41); an empty list takes them away. `owners[i]`
+     * My tracks: the owner's old trips as solid lines under the walk's line (R41); an empty list takes them away. `owners[i]`
      * is the trip of `lines[i]`: a press on a line calls `onMarker` with it, as a press on the footprints does.
      */
     setTracks(lines: Array<Array<[number, number]>>, owners?: ReadonlyArray<string>): void;
@@ -390,7 +390,6 @@ export async function startLiveMap(options: LiveMapOptions): Promise<
             colour('--heat-eight'),
             colour('--heat-high'),
             colour('--heat-edge'),
-            colour('--heat-veil'),
         ] as const,
     };
     let atMinZoom = false;
@@ -559,7 +558,9 @@ export async function startLiveMap(options: LiveMapOptions): Promise<
         for (const [id, source] of Object.entries(style.sources)) if (!map.getSource(id)) map.addSource(id, source);
         const before = map.getLayer(PLACEHOLDER_LAYER) ? PLACEHOLDER_LAYER : undefined;
         // A style switch retains our overlays. Insert the new ground below them, and names above.
-        const ground = map.getLayer('heat-veil') ? 'heat-veil' : before;
+        const ground = map.getLayer('heat-visits')
+            ? (map.getLayersOrder().find((id) => id.startsWith('found-') || id === 'heat-visits') ?? 'heat-visits')
+            : before;
         for (const base of style.layers)
             if (!map.getLayer(base.id)) map.addLayer(base, base.type === 'symbol' ? before : ground);
         showDetails(map, style.layers, details);
@@ -629,10 +630,10 @@ export async function startLiveMap(options: LiveMapOptions): Promise<
     function install() {
         if (gone) return;
         installBase();
-        // Leave the names above every trail, and room for routes between the veil and the heat (R30).
+        // Leave the names above every trail, with public routes below the heat trails (R30).
         const names = map.getLayer('water-name') ? 'water-name' : undefined;
         if (added(HEAT_SOURCE, heatData())) for (const trail of heatLayers(paint.heat)) map.addLayer(trail, names);
-        // My tracks lie under the walk's line (R41). MapLibre counts the dashes in line widths.
+        // My tracks lie under the walk's line (R41).
         if (added(TRACKS_SOURCE, linesData(tracks))) {
             map.addLayer(
                 {
@@ -650,7 +651,7 @@ export async function startLiveMap(options: LiveMapOptions): Promise<
                     type: 'line',
                     source: TRACKS_SOURCE,
                     layout: { 'line-join': 'round', 'line-cap': 'round' },
-                    paint: { 'line-color': paint.track, 'line-width': 3.5, 'line-dasharray': [2.6, 2.2] },
+                    paint: { 'line-color': paint.track, 'line-width': 3.5 },
                 },
                 names,
             );
@@ -760,7 +761,7 @@ export async function startLiveMap(options: LiveMapOptions): Promise<
             });
         }
         fades ??= {
-            heat: layerFade(map, HEAT_LAYERS, { full: (id) => heatStrength(id, quietHeat, layer === 'satellite') }),
+            heat: layerFade(map, HEAT_LAYERS, { full: (id) => heatStrength(id, quietHeat) }),
             review: layerFade(map, [`${REVIEW_SOURCE}-casing`, REVIEW_SOURCE]),
             followed: layerFade(map, [`${FOLLOW_SOURCE}-casing`, FOLLOW_SOURCE, WALKED_SOURCE]),
         };
@@ -1103,7 +1104,6 @@ export async function startLiveMap(options: LiveMapOptions): Promise<
         // What the other layer lacked is not missing any more.
         lostTiles.again();
         pointing!.restyled();
-        fades!.heat.dress();
     }
 
     function footprint() {

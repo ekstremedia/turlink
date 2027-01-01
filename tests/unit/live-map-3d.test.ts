@@ -110,6 +110,7 @@ function fakeMap(container: HTMLElement, at: { center?: [number, number]; zoom?:
             else layers.splice(at, 0, { ...layer });
         },
         removeLayer: (id: string) => void (layers = layers.filter((layer) => layer.id !== id)),
+        getLayersOrder: () => layers.map((layer) => layer.id),
         getStyle: () => ({ layers }),
         setLayoutProperty(id: string, property: string, value: unknown) {
             const layer = layers.find((held) => held.id === id);
@@ -685,6 +686,8 @@ describe('what is drawn on the viewer’s map', () => {
     it('keeps one heat source below My tracks, refreshes it in place and cuts a fade on sign-out', async () => {
         const { live } = await start();
         const ids = layerIds();
+        expect(world.map.getLayer('my-tracks').paint['line-dasharray']).toBeUndefined();
+        expect(world.map.getLayer('my-tracks').paint['line-width']).toBe(3.5);
         for (const id of HEAT_LAYERS) expect(ids.indexOf(id)).toBeLessThan(ids.indexOf('my-tracks-casing'));
         expect(ids.indexOf('my-tracks-front-1')).toBeLessThan(ids.indexOf('water-name'));
         const source = world.map.getSource(HEAT_SOURCE);
@@ -974,6 +977,18 @@ describe('the details of the base layer (R35)', () => {
         live.setDetails(ALL);
         expect(world.map.getLayer('poi').filter).toEqual(own('poi'));
         expect(world.map.getLayer('road-name').filter).toEqual(own('road-name'));
+    });
+
+    it('keeps base map fills under public routes and heat trails after a switch', async () => {
+        const { live } = await start();
+        world.map.addLayer({ id: 'found-walkers-casing', type: 'line' }, 'heat-visits');
+        await live.setLayer('satellite');
+        expect(layerIds().indexOf('imagery')).toBeLessThan(layerIds().indexOf('found-walkers-casing'));
+        await live.setLayer('outdoor');
+        const ids = layerIds();
+        expect(ids.indexOf('landcover')).toBeLessThan(ids.indexOf('found-walkers-casing'));
+        expect(ids.indexOf('found-walkers-casing')).toBeLessThan(ids.indexOf('heat-visits'));
+        expect(ids.indexOf('heat-visits')).toBeLessThan(ids.indexOf('water-name'));
     });
 
     it('are as chosen on the other base layer, after "Try again" and on a style made again, the contours too', async () => {

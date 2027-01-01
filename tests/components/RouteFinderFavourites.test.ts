@@ -29,6 +29,7 @@ import { afterEach, describe, expect, it, vi } from 'vite-plus/test';
 import MapScreen from '../../resources/js/components/map/MapScreen.vue';
 import { routeFinderSource } from '../../resources/js/components/map/route-finder-source';
 import nb from '../../lang/nb.json';
+import walkers from '../fixtures/api/walker-map.json';
 import { fakeMap } from '../unit/fake-map';
 import type { Reply } from '../../resources/js/record/sync';
 import { accountOwner } from '../../resources/js/record/types';
@@ -192,6 +193,36 @@ describe('the favourites in their own tab', () => {
         return screen;
     }
     const seen = (host: HTMLElement) => id(host, 'route-favourites-view')!.hidden;
+
+    it('shows all guest favourites by name after a reload and forgets withdrawn walker details', async () => {
+        map.fake = fakeMap().live;
+        server.tiles = true;
+        const walk = walkers.routes[0]!;
+        const other = { ...walk, id: uuid(4), name: 'På tvers' };
+        server.walkers = [walk, other];
+        const saved = ({ id }: typeof walk) => ({ id, walker: true, saved_at: '2026-12-20T08:00:00.000Z' });
+        keep(saved(walk), kept(1), saved(other));
+        const { host, ctl } = await mine();
+        await vi.waitFor(() => expect(keptRows(host)).toEqual([walk.name, 'Runde 1', other.name]));
+        const first = id(host, `route-kept-${walk.id}`)!;
+        expect(first.querySelector('svg path')).not.toBeNull();
+        expect(first.textContent).toContain(nb['routes.grade.medium']);
+        expect(first.textContent).toContain('km');
+        await type(host, 'tvers');
+        expect(keptRows(host)).toEqual([other.name]);
+        await type(host, '');
+        ctl.state.settings.routes = false;
+        await settle();
+        expect(keptRows(host)).toEqual([walk.name, 'Runde 1', other.name]);
+        expect(previews()).toEqual([]);
+        expect(searches()).toEqual([]);
+        expect(stored()[0]).toEqual(saved(walk));
+        server.walkers = [{ ...other, name: 'Ny sti' }];
+        window.dispatchEvent(new Event('online'));
+        await vi.waitFor(() => expect(keptRows(host)).toEqual([nb['routes.favourite.row'], 'Runde 1', 'Ny sti']));
+        expect(id(host, `route-kept-${walk.id}`)!.textContent).not.toContain(walk.name);
+        expect(stored()[2]).toEqual(saved(other));
+    });
 
     it('are the first group, newest first, filtered by the field, with the guest’s line and whose data it is', async () => {
         keep(kept(2), kept(1, { result: summary(1, { name: 'Elvestien' }) }), gone(3));
@@ -521,14 +552,14 @@ describe('the favourites in their own tab', () => {
         localStorage.setItem('turlink-account', '1');
         localStorage.setItem('turlink-account-id', '7');
         const harness = setupMap({ discovered: accountWith(0) });
-        const favourites = [kept(1, { result: summary(1, walkers) })];
+        const favourites = [kept(1, { result: summary(1, walkers) }), kept(2)];
         let reads = 0;
         harness.api.favourites = async () => {
             reads++;
             return { status: 200, body: { favourites, notice } };
         };
         const { host } = await mine(harness);
-        await vi.waitFor(() => expect(keptRows(host)).toHaveLength(1));
+        await vi.waitFor(() => expect(keptRows(host)).toEqual(['Runde 1', 'Runde 2']));
         const before = reads;
         // The same answer for each time it is asked: one is all it takes.
         for (let more = 0; more < 5; more++) server.queue.push(reply(preview(walkers)));

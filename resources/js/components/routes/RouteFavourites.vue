@@ -5,15 +5,25 @@
 // A press shows the route's preview over that view (`RouteFinder.vue`, through `openers`), and Back gives the view as it
 // was left, with the focus on the row. A favourite that the catalogue shows nothing of keeps its name and can only be
 // removed. Under the rows, for a guest, where they are kept, and whose data they are.
-import { computed, nextTick, useTemplateRef, watch, watchEffect } from 'vue';
+import { computed, nextTick, onBeforeUnmount, useTemplateRef, watch, watchEffect } from 'vue';
 import { useI18n } from '../../i18n';
 import { useLeavingRows } from '../../motion-places';
 import type { Controller } from '../../record/controller';
 import { matchesSearch } from '../../record/format';
 import type { Favourite } from '../../routes/contract';
 import { creditOf } from '../../routes/credit';
-import { listFacts, numberTitle, pathTitle, pictureOf, shownName, titleOf } from '../../routes/describe';
+import {
+    type Fact,
+    routeDistanceText,
+    listFacts,
+    numberTitle,
+    pathTitle,
+    pictureOf,
+    shownName,
+    titleOf,
+} from '../../routes/describe';
 import { favouritesOf, openers } from '../../routes/favourites';
+import { drawingOf } from '../../routes/parts';
 import { routeSelection } from '../../routes/selection';
 import { type PanelFavourites } from '../map/panel-head';
 import type { ScreenUi } from '../map/screen';
@@ -28,16 +38,35 @@ const i18n = useI18n();
 const { t } = i18n;
 const app = props.ctl.state;
 const favourites = favouritesOf(props.ctl);
+const routes = routeSelection(props.ctl).state;
+const guest = computed(() => app.account.kind === 'guest' || app.account.kind === 'deleted');
+// A guest keeps only an id and date for a walker route. Reuse the current public name and line in memory.
+const walkers = computed(() => new Map(routes.walkers.map((spot) => [spot.id, spot])));
+const needsName = (entry: Favourite) =>
+    !entry.gone && (entry.walker || (guest.value && !!entry.result?.community_revision));
+watchEffect(() => {
+    routes.needsWalkerNames = !!favourites.list()?.some(needsName);
+});
+onBeforeUnmount(() => (routes.needsWalkerNames = false));
 
-function rowOf({ id, gone, result, name, number, walker, saved_at }: Favourite) {
-    if (walker && !gone)
+function rowOf(entry: Favourite) {
+    const { id, gone, result, name, number, saved_at } = entry;
+    if (needsName(entry)) {
+        const spot = walkers.value.get(id);
+        const facts: Fact[] = [];
+        if (spot?.length_m) facts.push({ text: routeDistanceText(spot.length_m, i18n.number) });
+        if (spot?.grade && i18n.has(`routes.grade.${spot.grade}`))
+            facts.push({ text: t(`routes.grade.${spot.grade}`), grade: spot.grade });
         return {
             id,
             opens: id,
-            title: t('routes.community.walkers'),
-            facts: [{ text: i18n.date(saved_at) }],
-            path: '',
+            title: shownName(spot?.name ?? '') || t('routes.favourite.row'),
+            source: t('routes.community.walkers'),
+            contributed: true,
+            facts: facts.length ? facts : [{ text: i18n.date(saved_at) }],
+            path: spot?.walker ? pictureOf(drawingOf([spot.walker.line])) : '',
         };
+    }
     // A guest's gone one keeps its row, to be asked about again: `gone` is what says that nothing opens it.
     if (result && !gone) {
         const facts = listFacts(result, i18n);
@@ -68,7 +97,6 @@ const drawn = useLeavingRows(
 const rows = computed(() => drawn.value.filter(({ row }) => matches(row)));
 /** An account's list could not be read. Nothing is asked during a walk, so nothing is said of it then. */
 const unread = computed(() => app.recorder.phase === 'idle' && !!favourites.unread());
-const guest = computed(() => app.account.kind === 'guest' || app.account.kind === 'deleted');
 const credit = computed(() => {
     const notice = favourites.notice();
     return notice && creditOf(notice);
@@ -88,7 +116,6 @@ function open(row: Row) {
 }
 // The preview stands while the panel has its head: without it, the view is as it was left, with the focus on the row, or
 // where the person removed it there on the chosen tab, which brings no keyboard up.
-const routes = routeSelection(props.ctl).state;
 watch(
     () => routes.step !== 'list',
     async (standing) => {

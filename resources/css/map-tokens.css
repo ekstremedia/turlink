@@ -5,11 +5,11 @@
  * inlined in the landing page, which would pay for them in every response without ever drawing them. Imported by `map.css`.
  *
  *   --start         the dot where the walk began
- *   --track         the stippled line of My tracks (and the review's line), with its markers in --track-marker
+ *   --track         the solid line of My tracks (and the review's line), with its markers in --track-marker
  *   --friend-line  the selected live walk and its marker border
  *   --follow        the route being followed (R27), wide, and its sign in the bar
  *   --walk          one's own walk: its line, its sign in the bar, and the position's dot, ring and heading
- *   --heat-*        the seven walk counts in the heatmap (R30), its light edge, the outdoor veil and the routes under it
+ *   --heat-*        the seven walk counts in the heatmap (R30), its light edge and the routes under it
  *   --record-button the amber Record trip button and its dark text (the theme's --primary is green in the light theme)
  *   --map-paper-ink the dark ink of the scale bar and the credits' line, of the ring round the full-screen sign and of the words
  *                   along a followed route
@@ -29,7 +29,6 @@
     --follow: #a21f8e;
     --walk: #1668c8;
     --heat-edge: #fbfdf8;
-    --heat-veil: #f6f9f1;
     --heat-route: #4e6358;
     --heat-low: #7139ac;
     --heat-two: #b026c9;

@@ -3,7 +3,7 @@
 import { shallowReactive } from 'vue';
 import type { Controller } from '../record/controller';
 import type { Activity, PreviewAnswer } from './contract';
-import type { TrailHit, RouteLayer } from '../map/route-layer';
+import type { TrailHit, RouteLayer, Spot } from '../map/route-layer';
 
 /** The three lists available from Find routes. */
 export type RouteTab = 'public' | 'mine' | 'favourites';
@@ -33,6 +33,9 @@ export function createSelection() {
         onPart: null as ((part: number) => void) | null,
         filters: null as import('../map/route-paths').PathsView | null,
         favouriteIds: [] as string[],
+        /** Guest favourites resolve names against the same short-lived public overview as the map. */
+        walkers: [] as readonly Spot[],
+        needsWalkerNames: false,
         own: undefined as string[] | undefined,
     });
     // Back returns to a card only if one was shown, even if a walk has since disappeared from the group.

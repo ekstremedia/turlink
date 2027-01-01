@@ -77,7 +77,7 @@ export function trackPointing(
     /** How strong My tracks stand: 1 while nothing is in front. */
     let level = 1;
     /** Whether My tracks are on the map at all, and what empties their source once they have faded out. */
-    // Heat already shows these same walks. Only the one in front keeps its dashes.
+    // Heat already shows these same walks. Keep only the one in front visible.
     const own = layerFade(map, TRACKS, { there: true, full: () => (heat?.()?.lines.length ? 0 : level) });
     let marked: HTMLElement | undefined;
     const emptying: Array<ReturnType<typeof setTimeout> | undefined> = [];
@@ -224,7 +224,6 @@ export function trackPointing(
                             'line-color': colour,
                             'line-width': width,
                             'line-layer-opacity': 0,
-                            ...(layer === front ? { 'line-dasharray': [1.8, 1.5] } : {}),
                         },
                     },
                     map.getLayer(before) ? before : undefined,

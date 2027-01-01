@@ -318,9 +318,6 @@
     width: 44px;
     height: 44px;
 }
-.map-finder svg.map-trip-drawing:not(.route-drawing) {
-    stroke-dasharray: 5 4;
-}
 .route-skeleton > div {
     display: flex;
     align-items: center;

@@ -6,6 +6,7 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import walkers from '../fixtures/api/walker-map.json' with { type: 'json' };
 import { axeViolations } from './accessibility';
 import { PASSWORD, register } from './accounts-support';
 import { BASE_URL, databaseMissing, psqlConnection, readMarker } from './database';
@@ -253,6 +254,28 @@ for (const [screen, size] of [
     ['a phone', { width: 390, height: 844 }],
     ['a desktop', { width: 1280, height: 800 }],
 ] as const) {
+    test(`Favourites shows walkers and marked routes together by name after a reload on ${screen}`, async ({
+        page,
+    }) => {
+        await page.setViewportSize(size);
+        await page.route('**/api/routes/walkers', (route) => route.fulfill({ json: walkers }));
+        await saveBoth(page);
+        const walk = walkers.routes[0]!;
+        await page.evaluate((id) => {
+            const key = 'turlink-favourites';
+            const saved = JSON.parse(localStorage.getItem(key)!);
+            saved.unshift({ id, walker: true, saved_at: new Date().toISOString() });
+            localStorage.setItem(key, JSON.stringify(saved));
+        }, walk.id);
+        await open(page);
+        await page.getByTestId('route-tab-favourites').click();
+        await expect(group(page).locator('li strong')).toHaveText([walk.name, 'Furukollveten', 'Testmoen øst']);
+        await expect(keptRow(page, walk.name).locator('svg.route-drawing path')).toBeVisible();
+        await field(page).fill('gran');
+        await expect(group(page).locator('li strong')).toHaveText([walk.name]);
+        expect(await page.evaluate(() => localStorage.getItem('turlink-favourites'))).not.toContain(walk.name);
+    });
+
     test(`a favourite opens from Favourites with no search, and gives it back as it was, on ${screen}`, async ({
         page,
     }) => {

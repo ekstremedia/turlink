@@ -21,11 +21,9 @@ export function fadeTo(map: MapLibreMap, layers: readonly string[], value: Stren
         const spec = map.getLayer(layer);
         if (!spec) continue;
         const properties =
-            spec.type === 'background'
-                ? (['background-opacity'] as const)
-                : spec.type === 'circle'
-                  ? (['circle-opacity', 'circle-stroke-opacity'] as const)
-                  : (['line-layer-opacity'] as const);
+            spec.type === 'circle'
+                ? (['circle-opacity', 'circle-stroke-opacity'] as const)
+                : (['line-layer-opacity'] as const);
         for (const property of properties) {
             map.setPaintProperty(layer, `${property}-transition`, { duration: fadeMs(), delay: 0 });
             map.setPaintProperty(layer, property, typeof value === 'function' ? value(layer) : value);

@@ -1,33 +1,26 @@
 // The heatmap (R30). The count determines the colour, and the stroke stays thin enough to trace
 // separate trails. A soft glow and a light edge keep them visible over the ground.
-import type {
-    BackgroundLayerSpecification,
-    CircleLayerSpecification,
-    ExpressionSpecification,
-    LineLayerSpecification,
-} from 'maplibre-gl';
+import type { CircleLayerSpecification, ExpressionSpecification, LineLayerSpecification } from 'maplibre-gl';
 
 /** Lines and isolated visits share one source through a style change. */
 export const HEAT_SOURCE = 'heat-cells';
-const VEIL = 'heat-veil';
 const VISITS = 'heat-visits';
 const GLOW = 'heat-glow';
 const INNER = 'heat-inner';
 const EDGE = 'heat-edge';
 
 /** The layers from bottom to top. The route overview goes between the ground and the visits. */
-export const HEAT_LAYERS = [VEIL, VISITS, GLOW, INNER, EDGE, HEAT_SOURCE];
+export const HEAT_LAYERS = [VISITS, GLOW, INNER, EDGE, HEAT_SOURCE];
 
 const strengths: Record<string, number> = { [GLOW]: 0.15, [INNER]: 0.2, [EDGE]: 0.85 };
 
-/** A selection dims the trails. The veil stays over the outdoor map alone. */
-export function heatStrength(layer: string, quiet = false, aerial = false) {
-    if (layer === VEIL) return aerial ? 0 : 0.42;
+/** A selection dims the trails and visits together. */
+export function heatStrength(layer: string, quiet = false) {
     return (strengths[layer] ?? 1) * (quiet ? 0.32 : 1);
 }
 
-/** The seven stops shown in Layers, the light edge and the outdoor veil. */
-export function heatLayers([one, two, three, four, six, eight, twelve, edge, veil]: readonly [
+/** The seven stops shown in Layers and the light edge around each trail. */
+export function heatLayers([one, two, three, four, six, eight, twelve, edge]: readonly [
     string,
     string,
     string,
@@ -36,8 +29,7 @@ export function heatLayers([one, two, three, four, six, eight, twelve, edge, vei
     string,
     string,
     string,
-    string,
-]): Array<BackgroundLayerSpecification | CircleLayerSpecification | LineLayerSpecification> {
+]): Array<CircleLayerSpecification | LineLayerSpecification> {
     const colour: ExpressionSpecification = [
         'interpolate',
         ['linear'],
@@ -57,11 +49,6 @@ export function heatLayers([one, two, three, four, six, eight, twelve, edge, vei
         12,
         twelve,
     ];
-    const ground: BackgroundLayerSpecification = {
-        id: VEIL,
-        type: 'background',
-        paint: { 'background-color': veil },
-    };
     const visits: CircleLayerSpecification = {
         id: VISITS,
         type: 'circle',
@@ -89,5 +76,5 @@ export function heatLayers([one, two, three, four, six, eight, twelve, edge, vei
             },
         };
     });
-    return [ground, visits, ...tracks];
+    return [visits, ...tracks];
 }

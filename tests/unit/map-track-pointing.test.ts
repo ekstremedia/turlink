@@ -165,11 +165,11 @@ describe('the row of a trip', () => {
         expect(fake.container.style.getPropertyValue('--tracks-back')).toBe(String(DIM));
         expect([...markers.values()].map((marker) => marker.classList.contains('front'))).toEqual([false, true]);
         expect(fake.sources.has('my-tracks')).toBe(false);
-        // Stronger and wider than the track, over it and under the review, the stipple as long as a track's.
+        // Stronger and wider than the track, over it and under the review, solid like the track itself.
         const casing = fake.layers.get('my-tracks-front-1-casing')!;
         const line = fake.layers.get('my-tracks-front-1')!;
         expect([casing['line-width'], line['line-width']]).toEqual(WIDE);
-        expect(line['line-dasharray']).toEqual([1.8, 1.5]);
+        expect(line['line-dasharray']).toBeUndefined();
         expect(fake.order.indexOf('my-tracks-front-1')).toBeLessThan(fake.order.indexOf('review-line-casing'));
         expect(line['line-layer-opacity-transition']).toEqual({ duration: FADE_MS, delay: 0 });
 

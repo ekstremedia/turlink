@@ -423,8 +423,9 @@ zone. Lower the request zoom until the entire region fits 64 tiles a side. No re
 Reuse the same lines across zoom levels. The server rounds local bends for the heatmap. Use those same curves
 for drawing, highlighting and hit testing. Draw each part separately with rounded ends and the same thin strokes at every count.
 One, two, three, four, six, eight and twelve or more walks use #7139ac, #b026c9, #d61fa8, #f0246e, #f5333f,
-#fa4b1e and #ff7d00. Give them a light edge and a narrow glow. Soften the ground except on satellite, turn routes
-grey and keep the place names above the lines. Show the colour scale under the switch.
+#fa4b1e and #ff7d00. Give them a light edge and a narrow glow. Turn routes grey and keep the place names above
+the lines. **[web]** Leave both base maps unchanged. **[app]** Soften the ground except on satellite.
+Show the colour scale under the switch.
 
 Pointing shows the name, date and distance. Use the same card and short list as R39. A walk that is also in My
 tracks appears once. Opening it shows its usual review. No pointer location leaves the device. Remove the walks
@@ -571,6 +572,8 @@ thousandths of a degree. Hide the other routes and stop discovery while recordin
   Favourites (`route-tab-favourites`). Highlight its lines. Filter the map too when searching. Show the count in the
   field, activity beside it and a drawing, name, length, parts and grade in a row. Named routes come before unnamed
   paths, which use nearby place names where possible. If only the list fails, say so and offer another try.
+- **[web]** List all favourites together, newest first. Use each route's name as its heading and keep the
+  source as secondary information. Search across all saved routes.
 - On a phone drag or press the handle (`route-handle`) for small, half or full. Moving the map by hand makes
   the list small.
   Search expands it. Keep the search, activity and scroll position. On a low landscape phone use a 320 px left
@@ -666,7 +669,7 @@ Each kind of line looks the same in every client. The colours are in `resources/
 | --- | --- |
 | The walk | Solid blue on white, over every other line |
 | A followed route | Broad, in magenta on white, so that it shows on both sides of the walk. Pale where it is walked |
-| My tracks | Dashed dark green on white |
+| My tracks | **[web]** Solid dark green on white. **[app]** Dashed dark green on white |
 | The trip in review | Solid dark green on white |
 
 ### R42. The credits

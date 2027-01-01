@@ -1434,7 +1434,7 @@
     "sources.community-routes.title": "From walkers",
     "sources.community-routes.text": "We review routes suggested by walkers before they appear on the map. Each contributor chooses CC BY 4.0, which requires credit, or CC0, which lets others reuse the route without credit.",
     "sources.trips.title": "My tracks",
-    "sources.trips.text": "Dashed green lines show where you walked on earlier trips. You keep the rights to your tracks and choose who you share them with.",
+    "sources.trips.text": "Green lines show where you walked on earlier trips. You keep the rights to your tracks and choose who you share them with.",
     "sources.link.terms_of_service": "Terms of service",
     "sources.heatmap.title": "Heatmap",
     "sources.heatmap.text": "The more of your trips pass through a place, the warmer its colour on the map. You can include trips that friends have shared with you.",

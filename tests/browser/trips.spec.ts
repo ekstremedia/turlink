@@ -283,6 +283,18 @@ test('the heatmap draws trails and single visits, and says so when a view is too
     await page.getByTestId('map-layers').click();
     await page.getByTestId('map-layer-heatmap').click();
     await expect.poll(async () => (await sourceData(page, 'heat-cells'))?.features?.length ?? 0).toBeGreaterThan(0);
+    const style = await page.getByTestId('map-canvas').evaluate((host) => {
+        const { map } = (host as any)[Symbol.for('turlink.live-map')];
+        return {
+            heat: map
+                .getLayersOrder()
+                .filter((id: string) => id.startsWith('heat-'))
+                .map((id: string) => map.getLayer(id).type),
+            tracks: map.getPaintProperty('my-tracks', 'line-dasharray'),
+        };
+    });
+    expect(style.heat).toEqual(['circle', 'line', 'line', 'line', 'line']);
+    expect(style.tracks).toBeUndefined();
     const visits = (await sourceData(page, 'heat-cells'))!.features!;
     expect(visits.map((visit) => visit.geometry.type).sort()).toEqual(['LineString', 'Point']);
     expect(visits.every((visit) => visit.properties.n === 1)).toBe(true);
@@ -409,7 +421,7 @@ test('a busy heat trail keeps the map controls clear and the selected walk marke
         expect(await list.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
     }
     const picture = row(0).locator('svg.map-trip-drawing');
-    await expect(picture).toHaveCSS('stroke-dasharray', '5px, 4px');
+    await expect(picture).toHaveCSS('stroke-dasharray', 'none');
     for (const [colorScheme, green] of [
         ['light', 'rgb(35, 102, 68)'],
         ['dark', 'rgb(140, 219, 179)'],

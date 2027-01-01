@@ -5,23 +5,12 @@ import { HEAT_LAYERS, HEAT_SOURCE, heatLayers, heatStrength } from '../../resour
 import { layerFade } from '../../resources/js/map/layer-fade';
 import { fakeMap } from './fake-map';
 
-const colours = [
-    '#7139ac',
-    '#b026c9',
-    '#d61fa8',
-    '#f0246e',
-    '#f5333f',
-    '#fa4b1e',
-    '#ff7d00',
-    '#fbfdf8',
-    '#f6f9f1',
-] as const;
+const colours = ['#7139ac', '#b026c9', '#d61fa8', '#f0246e', '#f5333f', '#fa4b1e', '#ff7d00', '#fbfdf8'] as const;
 
 describe('the heatmap style', () => {
     it('uses the same seven colours for dots and lines with the busiest on top', () => {
         const layers = heatLayers(colours);
         expect(layers.map((layer) => layer.id)).toEqual([
-            'heat-veil',
             'heat-visits',
             'heat-glow',
             'heat-inner',
@@ -49,10 +38,7 @@ describe('the heatmap style', () => {
             colours[6],
         ];
         for (const layer of layers) {
-            if (layer.type === 'background') {
-                expect(layer.paint?.['background-color']).toBe(colours[8]);
-                continue;
-            }
+            expect(['circle', 'line']).toContain(layer.type);
             expect(layer.source).toBe(HEAT_SOURCE);
             if (layer.type === 'circle') {
                 expect(layer.filter).toEqual(['==', ['geometry-type'], 'Point']);
@@ -71,10 +57,8 @@ describe('the heatmap style', () => {
         }
     });
 
-    it('dims other lines on a selection and leaves photography clear', () => {
-        expect(heatStrength('heat-veil', false, true)).toBe(0);
-        expect(heatStrength('heat-veil', true, false)).toBe(0.42);
-        for (const id of HEAT_LAYERS.slice(1)) expect(heatStrength(id, true)).toBeLessThan(heatStrength(id));
+    it('dims only the trails and visits on selection', () => {
+        for (const id of HEAT_LAYERS) expect(heatStrength(id, true)).toBeLessThan(heatStrength(id));
     });
 
     it('fades all layers together, with MapLibre expressions valid at every zoom', () => {
@@ -83,20 +67,11 @@ describe('the heatmap style', () => {
         for (const layer of specs) map.addLayer({ ...layer, paint: { ...layer.paint } });
         const fade = layerFade(map as never, HEAT_LAYERS, { full: heatStrength });
         const strength = () =>
-            specs.map(
-                ({ id, type }) =>
-                    layers.get(id)![
-                        type === 'background'
-                            ? 'background-opacity'
-                            : type === 'circle'
-                              ? 'circle-opacity'
-                              : 'line-layer-opacity'
-                    ],
-            );
+            specs.map(({ id, type }) => layers.get(id)![type === 'circle' ? 'circle-opacity' : 'line-layer-opacity']);
         fade.dress();
-        expect(strength()).toEqual([0, 0, 0, 0, 0, 0]);
+        expect(strength()).toEqual([0, 0, 0, 0, 0]);
         fade.show(true, () => {});
-        expect(strength()).toEqual([0.42, 1, 0.15, 0.2, 0.85, 1]);
+        expect(strength()).toEqual([1, 0.15, 0.2, 0.85, 1]);
         expect(
             validateStyleMin({
                 version: 8,
@@ -105,7 +80,7 @@ describe('the heatmap style', () => {
             }),
         ).toEqual([]);
         fade.show(false, () => {});
-        expect(strength()).toEqual([0, 0, 0, 0, 0, 0]);
+        expect(strength()).toEqual([0, 0, 0, 0, 0]);
         fade.stop();
     });
 });
