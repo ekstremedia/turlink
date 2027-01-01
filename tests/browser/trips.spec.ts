@@ -527,7 +527,7 @@ for (const phone of [false, true]) {
             await expect(choose).toBeVisible();
             await expect(choose.locator('[data-testid^="route-choice-"]')).toHaveCount(2);
             await expect(row).toContainText('Furustien');
-            await expect(row).toContainText(/\d+ m|km/);
+            await expect(row).toContainText(/\b800\u00a0m\b/);
             await page.keyboard.press('Escape');
             await expect(choose).toBeHidden();
             await expect(card).toBeVisible();
