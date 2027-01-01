@@ -1163,7 +1163,9 @@ INSERT INTO route_names (generation_id, group_id, ordinal, name, feature_count, 
 INSERT INTO route_previews (generation_id, group_id, lines, vertex_count, shown_runs, run_count) SELECT id, 1, '[[1,2]]', 2, 1, 1 FROM g;
 INSERT INTO route_traversals (generation_id, group_id, feature_ids, reversed, closed, point_count, line_bytes, within_limits)
     SELECT id, 1, '{1}', '{false}', false, 2, 32, true FROM g;
-INSERT INTO route_tile_sets (generation_id, version) SELECT id, 6 FROM g;
+INSERT INTO route_tile_sets (generation_id, version) SELECT id, 7 FROM g;
+INSERT INTO route_tile_labels (generation_id, group_id, place, folded, feature_count)
+    SELECT id, 1, 'Testtoppen', 'testtoppen', 1 FROM g;
 INSERT INTO route_tiles SELECT id, 12, 1, 2, '\x1f8b00' FROM g;
 INSERT INTO route_outings (id, identity_id) OVERRIDING SYSTEM VALUE VALUES (51, 41);
 INSERT INTO route_reviews (id, outing_id, version, document, remarks, fingerprint, recheck_on, generation_id)

@@ -170,6 +170,7 @@ function setup({
         released: undefined as Promise<void> | undefined,
         /** The map follows the position. */
         walked: false,
+        addressChecks: 0,
     };
     const sent: Sent[] = [];
     const queue: Array<Answer | Promise<Answer>> = [];
@@ -194,6 +195,7 @@ function setup({
         client,
         asked,
         map: {
+            admitted: () => world.addressChecks++,
             view: () => world.view,
             before: () => world.before,
             keep: (place) => void world.kept.push(place),
@@ -2652,7 +2654,7 @@ describe('a card at a pressed point', () => {
     });
 
     it('turns a page and comes back without a search or another read of a completed line', async () => {
-        const { model, state, queue, sent } = setup();
+        const { model, state, queue, sent, world } = setup();
         queue.push({ body: previewOf(1) }, { body: wholeOf(1) }, { body: previewOf(2) }, { body: wholeOf(2) });
         model.turnPage(uuid(1));
         await settle();
@@ -2664,6 +2666,7 @@ describe('a card at a pressed point', () => {
         expect(state.preview?.result.id).toBe(uuid(1));
         expect(state.full).toEqual(wholeOf(1).lines);
         expect(sent).toHaveLength(4);
+        expect(world.addressChecks).toBe(0);
         model.turnPage();
         expect(state.selected).toBeNull();
         model.clearPages();

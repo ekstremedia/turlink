@@ -876,7 +876,7 @@ export function createRouteFinder({
         if (mine !== previewTurn) return;
         if (outcome.ok) {
             state.allowed = true;
-            map.admitted?.();
+            // The search and the layer check publication changes. Paging through cards reuses that address.
             const { outings } = outcome.value.result;
             // Where all of them were offered beside it in the chooser, and it was chosen, it is the route that is meant.
             const more = outings?.some(({ id }) => !state.choices?.some((choice) => choice.id === id));
