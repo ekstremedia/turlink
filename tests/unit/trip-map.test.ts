@@ -320,12 +320,13 @@ describe('the buttons that move the map', () => {
         const mounted = mount();
         const moves: unknown[][] = [];
         const listeners: Array<() => void> = [];
-        const camera = { zoom: 4, bearing: 10 };
+        const camera = { zoom: 4, bearing: 10, pitch: 0 };
         Object.assign(mounted.fake.map, {
             getZoom: () => camera.zoom,
             getMinZoom: () => 4,
             getMaxZoom: () => 18,
             getBearing: () => camera.bearing,
+            getPitch: () => camera.pitch,
             panBy: (...given: unknown[]) => moves.push(['pan', ...given]),
             easeTo: (...given: unknown[]) => moves.push(['ease', ...given]),
             on: (event: string, listener: () => void) => event === 'move' && listeners.push(listener),
@@ -385,6 +386,35 @@ describe('the buttons that move the map', () => {
         stop();
         expect(fake.listenerCount()).toBe(before);
         expect(listeners).toEqual([]);
+    });
+
+    it('are told the tilt in 3D once the map rests, and not on the way', () => {
+        vi.useFakeTimers();
+        try {
+            const { map, fake, listeners, camera } = ready();
+            const tilts: Array<number | undefined> = [];
+            fake.setState({ mode: '3d' });
+            Object.assign(camera, { pitch: 45 });
+            const stop = map.watchView(({ pitch }) => tilts.push(pitch));
+            fake.loadStyle();
+            for (const pitch of [46, 50, 55]) {
+                Object.assign(camera, { pitch });
+                listeners.forEach((listener) => listener());
+                vi.advanceTimersByTime(100);
+            }
+            expect(new Set(tilts)).toEqual(new Set([45]));
+            vi.advanceTimersByTime(200);
+            expect(tilts.at(-1)).toBe(55);
+
+            // One that is no longer listened to says nothing afterwards.
+            const told = tilts.length;
+            listeners.forEach((listener) => listener());
+            stop();
+            vi.advanceTimersByTime(1000);
+            expect(tilts).toHaveLength(told + 1);
+        } finally {
+            vi.useRealTimers();
+        }
     });
 });
 

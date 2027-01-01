@@ -988,7 +988,7 @@
         "tests/components/RestoreOffer.test.ts": "eb34246bc9846254aa39b8f9",
         "tests/components/GpxOpener.test.ts": "e8d1a5291bff787708dbe63c",
         "tests/unit/map-style.test.ts": "e9f7724a543708416a5e8ec4",
-        "tests/unit/trip-map.test.ts": "f8d653c319b95e4ea5370498",
+        "tests/unit/trip-map.test.ts": "db65c20be02d9d2bbaea6b4e",
         "tests/unit/here.test.ts": "d1f3931c5466ccb5efaf1e50",
         "tests/unit/places.test.ts": "9ed0cf53afc816f09c5743b1",
         "tests/unit/trip-map-edit.test.ts": "c9132ebe23d9a3d7a2f31605",
