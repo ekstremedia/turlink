@@ -136,7 +136,7 @@
 .quiet-foot .github {
     margin-right: calc(var(--apart) - 16px);
 }
-/* The front page's eight links on two lines from 375 px, but for Spanish, which needs three. */
+/* The front page's nine links on two lines from 375 px, but for English, from 390 px, and Spanish, which needs three. */
 @media (max-width: 411.98px) {
     .quiet-foot nav {
         --apart: 9px;

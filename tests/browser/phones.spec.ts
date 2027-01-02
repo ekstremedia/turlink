@@ -556,7 +556,7 @@ test('the landing page keeps the brand, account link, one flag and theme icon in
     }
 });
 
-test('on a phone all eight footer links wrap below the map button without overlapping, and none stands alone', async ({
+test('on a phone all nine footer links wrap below the map button without overlapping, and none stands alone', async ({
     page,
 }) => {
     const boxes = (parts: string) =>
@@ -575,10 +575,11 @@ test('on a phone all eight footer links wrap below the map button without overla
         await page.goto(at);
         await page.evaluate(() => document.fonts.ready);
         const foot = await boxes('.quiet-foot nav > a');
-        expect(foot).toHaveLength(8);
+        expect(foot).toHaveLength(9);
         const rows = Object.values(Object.groupBy(foot, ({ top }) => Math.round(top)));
         // Three lines where the words are long or the phone is narrow, two on the others.
-        expect(rows.length, path).toBeLessThanOrEqual(width < 375 || at === '/es' ? 3 : 2);
+        const long = at === '/es' || (at === '/en' && width < 390);
+        expect(rows.length, path).toBeLessThanOrEqual(width < 375 || long ? 3 : 2);
         for (const row of rows) expect(row!.length, path).toBeGreaterThanOrEqual(2);
         const [button] = await boxes('.quiet-main .btn');
         expect(foot[0]!.top - button!.top).toBeGreaterThanOrEqual(56);
