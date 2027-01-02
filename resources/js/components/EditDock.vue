@@ -10,6 +10,7 @@ import type { IconName } from '../icons';
 import AppDialog from './ui/AppDialog.vue';
 import AppIcon from './ui/AppIcon.vue';
 import PlaceButton from './trip-editor/PlaceButton.vue';
+import TrimButton from './trip-editor/TrimButton.vue';
 import RouteMenu from './RouteMenu.vue';
 import '../tips';
 import '../../css/edit-dock.css';
@@ -64,14 +65,28 @@ const expanded = ref(!window.matchMedia?.('(max-width: 720px)').matches);
 // On narrow screens keep the full-size tools and give the pin its own labelled spot on the top bar.
 const narrow = window.matchMedia?.('(max-width: 461px)');
 const pinAbove = ref(narrow?.matches ?? false);
-const resize = () => (pinAbove.value = !!narrow?.matches);
-narrow?.addEventListener?.('change', resize);
-onBeforeUnmount(() => narrow?.removeEventListener?.('change', resize));
+// Trim keeps its name at every width, and so leaves the dock a little earlier.
+const tight = window.matchMedia?.('(max-width: 579px)');
+const trimAbove = ref(tight?.matches ?? false);
+function resize() {
+    pinAbove.value = !!narrow?.matches;
+    trimAbove.value = !!tight?.matches;
+}
+for (const query of [narrow, tight]) query?.addEventListener?.('change', resize);
+onBeforeUnmount(() => [narrow, tight].forEach((query) => query?.removeEventListener?.('change', resize)));
 // The panel says what the editor did. With the map alone, or in full screen, it is away and the map says it.
 const filling = ref(false);
 const fills = () => (filling.value = !!document.fullscreenElement);
 onMounted(() => document.addEventListener('fullscreenchange', fills));
 onBeforeUnmount(() => document.removeEventListener('fullscreenchange', fills));
+// The Trim tool has the whole stage on a phone. The panel is back only as the cut is said, which a screen reader misses.
+const { trimming, canTrim } = props.editing;
+const stage = window.matchMedia?.('(max-width: 919px)');
+const trimmed = ref(false);
+watch([trimming, busy], ([open, working]) => {
+    if (open) trimmed.value = !!stage?.matches;
+    else if (working) trimmed.value = false;
+});
 // Reveal the available cuts on a phone at the first pick. Respect a later choice to hide them.
 if (recorded && !expanded.value)
     watch(
@@ -180,6 +195,7 @@ const commands = computed(() => {
             run: () => (snapping.value = !snapping.value),
             disabled: tool.value === 'translate' || tool.value === 'freehand' || tool.value === 'pan',
         },
+        { key: 'trim', icon: 'scissors', run: e.startTrim, disabled: !canTrim.value },
         ...pointTools.value,
         { key: 'undo', icon: 'undo-2', run: () => e.undo(), disabled: !props.track.edit.undo || busy.value > 0 },
         { key: 'redo', icon: 'redo-2', run: () => e.redo(), disabled: !props.track.edit.redo || busy.value > 0 },
@@ -197,10 +213,12 @@ const commands = computed(() => {
         },
         { key: 'finish', icon: 'check', run: () => e.setOn(false), disabled: false },
     ] satisfies Action[];
-    const available = recorded ? items.filter(({ key }) => !['snap', 'clear', 'finish'].includes(key)) : items;
+    const available = recorded ? items.filter(({ key }) => !['snap', 'trim', 'clear', 'finish'].includes(key)) : items;
     const term = query.value.trim().toLocaleLowerCase();
     if (!term) return available.filter((c) => !c.disabled).slice(0, 5);
-    return available.filter((c) => t(`gpx.edit.${c.key}`).toLocaleLowerCase().includes(term));
+    // Trimming goes by several names.
+    const words = (key: string) => t(`gpx.edit.${key}`) + (key === 'trim' ? ` ${t('gpx.edit.trim_words')}` : '');
+    return available.filter((c) => words(c.key).toLocaleLowerCase().includes(term));
 });
 /** What the search found. The list changes under the field, where a screen reader does not look. */
 const found = computed(() => {
@@ -280,6 +298,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', shortcuts, true));
             }}</span>
         </button>
         <PlaceButton v-if="!pinAbove" :editing="editing" />
+        <TrimButton v-if="!recorded && !trimAbove" :editing="editing" />
         <i aria-hidden="true"></i>
         <button
             v-if="tool === 'translate' && !recorded"
@@ -340,6 +359,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', shortcuts, true));
     </button>
     <div v-else class="map-history">
         <PlaceButton v-if="pinAbove" :editing="editing" />
+        <TrimButton v-if="!recorded && trimAbove" :editing="editing" />
         <button
             type="button"
             class="square"
@@ -413,7 +433,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', shortcuts, true));
             </button>
         </div>
     </div>
-    <p role="status" class="sr-only" data-edit="map-announcement">{{ mapOnly || filling ? heard : '' }}</p>
+    <p role="status" class="sr-only" data-edit="map-announcement">{{ mapOnly || filling || trimmed ? heard : '' }}</p>
     <RouteMenu v-if="tool === 'translate' && !recorded" :editing="editing" :track="track" />
     <AppDialog :open="open" :title="t('gpx.edit.search')" @close="open = false">
         <div class="tool-search">

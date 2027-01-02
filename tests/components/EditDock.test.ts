@@ -81,6 +81,35 @@ it('keeps the recorded walk dock and command search limited to correcting actual
     }
 });
 
+it('opens Trim by its name with no point selected, and finds it under its other names', async () => {
+    const { editing, track } = await openForEditing(fixtureText('loop'));
+    editing.setOn(true);
+    const host = mountVapor(EditDock, { track: track(), editing });
+    const button = host.querySelector<HTMLButtonElement>('[data-edit="trim"]')!;
+    expect(button.textContent!.trim()).toBe('Kutt');
+    expect(button.disabled).toBe(false);
+    button.click();
+    expect(editing.trimming.value).toBe(true);
+    editing.endTrim();
+
+    const dialog = host.querySelector('dialog')!;
+    dialog.showModal = () => (dialog.open = true);
+    dialog.close = () => (dialog.open = false);
+    for (const term of ['trim', 'Beskjær', 'kutt']) {
+        host.querySelector<HTMLButtonElement>('button[data-edit="search"]')!.click();
+        await nextTick();
+        const field = dialog.querySelector('input')!;
+        field.value = term;
+        field.dispatchEvent(new Event('input', { bubbles: true }));
+        await nextTick();
+        expect(dialog.querySelector('.tool-results button')!.textContent!.trim()).toBe('Kutt');
+        field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+        expect(editing.trimming.value, term).toBe(true);
+        editing.endTrim();
+        await nextTick();
+    }
+});
+
 /** The dock over an open file, with its point 7 selected. */
 async function dock() {
     const stack = await openForEditing(fixtureText('loop'));

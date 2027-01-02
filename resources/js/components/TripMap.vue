@@ -15,7 +15,8 @@
 // What the visitor needs to be told (no 3D, little detail outside Norway, no position found, a map that could not be
 // drawn) is said here, in the page's language, in a live region beside the map; the controls inside
 // the map speak for themselves through kart3d.
-import { inject, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
+import { inject, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
+import { giveFocus } from '../focus';
 import type { TripCursor } from '../gpx/cursor';
 import type { Editing } from '../gpx/editing';
 import type { Playback } from '../gpx/playback';
@@ -51,6 +52,29 @@ const Dock = shallowRef<typeof import('./EditDock.vue').default>();
 const Satellite = shallowRef<typeof import('./GpxSatellite.vue').default>();
 const Pad = shallowRef<typeof import('./TripPad.vue').default>();
 const editingOn = props.editing?.on ?? ref(false);
+const trimming = props.editing?.trimming ?? ref(false);
+const Trimmer = shallowRef<typeof import('./TrimTool.vue').default>();
+const trimCard = ref<HTMLElement | null>(null);
+const { shown: trimShown, leaving: trimLeaves } = useLeaving(() => trimming.value && Trimmer.value, trimCard);
+watch(trimming, async (open) => {
+    if (!open) {
+        // The button that opened it is back on the map now. Another tool that was pressed keeps the focus.
+        const held = document.activeElement;
+        if (held instanceof HTMLElement && trimCard.value?.contains(held)) held.blur();
+        // Off until the cut is made.
+        const busy = () => props.editing?.busy.value;
+        if (busy()) await new Promise((done) => watch(busy, done, { once: true }));
+        await nextTick();
+        return giveFocus(['[data-edit="trim"]', '[data-edit="tool-select"]'], { preventScroll: true });
+    }
+    if (Trimmer.value) return;
+    try {
+        Trimmer.value = (await import('./TrimTool.vue')).default;
+    } catch {
+        props.editing?.endTrim();
+        props.editing?.toolFailed();
+    }
+});
 
 const host = ref<HTMLElement>();
 watch(
@@ -95,7 +119,7 @@ function stopIfUnplayable() {
 watch(editingOn, stopIfUnplayable);
 
 /** What the editor has on the map (`EditDock.vue`). */
-const EDITOR = '.drawing-dock, .tool-edge, .map-history, .cancel-drag, dialog';
+const EDITOR = '.drawing-dock, .map-trimmer, .tool-edge, .map-history, .cancel-drag, dialog';
 
 function holdPlayKeys(event: KeyboardEvent) {
     // The browser's and the system's shortcuts, none of which the viewer takes.
@@ -259,9 +283,13 @@ onBeforeUnmount(() => {
             :data-map-mode="status?.mode"
             :data-map-terrain="status?.terrain"
             class="map-host"
+            :data-trimming="trimming && Trimmer ? '' : undefined"
         >
             <!-- kart3d takes this host fullscreen. The dock mounts after the map has claimed its canvas. -->
             <component :is="Dock" v-if="editingOn && Dock && editing" :editing="editing" :track="track" />
+            <div v-if="trimShown && editing" ref="trimCard" class="map-trimmer comes from-below" :inert="trimLeaves">
+                <component :is="trimShown" :editing="editing" :track="track" />
+            </div>
             <component :is="Satellite" v-if="Satellite && host && map" :host="host" :trip="map" />
             <component :is="Pad" v-if="Pad && host && map" :host="host" :trip="map" />
         </div>

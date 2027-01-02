@@ -203,7 +203,8 @@ onBeforeUnmount(() => {
         :class="{
             details: lifted,
             editing: on,
-            'map-only': on && editing?.mapOnly.value,
+            // A phone has no room for the slider and the map beside the panels.
+            'map-only': on && (editing?.mapOnly.value || (narrow && editing?.trimming.value)),
             drawn: ready?.track.edit.drawn,
             'no-chart': !showGraphs,
             'compact-graph': showGraphs && compactGraph,

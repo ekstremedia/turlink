@@ -673,3 +673,105 @@ async function waitUntil(done: () => boolean) {
     for (let i = 0; i < 200 && !done(); i++) await new Promise((resolve) => setTimeout(resolve, 5));
     expect(done()).toBe(true);
 }
+
+describe('the Trim tool', () => {
+    async function trimming(segments?: ReturnType<typeof line>[]) {
+        const text = segments ? gpxOf(segments) : fixtureText('loop');
+        const stack = await openForEditing(text);
+        stack.editing.setOn(true);
+        stack.editing.startTrim();
+        return stack;
+    }
+    const line = (count: number, lat = 61.5) => Array.from({ length: count }, (_, i) => [8.8 + i / 1000, lat] as const);
+    const gpxOf = (segments: ReturnType<typeof line>[]) =>
+        `<?xml version="1.0"?><gpx version="1.1" xmlns="http://www.topografix.com/GPX/1/1"><trk>${segments
+            .map(
+                (points) =>
+                    `<trkseg>${points.map(([lon, lat]) => `<trkpt lat="${lat}" lon="${lon}"/>`).join('')}</trkseg>`,
+            )
+            .join('')}</trk></gpx>`;
+
+    it('cuts both ends as one step, and one undo brings them back', async () => {
+        const { editing, track } = await trimming();
+        const before = track();
+        expect(editing.trimming.value).toBe(true);
+        expect(await editing.trimTo(3, before.pointCount - 3)).toBe(true);
+        expect(track().edit.undo).toBe(1);
+        expect(Array.from(track().lon)).toEqual(Array.from(before.lon).slice(3, -2));
+        expect(editing.announcement.value).toBe('Starten og slutten er kuttet. Punkter fjernet: 5.');
+        expect(editing.trimming.value).toBe(false);
+        await editing.undo();
+        expect(Array.from(track().lon)).toEqual(Array.from(before.lon));
+        expect(track().edit.undo).toBe(0);
+        await editing.redo();
+        expect(track().pointCount).toBe(before.pointCount - 5);
+    });
+
+    it('cuts one end alone, and says which', async () => {
+        const { editing, track } = await trimming([line(6)]);
+        await editing.trimTo(2, null);
+        expect(track().pointCount).toBe(4);
+        expect(editing.announcement.value).toBe('Starten er kuttet. Punkter fjernet: 2.');
+        editing.startTrim();
+        await editing.trimTo(null, 1);
+        expect(track().pointCount).toBe(2);
+        expect(editing.announcement.value).toBe('Slutten er kuttet. Punkter fjernet: 2.');
+    });
+
+    it('takes whole parts of a route and keeps the breaks between the others', async () => {
+        const { editing, track } = await trimming([line(3), line(3, 61.6), line(3, 61.7)]);
+        await editing.trimTo(4, 7);
+        expect(track().starts).toEqual([0, 2]);
+        expect([...track().lat]).toEqual([61.6, 61.6, 61.7, 61.7]);
+        await editing.undo();
+        expect(track().starts).toEqual([0, 3, 6]);
+    });
+
+    it('changes nothing when it is cancelled, when no end is cut, or when it is not open', async () => {
+        const { editing, track } = await trimming();
+        const before = track();
+        expect(await editing.trimTo(null, null)).toBe(false);
+        expect(editing.trimming.value).toBe(true);
+        editing.endTrim();
+        expect(await editing.trimTo(2, 5)).toBe(false);
+        expect(track()).toBe(before);
+    });
+
+    it('opens with no point selected, and only over two points or more', async () => {
+        const one = await trimming([line(1)]);
+        expect(one.editing.canTrim.value).toBe(false);
+        expect(one.editing.trimming.value).toBe(false);
+        const two = await openForEditing(gpxOf([line(2)]));
+        expect(two.editing.canTrim.value).toBe(false);
+        two.editing.setOn(true);
+        expect(two.editing.canTrim.value).toBe(true);
+        two.editing.select(1);
+        two.editing.startTrim();
+        expect(two.editing.trimming.value).toBe(true);
+        expect(two.editing.selected.value).toBeNull();
+    });
+
+    it('closes without a cut at another tool, an edit, a place to put down or the end of editing', async () => {
+        const { editing, track } = await trimming();
+        const count = track().pointCount;
+        const closes = async (act: () => unknown) => {
+            editing.setOn(true);
+            editing.startTrim();
+            expect(editing.trimming.value).toBe(true);
+            await act();
+            expect(editing.trimming.value).toBe(false);
+            editing.placing.value = false;
+        };
+        await closes(() => editing.setTool('add'));
+        await closes(() => (editing.placing.value = true));
+        await closes(() => editing.setOn(false));
+        await closes(() => editing.move(1, 8.8, 61.5));
+        // The cut was asked for after an edit that moves the points under it.
+        await closes(async () => {
+            const moved = editing.move(1, 8.81, 61.5);
+            expect(await editing.trimTo(2, null)).toBe(false);
+            await moved;
+        });
+        expect(track().pointCount).toBe(count);
+    });
+});

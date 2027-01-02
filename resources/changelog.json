@@ -1,6 +1,7 @@
 {
     "web": [
         "changelog.note.public_api",
+        "changelog.note.editor_trim",
         "changelog.note.map_routes",
         "changelog.note.accessibility",
         "changelog.note.map_buttons",

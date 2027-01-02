@@ -11,6 +11,9 @@ written as [Release notes](docs/changelog.md) says.
   RFC 8288 `Link` cursor pagination, `ETag`/`304`, scoped `GET`-only CORS on `/v1/*`, an introduction page with
   a live route mini-map, and a self-hosted Scalar API reference (#101).
 
+- Add a visible Trim tool to the map editor. It needs no selected point and opens the slider of saved trips, with the cut
+  shown on the map. Use cuts both ends as one step of undo, and Cancel and Escape change nothing (#105).
+
 - Add tilt buttons to the 3D maps, snap points drawn with Enter and let the goal slider reach both ends and points
   between them on short routes. Keep generated passwords out of focus labels. Publish only photo descriptions sent
   for review and require individual review of routes that include them (#99).
