@@ -22,6 +22,8 @@ pub mod radar;
 pub(crate) mod registration_proof;
 pub mod retention;
 pub mod route_catalogue;
+#[allow(dead_code)] // Until the suggestions use it.
+pub(crate) mod route_changes;
 pub(crate) mod route_photo_image;
 pub mod route_photo_storage;
 pub(crate) mod security_mail;

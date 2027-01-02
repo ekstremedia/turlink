@@ -7,6 +7,7 @@ use serde_json::Value;
 
 use super::{Locale, distance};
 use crate::support::community::change_summary;
+use crate::support::route_changes::{self, Place, Sides, place_changes};
 
 /// Approved metadata and the comparison done beside the stored geometry.
 #[derive(Deserialize)]
@@ -73,7 +74,9 @@ impl Revision {
             }
         }
         let start = items.len();
-        place_changes(locale, &old["places"], &new["places"], &mut items);
+        // Stored routes always have readable places. If not, the mail still says everything else.
+        let places = |route| route_changes::places(route).unwrap_or_default();
+        describe_places(locale, place_changes(places(old), places(new)), &mut items);
         if items.len() == start && old["places"] != new["places"] {
             items.push((
                 locale.t("mail.reviews.changed"),
@@ -158,78 +161,32 @@ fn describe(locale: Locale, field: &str, value: &Value) -> String {
     }
 }
 
-fn place_name(place: &Value) -> Option<&str> {
-    place["name"].as_str().filter(|name| !name.trim().is_empty())
-}
-
-fn place_label(locale: Locale, place: &Value) -> String {
-    let kind = place["kind"].as_str().unwrap_or("other");
-    let key = format!("trip.story.{kind}");
+fn place_label(locale: Locale, place: &Place) -> String {
+    let key = format!("trip.story.{}", place.kind);
     let kind = locale.t(&key);
-    match place_name(place) {
-        Some(name) if name.trim().to_lowercase() != kind.to_lowercase() => format!("{kind} · {name}"),
+    match place.name.as_deref().map(str::trim).filter(|name| !name.is_empty()) {
+        Some(name) if name.to_lowercase() != kind.to_lowercase() => format!("{kind} · {name}"),
         _ => kind.to_owned(),
     }
 }
 
-/// A public place has no private marker id. Consume exact matches first, including duplicates, then
-/// pair edits at the same point, then unique moves by name or, for unnamed places, by note.
-/// Each side has at most 50 places.
-fn place_changes(locale: Locale, before: &Value, after: &Value, items: &mut Vec<(&'static str, String)>) {
-    let mut previous: Vec<_> = before.as_array().into_iter().flatten().collect();
-    let mut current: Vec<_> = after.as_array().into_iter().flatten().collect();
-    current.retain(|new| {
-        if let Some(i) = previous.iter().position(|old| old == new) {
-            previous.remove(i);
-            false
-        } else {
-            true
-        }
-    });
-    // Match the administrator's comparison. Never guess which of two similar pins moved.
-    for moved in [false, true] {
-        let alike = |old: &Value, new: &Value| {
-            if moved {
-                old["kind"] == new["kind"]
-                    && match (place_name(old), place_name(new)) {
-                        (Some(a), Some(b)) => a == b,
-                        (None, None) => {
-                            old["note"].as_str().unwrap_or_default() == new["note"].as_str().unwrap_or_default()
-                        }
-                        _ => false,
-                    }
-            } else {
-                old["lon"] == new["lon"] && old["lat"] == new["lat"]
+/// One line for each place that was changed, moved, added or removed, without its note or position.
+fn describe_places(locale: Locale, changes: Vec<Sides>, items: &mut Vec<(&'static str, String)>) {
+    for Sides { before, after } in changes {
+        items.push(match (before, after) {
+            (Some(old), Some(new)) => {
+                let (from, to) = (place_label(locale, &old), place_label(locale, &new));
+                let action = if old.is_at(&new) {
+                    locale.t("mail.reviews.changed")
+                } else {
+                    locale.t("admin.reviews.moved")
+                };
+                (action, if from == to { to } else { format!("{from} → {to}") })
             }
-        };
-        let mut i = 0;
-        while i < previous.len() {
-            let old = previous[i];
-            let mut matches = current.iter().enumerate().filter(|(_, new)| alike(old, new));
-            let Some((j, &new)) = matches.next() else {
-                i += 1;
-                continue;
-            };
-            if matches.next().is_some() || previous.iter().filter(|p| alike(p, new)).count() > 1 {
-                i += 1;
-                continue;
-            }
-            let from = place_label(locale, previous.remove(i));
-            let to = place_label(locale, current.remove(j));
-            let change = if from == to { to } else { format!("{from} → {to}") };
-            let action = if moved {
-                locale.t("admin.reviews.moved")
-            } else {
-                locale.t("mail.reviews.changed")
-            };
-            items.push((action, change));
-        }
-    }
-    for new in current {
-        items.push((locale.t("mail.reviews.added"), place_label(locale, new)));
-    }
-    for old in previous {
-        items.push((locale.t("mail.reviews.place_removed"), place_label(locale, old)));
+            (None, Some(new)) => (locale.t("mail.reviews.added"), place_label(locale, &new)),
+            (Some(old), None) => (locale.t("mail.reviews.place_removed"), place_label(locale, &old)),
+            (None, None) => continue,
+        });
     }
 }
 
@@ -237,6 +194,11 @@ fn place_changes(locale: Locale, before: &Value, after: &Value, items: &mut Vec<
 mod tests {
     use super::*;
     use serde_json::json;
+
+    fn paired(before: &Value, after: &Value) -> Vec<Sides> {
+        let places = |list: &Value| Vec::<Place>::deserialize(list).unwrap();
+        place_changes(places(before), places(after))
+    }
 
     #[test]
     fn matches_unique_unnamed_moves_by_kind_and_note_without_printing_the_note() {
@@ -249,7 +211,7 @@ mod tests {
             {"kind":"parking","lat":55.4,"lon":12.4,"name":"","note":""},
         ]);
         let mut items = Vec::new();
-        place_changes(Locale::En, &old, &new, &mut items);
+        describe_places(Locale::En, paired(&old, &new), &mut items);
         assert_eq!(
             items,
             [("Moved", "Parking".to_owned()), ("Moved", "Parking".to_owned())]
@@ -264,7 +226,7 @@ mod tests {
         let d = json!({"kind":"toilet","lat":55.4,"lon":12.4,"note":"By the gate"});
         let changes = |before, after| {
             let mut items = Vec::new();
-            place_changes(Locale::En, &before, &after, &mut items);
+            describe_places(Locale::En, paired(&before, &after), &mut items);
             items
         };
         assert_eq!(
@@ -300,12 +262,8 @@ mod tests {
         let mut renamed = b.clone();
         renamed["name"] = json!("Bridge");
         let mut items = Vec::new();
-        place_changes(
-            Locale::En,
-            &json!([a, a, b, c]),
-            &json!([renamed, moved, a]),
-            &mut items,
-        );
+        let changes = paired(&json!([a, a, b, c]), &json!([renamed, moved, a]));
+        describe_places(Locale::En, changes, &mut items);
         assert_eq!(
             items,
             [
@@ -320,7 +278,7 @@ mod tests {
     fn generated_bullets_and_repeated_kind_names_are_not_printed_twice() {
         let mut edit = Revision {
             before: json!({"places":[]}),
-            after: json!({"places":[{"kind":"water","name":"Vann"}],"changes":"• La til vann."}),
+            after: json!({"places":[{"kind":"water","lat":55.1,"lon":12.1,"name":"Vann"}],"changes":"• La til vann."}),
             previous: 1,
             revision: 2,
             old_points: 3,
