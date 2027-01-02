@@ -1989,7 +1989,7 @@
         "tests/browser/sources.spec.ts": "d1160712e50bc43e3c305931",
         "tests/api_live.rs": "cc1a584628312fd06da91a7e",
         "tests/browser/front-page.spec.ts": "2d4dc924bb665e9fd94aa5c2",
-        "tests/browser/phones.spec.ts": "e47689b83750624d0adee31e",
+        "tests/browser/phones.spec.ts": "6c5403c0b5d22eb454a7021f",
         "tests/browser/plain-languages.spec.ts": "27ef256f3c4bff8a2c01e290",
         "tests/browser/accessibility-pages.spec.ts": "0b368b25ba3ab69367706c8a",
         "docs/self-hosting.md#Settings": "845c4b874df089ee9ba7b4f1",
