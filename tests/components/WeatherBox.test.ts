@@ -824,11 +824,14 @@ describe('the forecast panel, opened from the chip', () => {
     it('is fetched for the first press, with its texts, and asks for no weather of its own', async () => {
         const screen = await screenWith();
         expect(screen.panel()).toBeNull();
-        expect(screen.asked).toEqual([
-            '/map/weather-texts',
-            '/api/weather?lat=61.50&lon=8.73',
-            '/api/weather/rain?lat=61.50&lon=8.73',
-        ]);
+        // The chip stands as soon as the forecast is here. The rain is asked for just after.
+        await vi.waitFor(() =>
+            expect(screen.asked).toEqual([
+                '/map/weather-texts',
+                '/api/weather?lat=61.50&lon=8.73',
+                '/api/weather/rain?lat=61.50&lon=8.73',
+            ]),
+        );
         await screen.open();
         expect(screen.asked.slice(3)).toEqual(['/map/weather-box-texts']);
         await screen.close();

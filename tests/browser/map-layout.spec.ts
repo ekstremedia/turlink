@@ -128,6 +128,8 @@ for (const [language, path] of LANGUAGES)
         await page.locator('[data-testid^="map-trip-"]').first().click();
         await expect(page.getByTestId('map-review-controller')).toBeVisible();
         await expect(page.getByTestId('map-review-date')).toBeVisible();
+        // The walk's own “saved” goes first: two notifications at once would measure their stack.
+        await expect(page.locator('.map-toast-region .app-toast')).toHaveCount(0, { timeout: 15_000 });
         // Notifications leave the card, playback controls and tools clear.
         for (const [width, height] of [
             [390, 844],
