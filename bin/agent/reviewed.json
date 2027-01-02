@@ -1219,7 +1219,7 @@
         "resources/views/partials/languages.html": "179bf4aa1638ccd23f3b3200",
         "lang/nb.json": "165b32d0afb23c7e782d71d6",
         "tests/locales.rs": "97e3c71630cc257840e69ffb",
-        "tests/languages.rs": "36f49cd7ff7f8ed0e2514982",
+        "tests/languages.rs": "9eaa5698416ef6ae769bbca7",
         "tests/routing.rs": "0306922d24fb4bafd734761f",
         "tests/public_pages.rs": "4acd68aecb9d07560f0917ec",
         "tests/i18n_keys.test.mjs": "c43fe5948d48a661710b8a0a",
