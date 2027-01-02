@@ -337,6 +337,8 @@ test('a link is made in the sheet, copied, opens in a clean browser with the end
     await expect(question).toBeHidden();
     await expect(withdraw).toBeFocused();
     await page.keyboard.press('Enter');
+    await expect(question).toBeVisible();
+    await Promise.all([page.keyboard.press('Escape'), page.keyboard.press('Enter')]);
     await page.getByTestId('share-withdraw-yes').click();
     await expect(page.getByTestId('share-notice')).toHaveText(t('share.sheet.withdrawn'));
     await expect(page.getByTestId('share-none')).toBeVisible();
