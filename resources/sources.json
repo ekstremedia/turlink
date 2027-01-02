@@ -453,6 +453,13 @@
                     ["sources.gsap.title", "https://gsap.com/"],
                     ["sources.link.licence", "https://gsap.com/standard-license/"]
                 ]
+            },
+            {
+                "id": "scalar",
+                "links": [
+                    ["sources.scalar.title", "https://scalar.com/"],
+                    ["sources.link.mit", "https://github.com/scalar/scalar/blob/main/LICENSE"]
+                ]
             }
         ]
     },

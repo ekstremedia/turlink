@@ -13,6 +13,8 @@ A hiking companion for before, during and after the walk. **[turlink.no](https:/
 - **Record** a walk. Places you mark as hidden are cut out on your own device.
 - **Share** it with friends while you walk, or with a link you can take back.
 - **Open and fix GPX files** in the browser, with graphs and 3D, also offline.
+- **Read routes via the public REST API** at **[api.turlink.no](https://api.turlink.no/en)**, with OpenAPI 3.2.1
+  documentation, GeoJSON and GPX downloads.
 
 In Norwegian (Bokmål and Nynorsk), English and Spanish.
 
@@ -42,7 +44,8 @@ The iPhone app is maintained in a private one.
 [Kartverket](docs/sources.md#turrutebasen) the national trail register.
 [MET Norway](docs/sources.md#met-norway) supplies forecasts and radar. [Yr](docs/sources.md#yr) has more detail, and
 [Varsom](docs/sources.md#varsom) carries NVE’s warnings. The guide explains the licences and the technology, from
-[Laravel for Rust](docs/sources.md#laravel-rust) to [MapLibre](docs/sources.md#maplibre).
+[Laravel for Rust](docs/sources.md#laravel-rust) and [MapLibre](docs/sources.md#maplibre) to
+[Scalar](docs/sources.md#scalar) for the public API reference.
 
 ## Run it
 

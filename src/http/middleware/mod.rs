@@ -2,6 +2,7 @@
 
 mod account;
 pub mod admin;
+mod api_host;
 pub mod browser;
 mod dead_codes;
 mod deleted_accounts;
@@ -19,6 +20,7 @@ mod shared_answer;
 mod tile_cache;
 
 pub use account::{account_only, account_session, account_speaks_json, guests_only};
+pub use api_host::isolate_api_host;
 pub use dead_codes::count_dead_codes;
 pub use deleted_accounts::tell_deleted_accounts;
 pub use handle_inertia_requests::HandleInertiaRequests;

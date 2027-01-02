@@ -232,6 +232,7 @@ fn asked(body: &[u8]) -> Result<Asked, InvalidInput> {
                 area,
                 text,
                 activities,
+                grades: Vec::new(),
                 paths: fields.paths.unwrap_or_default(),
             },
             rows,

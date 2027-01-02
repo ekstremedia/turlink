@@ -324,20 +324,24 @@ async fn everything_the_page_fetches_is_served_by_turlink(app: Application) {
     );
 }
 
-/// GitHub is a destination in the footer. Only following the link may contact it.
+/// GitHub and the public API host are destinations in the footer. Only following a link may contact them.
 #[laravel::test]
 async fn the_landing_page_has_nothing_from_other_hosts(app: Application) {
     for address in ADDRESSES {
         let html = app.get(address).await.text();
 
         let repository = r#"<a class="github" href="https://github.com/ekstremedia/turlink""#;
+        let api_link = format!(r#"<a href="http://api.localhost{address}">API</a>"#);
         let footer = html.split_once("<footer").unwrap().1.split_once("</footer>").unwrap().0;
         assert!(footer.contains(repository), "{address}: missing repository link");
+        assert!(footer.contains(&api_link), "{address}: missing API link");
 
-        // Neither the footer link nor the two JSON-LD contexts load a resource.
-        let html = html
-            .replacen(repository, "", 1)
-            .replacen(r#""@context":"https://schema.org""#, "", 2);
+        // Neither the footer links nor the two JSON-LD contexts load a resource.
+        let html = html.replacen(repository, "", 1).replacen(&api_link, "", 1).replacen(
+            r#""@context":"https://schema.org""#,
+            "",
+            2,
+        );
         for (index, _) in html.match_indices("http") {
             let rest = &html[index..];
             assert!(

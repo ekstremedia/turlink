@@ -75,6 +75,28 @@ const MAX_CADENCE: u16 = 254;
 /// About what one point takes in the file, to reserve the text in one go.
 const BYTES_PER_POINT: usize = 130;
 
+/// Metadata written into a GPX 1.1 `<metadata>` block when exporting a public route (`write_gpx_with_metadata`).
+///
+/// Follows the GPX 1.1 schema order inside `<metadata>`: `<name>`, `<desc>`, `<author>`, `<copyright>`, `<link>`.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct GpxMetadata {
+    /// Credited author name (`<author><name>…</name></author>`).
+    pub author: Option<String>,
+    /// Rights holder for `<copyright author="…">` (required by GPX 1.1 when `<copyright>` is written).
+    pub copyright_author: Option<String>,
+    /// Licence URL written in `<copyright><license>…</license></copyright>`.
+    pub copyright_licence: Option<String>,
+    /// Links written as `<link href="…"><text>…</text></link>`.
+    pub links: Vec<GpxLink>,
+}
+
+/// A `<link>` element inside GPX 1.1 `<metadata>`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GpxLink {
+    pub href: String,
+    pub text: Option<String>,
+}
+
 /// The GPX text of `trip`. See the module documentation for the rules.
 ///
 /// ```
@@ -87,6 +109,11 @@ const BYTES_PER_POINT: usize = 130;
 /// # Ok::<(), turlink_core::Error>(())
 /// ```
 pub fn write_gpx(trip: &Trip) -> String {
+    write_gpx_with_metadata(trip, &GpxMetadata::default())
+}
+
+/// The GPX text of `trip`, with optional author, copyright, licence and link elements in `<metadata>`.
+pub fn write_gpx_with_metadata(trip: &Trip, meta: &GpxMetadata) -> String {
     let points: usize = trip.segments.iter().map(|segment| segment.points.len()).sum();
     let mut out = String::with_capacity(1024 + points * BYTES_PER_POINT);
     out.push_str("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
@@ -108,6 +135,10 @@ pub fn write_gpx(trip: &Trip) -> String {
 
     let name = trip.name.as_deref().filter(|name| !name.is_empty());
     let description = trip.description.as_deref().filter(|text| !text.is_empty());
+    let author = meta.author.as_deref().filter(|text| !text.is_empty());
+    let copyright_author = meta.copyright_author.as_deref().filter(|text| !text.is_empty());
+    let copyright_licence = meta.copyright_licence.as_deref().filter(|text| !text.is_empty());
+    let has_links = meta.links.iter().any(|link| !link.href.is_empty());
     let details = |out: &mut String| {
         if let Some(name) = name {
             text_element(out, "name", name);
@@ -116,9 +147,35 @@ pub fn write_gpx(trip: &Trip) -> String {
             text_element(out, "desc", description);
         }
     };
-    if name.is_some() || description.is_some() {
+    if name.is_some() || description.is_some() || author.is_some() || copyright_author.is_some() || has_links {
         out.push_str("  <metadata>");
         details(&mut out);
+        if let Some(author) = author {
+            out.push_str("<author>");
+            text_element(&mut out, "name", author);
+            out.push_str("</author>");
+        }
+        if let Some(holder) = copyright_author {
+            out.push_str("<copyright author=\"");
+            escape_attr_into(&mut out, holder);
+            out.push_str("\">");
+            if let Some(licence) = copyright_licence {
+                text_element(&mut out, "license", licence);
+            }
+            out.push_str("</copyright>");
+        }
+        for link in &meta.links {
+            if link.href.is_empty() {
+                continue;
+            }
+            out.push_str("<link href=\"");
+            escape_attr_into(&mut out, &link.href);
+            out.push_str("\">");
+            if let Some(text) = link.text.as_deref().filter(|t| !t.is_empty()) {
+                text_element(&mut out, "text", text);
+            }
+            out.push_str("</link>");
+        }
         out.push_str("</metadata>\n");
     }
     for waypoint in &trip.waypoints {
@@ -294,6 +351,21 @@ fn escape_into(out: &mut String, text: &str) {
     }
 }
 
+/// Writes `text` as a double-quoted XML attribute value.
+fn escape_attr_into(out: &mut String, text: &str) {
+    for character in text.chars().filter(|c| xml_character(*c)) {
+        match character {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\r' => out.push_str("&#13;"),
+            '\n' => out.push_str("&#10;"),
+            _ => out.push(character),
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -324,5 +396,35 @@ mod tests {
         assert!(text.starts_with("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<gpx "));
         assert!(text.ends_with("</gpx>\n"));
         assert!(!text.contains("<trk>") && !text.contains("<wpt") && !text.contains("<metadata>"));
+    }
+
+    #[test]
+    fn metadata_writes_author_copyright_licence_and_links_in_schema_order() {
+        let trip = Trip {
+            name: Some("Example loop".to_owned()),
+            description: Some("Processed by TurLink".to_owned()),
+            ..Trip::default()
+        };
+        let meta = GpxMetadata {
+            author: Some("© \"Kartverket\" & Co".to_owned()),
+            copyright_author: Some("© \"Kartverket\" & Co".to_owned()),
+            copyright_licence: Some("https://creativecommons.org/licenses/by/4.0/".to_owned()),
+            links: vec![GpxLink {
+                href: "https://turlink.no/kart/?r=example&a=1".to_owned(),
+                text: Some("TurLink route".to_owned()),
+            }],
+        };
+        let text = write_gpx_with_metadata(&trip, &meta);
+        assert!(text.contains(
+            "<metadata>\
+             <name>Example loop</name>\
+             <desc>Processed by TurLink</desc>\
+             <author><name>© \"Kartverket\" &amp; Co</name></author>\
+             <copyright author=\"© &quot;Kartverket&quot; &amp; Co\">\
+             <license>https://creativecommons.org/licenses/by/4.0/</license>\
+             </copyright>\
+             <link href=\"https://turlink.no/kart/?r=example&amp;a=1\"><text>TurLink route</text></link>\
+             </metadata>"
+        ));
     }
 }

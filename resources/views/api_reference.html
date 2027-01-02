@@ -1,0 +1,26 @@
+{# Self-hosted Scalar OpenAPI 3.2.1 reference on `api.turlink.no/referanse`.
+   Scalar's bundle loads only on this page and never contacts external hosts. -#}
+{% extends "about" %}
+
+{% block account %}<a class="quiet-link" href="{{ intro_href }}">{{ t["api_docs.nav.intro"] }}</a>{% endblock %}
+
+{% block reading %}
+<div class="api-reference">
+    <div class="api-ref-head">
+        <div>
+            <h1>{{ t["api_docs.reference.heading"] }}</h1>
+            <p>{{ t["api_docs.reference.lead"] }}</p>
+        </div>
+        <div class="api-actions">
+            <a class="btn" href="{{ intro_href }}">{{ t["api_docs.nav.intro"] }}</a>
+            <a class="btn" href="{{ openapi_href }}">{{ t["api_docs.intro.download_openapi"] }}</a>
+        </div>
+    </div>
+    <noscript>
+        <p class="api-noscript">{{ t["api_docs.reference.noscript"] }} <a class="onward" href="{{ openapi_href }}">/v1/openapi.json</a></p>
+    </noscript>
+    <div id="scalar-root" class="api-scalar-host" data-spec="{{ openapi_href }}"></div>
+</div>
+{% endblock %}
+
+{% block enhance %}<script defer src="/build/scalar-standalone.js"></script><script type="module" src="/build/api-reference.js"></script>{% endblock %}

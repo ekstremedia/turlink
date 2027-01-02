@@ -1,7 +1,14 @@
 # The app API
 
-TurLink's JSON API: accounts, recorded walks, sharing, friends, live walks, weather and the catalogue of marked trails.
-Read it to write a client, or before you change a route that one uses.
+TurLink's internal JSON API for its own mobile apps and web map: accounts, recorded walks, sharing, friends, live
+walks, weather and the catalogue of marked trails. Read it to work on TurLink's clients, or before you change a route
+that one uses.
+
+> **Building a third-party integration?** Use the stable, public, read-only REST API at
+> **[api.turlink.no](https://api.turlink.no/en)** (`/v1/routes`, `/v1/routes/{id}`, `/v1/routes/{id}/geometry`,
+> `/v1/routes/{id}/gpx`, and `/v1/openapi.json`). It supports CORS for browser callers, RFC 9457 Problem Details,
+> `ETag`/`304`, cursor pagination and per-route licence attribution. The `/api` endpoints below are for TurLink's own
+> apps only and allow no cross-origin requests.
 
 | You want to | Read |
 | --- | --- |

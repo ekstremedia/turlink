@@ -120,8 +120,13 @@ in `deployment/supervisor/`, with paths to change. Stop them with `SIGTERM`, and
 - It must set `X-Forwarded-For` and `X-Forwarded-Proto`, and drop those a visitor sends.
 - `/tiles/` needs byte ranges and no compression. [Host the tiles](map-tiles.md#host-the-tiles) has an example.
 - Disable request logging or keep only the time and final response status on **every** route. Map and trail tile
-  addresses, byte ranges and response sizes can reveal an area. Weather queries contain positions. Paths and
+  addresses, byte ranges and response sizes can reveal an area. Weather queries contain positions, and public API
+  queries (`api.turlink.no/v1/routes`) carry bounding boxes and search text in the query string. Paths and
   referrers can contain account details, share codes or password reset links. Omit URLs, headers, bodies and sizes.
+- To serve the public REST API and developer docs on `api.turlink.no` (or your own `PUBLIC_API_URL`), proxy that
+  virtual host with TLS to the same local `turlink-web` listener, preserving `Host` (or `X-Forwarded-Host`),
+  `X-Forwarded-For` and `X-Forwarded-Proto`. TurLink isolates the API host so website and account routes answer `404`
+  there.
 - Check both HTTP and HTTPS hosts, any global access logs, error logs and monitoring services. Test with made-up
   requests to a tile, a forecast and a private link. Confirm that none of their details appear in the logs.
 

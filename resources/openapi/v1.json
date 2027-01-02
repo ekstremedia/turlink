@@ -1,0 +1,848 @@
+{
+    "openapi": "3.2.1",
+    "$self": "https://api.turlink.no/v1/openapi.json",
+    "info": {
+        "title": "TurLink Public Routes API",
+        "summary": "Read-only REST API for published hiking and outdoor routes in Norway.",
+        "description": "Public, read-only REST API for browsing and downloading published routes from TurLink: Kartverket's national trail register (*Turrutebasen*, CC BY 4.0) and routes contributed by walkers (CC BY 4.0 or CC0-1.0).\n\n### Stability\nWithin `v1`, TurLink only makes backwards-compatible additions. Breaking changes are published under a new major version (`v2`).\n\n### Attribution and licences\nEvery route carries its own `credit` object in JSON lists, route details, GeoJSON properties and GPX metadata, because a single response can mix licences. Copies already downloaded under an open licence may continue to circulate after a contributor withdraws a route from TurLink.\n\n### Safety notice\nRoute data may be incomplete or out of date and is not sufficient for navigation on its own. Suspended routes cannot be exported as geometry or GPX.\n\n### Rate limits\nNo account or API key is required in `v1`. Requests are rate-limited per client address; exceeding a limit returns `429 Too Many Requests` (`application/problem+json`) with a `Retry-After` header.",
+        "version": "1.0.0",
+        "contact": {
+            "name": "TurLink",
+            "url": "https://github.com/ekstremedia/turlink"
+        },
+        "license": {
+            "name": "MIT",
+            "identifier": "MIT",
+            "url": "https://github.com/ekstremedia/turlink/blob/main/LICENSE"
+        }
+    },
+    "servers": [
+        {
+            "url": "/",
+            "description": "Current server (same origin)"
+        },
+        {
+            "url": "https://api.turlink.no",
+            "description": "Production"
+        }
+    ],
+    "security": [],
+    "tags": [
+        {
+            "name": "Routes",
+            "summary": "Published routes, geometry and GPX",
+            "description": "Search, inspect and download published routes from Turrutebasen and walkers."
+        },
+        {
+            "name": "Specification",
+            "summary": "Machine-readable API description",
+            "description": "OpenAPI 3.2.1 document describing this API."
+        }
+    ],
+    "paths": {
+        "/v1/routes": {
+            "get": {
+                "operationId": "listRoutes",
+                "summary": "List published routes",
+                "description": "Search and filter published routes with cursor pagination. Provide a `bbox` (at most 200 km per side), a text query `q` of at least 3 characters, or `source=walkers`. Every item carries its own `credit` object.",
+                "tags": ["Routes"],
+                "parameters": [
+                    { "$ref": "#/components/parameters/Bbox" },
+                    { "$ref": "#/components/parameters/QueryText" },
+                    { "$ref": "#/components/parameters/ActivityFilter" },
+                    { "$ref": "#/components/parameters/GradeFilter" },
+                    { "$ref": "#/components/parameters/SourceFilter" },
+                    { "$ref": "#/components/parameters/Limit" },
+                    { "$ref": "#/components/parameters/Cursor" }
+                ],
+                "responses": {
+                    "200": {
+                        "description": "A page of matching routes.",
+                        "headers": {
+                            "ETag": { "$ref": "#/components/headers/ETag" },
+                            "Link": { "$ref": "#/components/headers/Link" }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": { "$ref": "#/components/schemas/RouteList" },
+                                "examples": {
+                                    "mixed": {
+                                        "summary": "List mixing a walker's route and a Kartverket route",
+                                        "value": {
+                                            "routes": [
+                                                {
+                                                    "id": "00000000-0000-4000-8000-000000000001",
+                                                    "name": "Example loop",
+                                                    "source": "walkers",
+                                                    "activity": "walking",
+                                                    "grade": "medium",
+                                                    "grade_state": "graded",
+                                                    "length_m": 6420,
+                                                    "shape": "loop",
+                                                    "bounds": [10.61, 59.91, 10.68, 59.95],
+                                                    "start": [10.612, 59.914],
+                                                    "suspended": false,
+                                                    "updated_at": "2026-09-12T10:15:00.000Z",
+                                                    "credit": {
+                                                        "attribution": "example-user",
+                                                        "licence": "CC-BY-4.0",
+                                                        "licence_url": "https://creativecommons.org/licenses/by/4.0/",
+                                                        "changes": "Simplified by TurLink"
+                                                    },
+                                                    "links": {
+                                                        "self": "https://api.turlink.no/v1/routes/00000000-0000-4000-8000-000000000001",
+                                                        "geometry": "https://api.turlink.no/v1/routes/00000000-0000-4000-8000-000000000001/geometry",
+                                                        "gpx": "https://api.turlink.no/v1/routes/00000000-0000-4000-8000-000000000001/gpx",
+                                                        "web": "https://turlink.no/kart/?r=00000000-0000-4000-8000-000000000001"
+                                                    }
+                                                }
+                                            ],
+                                            "total": 1,
+                                            "links": {
+                                                "self": "https://api.turlink.no/v1/routes?bbox=10.5,59.8,10.9,60.1"
+                                            },
+                                            "disclaimer": "Route data may be incomplete or out of date and is not sufficient for navigation on its own."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "304": { "$ref": "#/components/responses/NotModified" },
+                    "405": { "$ref": "#/components/responses/MethodNotAllowed" },
+                    "409": { "$ref": "#/components/responses/Conflict" },
+                    "422": { "$ref": "#/components/responses/UnprocessableContent" },
+                    "429": { "$ref": "#/components/responses/TooManyRequests" },
+                    "503": { "$ref": "#/components/responses/ServiceUnavailable" }
+                }
+            }
+        },
+        "/v1/routes/{id}": {
+            "get": {
+                "operationId": "getRoute",
+                "summary": "Get one published route",
+                "description": "Returns metadata, optional description, public waypoints, attribution and links for a single published route.",
+                "tags": ["Routes"],
+                "parameters": [{ "$ref": "#/components/parameters/RouteId" }],
+                "responses": {
+                    "200": {
+                        "description": "The published route.",
+                        "headers": {
+                            "ETag": { "$ref": "#/components/headers/ETag" }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": { "$ref": "#/components/schemas/RouteDetail" },
+                                "examples": {
+                                    "walker": {
+                                        "summary": "A walker's route with description and credit",
+                                        "value": {
+                                            "id": "00000000-0000-4000-8000-000000000001",
+                                            "name": "Example loop",
+                                            "source": "walkers",
+                                            "activity": "walking",
+                                            "grade": "medium",
+                                            "grade_state": "graded",
+                                            "length_m": 6420,
+                                            "ascent_m": 240,
+                                            "duration_s": 5400,
+                                            "shape": "loop",
+                                            "finish": "loop",
+                                            "sections": 1,
+                                            "description": "Synthetic example forest loop with gentle climbs.",
+                                            "bounds": [10.61, 59.91, 10.68, 59.95],
+                                            "start": [10.612, 59.914],
+                                            "end": [10.612, 59.914],
+                                            "suspended": false,
+                                            "updated_at": "2026-09-12T10:15:00.000Z",
+                                            "credit": {
+                                                "attribution": "example-user",
+                                                "licence": "CC-BY-4.0",
+                                                "licence_url": "https://creativecommons.org/licenses/by/4.0/",
+                                                "changes": "Simplified by TurLink"
+                                            },
+                                            "links": {
+                                                "self": "https://api.turlink.no/v1/routes/00000000-0000-4000-8000-000000000001",
+                                                "geometry": "https://api.turlink.no/v1/routes/00000000-0000-4000-8000-000000000001/geometry",
+                                                "gpx": "https://api.turlink.no/v1/routes/00000000-0000-4000-8000-000000000001/gpx",
+                                                "web": "https://turlink.no/kart/?r=00000000-0000-4000-8000-000000000001"
+                                            },
+                                            "disclaimer": "Route data may be incomplete or out of date and is not sufficient for navigation on its own."
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "304": { "$ref": "#/components/responses/NotModified" },
+                    "404": { "$ref": "#/components/responses/NotFound" },
+                    "405": { "$ref": "#/components/responses/MethodNotAllowed" },
+                    "429": { "$ref": "#/components/responses/TooManyRequests" },
+                    "503": { "$ref": "#/components/responses/ServiceUnavailable" }
+                }
+            }
+        },
+        "/v1/routes/{id}/geometry": {
+            "get": {
+                "operationId": "getRouteGeometry",
+                "summary": "Get route geometry as GeoJSON",
+                "description": "Returns the route's line as an RFC 7946 GeoJSON `Feature` (`application/geo+json`) with WGS 84 coordinates (`[longitude, latitude]` or `[longitude, latitude, elevation]`) and attribution in `properties.credit`. Refused with `409` if the route is suspended.",
+                "tags": ["Routes"],
+                "parameters": [{ "$ref": "#/components/parameters/RouteId" }],
+                "responses": {
+                    "200": {
+                        "description": "The route as a GeoJSON Feature.",
+                        "headers": {
+                            "ETag": { "$ref": "#/components/headers/ETag" }
+                        },
+                        "content": {
+                            "application/geo+json": {
+                                "schema": { "$ref": "#/components/schemas/GeoJsonFeature" },
+                                "examples": {
+                                    "feature": {
+                                        "summary": "GeoJSON LineString Feature",
+                                        "value": {
+                                            "type": "Feature",
+                                            "id": "00000000-0000-4000-8000-000000000001",
+                                            "bbox": [10.61, 59.91, 10.68, 59.95],
+                                            "geometry": {
+                                                "type": "LineString",
+                                                "coordinates": [
+                                                    [10.612, 59.914, 210.0],
+                                                    [10.645, 59.932, 340.0],
+                                                    [10.678, 59.948, 290.0]
+                                                ]
+                                            },
+                                            "properties": {
+                                                "id": "00000000-0000-4000-8000-000000000001",
+                                                "name": "Example loop",
+                                                "source": "walkers",
+                                                "activity": "walking",
+                                                "grade": "medium",
+                                                "length_m": 6420,
+                                                "exact": true,
+                                                "updated_at": "2026-09-12T10:15:00.000Z",
+                                                "credit": {
+                                                    "attribution": "example-user",
+                                                    "licence": "CC-BY-4.0",
+                                                    "licence_url": "https://creativecommons.org/licenses/by/4.0/"
+                                                },
+                                                "links": {
+                                                    "self": "https://api.turlink.no/v1/routes/00000000-0000-4000-8000-000000000001",
+                                                    "geometry": "https://api.turlink.no/v1/routes/00000000-0000-4000-8000-000000000001/geometry",
+                                                    "gpx": "https://api.turlink.no/v1/routes/00000000-0000-4000-8000-000000000001/gpx",
+                                                    "web": "https://turlink.no/kart/?r=00000000-0000-4000-8000-000000000001"
+                                                },
+                                                "disclaimer": "Route data may be incomplete or out of date and is not sufficient for navigation on its own."
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "304": { "$ref": "#/components/responses/NotModified" },
+                    "404": { "$ref": "#/components/responses/NotFound" },
+                    "405": { "$ref": "#/components/responses/MethodNotAllowed" },
+                    "409": { "$ref": "#/components/responses/Conflict" },
+                    "429": { "$ref": "#/components/responses/TooManyRequests" },
+                    "503": { "$ref": "#/components/responses/ServiceUnavailable" }
+                }
+            }
+        },
+        "/v1/routes/{id}/gpx": {
+            "get": {
+                "operationId": "getRouteGpx",
+                "summary": "Download route as GPX 1.1",
+                "description": "Returns the route as a GPX 1.1 XML document (`application/gpx+xml`) including author, copyright, licence URL and links in `<metadata>`. Refused with `409` if the route is suspended.",
+                "tags": ["Routes"],
+                "parameters": [{ "$ref": "#/components/parameters/RouteId" }],
+                "responses": {
+                    "200": {
+                        "description": "GPX 1.1 file.",
+                        "headers": {
+                            "ETag": { "$ref": "#/components/headers/ETag" },
+                            "Content-Disposition": { "$ref": "#/components/headers/ContentDisposition" }
+                        },
+                        "content": {
+                            "application/gpx+xml": {
+                                "schema": { "type": "string" },
+                                "examples": {
+                                    "gpx": {
+                                        "summary": "GPX 1.1 document with licence metadata",
+                                        "value": "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<gpx version=\"1.1\" creator=\"TurLink https://turlink.no\" xmlns=\"http://www.topografix.com/GPX/1/1\" xmlns:gpxtpx=\"http://www.garmin.com/xmlschemas/TrackPointExtension/v2\" xmlns:turlink=\"https://turlink.no/gpx/1\">\n  <metadata><name>Example loop</name><desc>Credit: example-user (CC-BY-4.0, https://creativecommons.org/licenses/by/4.0/).</desc><author><name>example-user</name></author><copyright author=\"example-user\"><license>https://creativecommons.org/licenses/by/4.0/</license></copyright><link href=\"https://turlink.no/kart/?r=00000000-0000-4000-8000-000000000001\"><text>TurLink</text></link></metadata>\n  <trk><name>Example loop</name>\n    <trkseg>\n      <trkpt lat=\"59.914\" lon=\"10.612\"><ele>210</ele></trkpt>\n      <trkpt lat=\"59.932\" lon=\"10.645\"><ele>340</ele></trkpt>\n    </trkseg>\n  </trk>\n</gpx>\n"
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "304": { "$ref": "#/components/responses/NotModified" },
+                    "404": { "$ref": "#/components/responses/NotFound" },
+                    "405": { "$ref": "#/components/responses/MethodNotAllowed" },
+                    "409": { "$ref": "#/components/responses/Conflict" },
+                    "429": { "$ref": "#/components/responses/TooManyRequests" },
+                    "503": { "$ref": "#/components/responses/ServiceUnavailable" }
+                }
+            }
+        },
+        "/v1/openapi.json": {
+            "get": {
+                "operationId": "getOpenApiDocument",
+                "summary": "Get OpenAPI 3.2.1 description",
+                "description": "Returns the OpenAPI 3.2.1 JSON document describing the TurLink Public Routes API.",
+                "tags": ["Specification"],
+                "responses": {
+                    "200": {
+                        "description": "The OpenAPI 3.2.1 specification document.",
+                        "headers": {
+                            "ETag": { "$ref": "#/components/headers/ETag" }
+                        },
+                        "content": {
+                            "application/json": {
+                                "schema": {
+                                    "type": "object",
+                                    "required": ["openapi", "info", "paths"],
+                                    "properties": {
+                                        "openapi": { "type": "string", "const": "3.2.1" },
+                                        "info": { "type": "object" },
+                                        "paths": { "type": "object" }
+                                    }
+                                },
+                                "examples": {
+                                    "document": {
+                                        "summary": "OpenAPI 3.2.1 root fields",
+                                        "value": {
+                                            "openapi": "3.2.1",
+                                            "info": { "title": "TurLink Public Routes API", "version": "1.0.0" },
+                                            "paths": {}
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    "304": { "$ref": "#/components/responses/NotModified" },
+                    "405": { "$ref": "#/components/responses/MethodNotAllowed" },
+                    "429": { "$ref": "#/components/responses/TooManyRequests" }
+                }
+            }
+        }
+    },
+    "components": {
+        "parameters": {
+            "RouteId": {
+                "name": "id",
+                "in": "path",
+                "required": true,
+                "description": "Public route UUID.",
+                "schema": {
+                    "type": "string",
+                    "format": "uuid"
+                },
+                "example": "00000000-0000-4000-8000-000000000001"
+            },
+            "Bbox": {
+                "name": "bbox",
+                "in": "query",
+                "required": false,
+                "description": "WGS 84 bounding box as `west,south,east,north` (at most 200 km per side). Required unless `source=walkers` or `q` has at least 3 characters.",
+                "schema": {
+                    "type": "string",
+                    "pattern": "^-?\\d+(\\.\\d+)?,-?\\d+(\\.\\d+)?,-?\\d+(\\.\\d+)?,-?\\d+(\\.\\d+)?$",
+                    "maxLength": 80
+                },
+                "example": "10.5,59.8,10.9,60.1"
+            },
+            "QueryText": {
+                "name": "q",
+                "in": "query",
+                "required": false,
+                "description": "Case- and accent-insensitive name search (up to 80 characters).",
+                "schema": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                },
+                "example": "Example"
+            },
+            "ActivityFilter": {
+                "name": "activity",
+                "in": "query",
+                "required": false,
+                "description": "Single activity code or comma-separated list of activities to include. Defaults to all activities.",
+                "schema": {
+                    "type": "string",
+                    "maxLength": 100
+                },
+                "example": "walking"
+            },
+            "GradeFilter": {
+                "name": "grade",
+                "in": "query",
+                "required": false,
+                "description": "Single difficulty grade or comma-separated list (`easy`, `medium`, `demanding`, `expert`).",
+                "schema": {
+                    "type": "string",
+                    "maxLength": 60
+                },
+                "example": "easy,medium"
+            },
+            "SourceFilter": {
+                "name": "source",
+                "in": "query",
+                "required": false,
+                "description": "Which route sources to search. Defaults to `all`.",
+                "schema": { "$ref": "#/components/schemas/Source" },
+                "example": "all"
+            },
+            "Limit": {
+                "name": "limit",
+                "in": "query",
+                "required": false,
+                "description": "Maximum number of routes per page (1 to 100, default 20).",
+                "schema": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100,
+                    "default": 20
+                },
+                "example": 20
+            },
+            "Cursor": {
+                "name": "cursor",
+                "in": "query",
+                "required": false,
+                "description": "Opaque pagination cursor returned by `next_cursor` or the `Link` header of the previous page.",
+                "schema": {
+                    "type": "string",
+                    "maxLength": 1024
+                }
+            }
+        },
+        "headers": {
+            "ETag": {
+                "description": "Strong or weak entity tag for conditional GET requests (`If-None-Match`).",
+                "schema": { "type": "string" }
+            },
+            "Link": {
+                "description": "RFC 8288 pagination link (`<https://api.turlink.no/v1/routes?...>; rel=\"next\"`) when another page follows.",
+                "schema": { "type": "string" }
+            },
+            "RetryAfter": {
+                "description": "Seconds to wait before retrying after a `429 Too Many Requests`.",
+                "schema": { "type": "integer", "minimum": 1 }
+            },
+            "ContentDisposition": {
+                "description": "Suggested filename for the downloaded GPX file.",
+                "schema": { "type": "string" }
+            }
+        },
+        "responses": {
+            "NotModified": {
+                "description": "Resource unchanged since the `ETag` sent in `If-None-Match`."
+            },
+            "NotFound": {
+                "description": "The route or endpoint does not exist.",
+                "content": {
+                    "application/problem+json": {
+                        "schema": { "$ref": "#/components/schemas/Problem" },
+                        "examples": {
+                            "missing": {
+                                "summary": "Unknown route id",
+                                "value": {
+                                    "type": "https://api.turlink.no/v1/problems/not-found",
+                                    "title": "Not found",
+                                    "status": 404,
+                                    "detail": "No route exists with that id."
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "MethodNotAllowed": {
+                "description": "Only `GET` and `HEAD` are permitted.",
+                "content": {
+                    "application/problem+json": {
+                        "schema": { "$ref": "#/components/schemas/Problem" },
+                        "examples": {
+                            "readOnly": {
+                                "summary": "Non-GET request rejected",
+                                "value": {
+                                    "type": "https://api.turlink.no/v1/problems/method-not-allowed",
+                                    "title": "Method not allowed",
+                                    "status": 405,
+                                    "detail": "This API is read-only. Only GET and HEAD requests are allowed."
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "Conflict": {
+                "description": "Search too broad, stale cursor, or suspended route.",
+                "content": {
+                    "application/problem+json": {
+                        "schema": { "$ref": "#/components/schemas/Problem" },
+                        "examples": {
+                            "suspended": {
+                                "summary": "Suspended route refused for geometry or GPX export",
+                                "value": {
+                                    "type": "https://api.turlink.no/v1/problems/route-suspended",
+                                    "title": "Route suspended",
+                                    "status": 409,
+                                    "detail": "This route is currently suspended and its track cannot be downloaded for navigation."
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "UnprocessableContent": {
+                "description": "One or more query parameters are invalid.",
+                "content": {
+                    "application/problem+json": {
+                        "schema": { "$ref": "#/components/schemas/Problem" },
+                        "examples": {
+                            "invalidLimit": {
+                                "summary": "Out-of-range limit parameter",
+                                "value": {
+                                    "type": "https://api.turlink.no/v1/problems/invalid-parameter",
+                                    "title": "Invalid query parameter",
+                                    "status": 422,
+                                    "detail": "The `limit` parameter is invalid.",
+                                    "errors": [
+                                        {
+                                            "field": "limit",
+                                            "message": "Must be an integer between 1 and 100."
+                                        }
+                                    ]
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "TooManyRequests": {
+                "description": "Rate limit exceeded for this client address.",
+                "headers": {
+                    "Retry-After": { "$ref": "#/components/headers/RetryAfter" }
+                },
+                "content": {
+                    "application/problem+json": {
+                        "schema": { "$ref": "#/components/schemas/Problem" },
+                        "examples": {
+                            "throttled": {
+                                "summary": "Rate limit exceeded",
+                                "value": {
+                                    "type": "https://api.turlink.no/v1/problems/rate-limited",
+                                    "title": "Too many requests",
+                                    "status": 429,
+                                    "detail": "Rate limit exceeded. Wait for the number of seconds given in the Retry-After header before retrying."
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            "ServiceUnavailable": {
+                "description": "The national route catalogue is temporarily unavailable.",
+                "content": {
+                    "application/problem+json": {
+                        "schema": { "$ref": "#/components/schemas/Problem" },
+                        "examples": {
+                            "unavailable": {
+                                "summary": "Catalogue unavailable",
+                                "value": {
+                                    "type": "https://api.turlink.no/v1/problems/service-unavailable",
+                                    "title": "Service unavailable",
+                                    "status": 503,
+                                    "detail": "The route catalogue is temporarily unavailable. Try again shortly."
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        "schemas": {
+            "Activity": {
+                "type": "string",
+                "enum": ["walking", "skiing", "cycling", "paddling", "riding", "snowshoeing", "climbing", "other"]
+            },
+            "Grade": {
+                "type": "string",
+                "enum": ["easy", "medium", "demanding", "expert"]
+            },
+            "Source": {
+                "type": "string",
+                "enum": ["all", "catalogue", "walkers"]
+            },
+            "RouteSource": {
+                "type": "string",
+                "enum": ["catalogue", "walkers"]
+            },
+            "Bounds": {
+                "type": "array",
+                "description": "WGS 84 bounding box `[west, south, east, north]`.",
+                "prefixItems": [
+                    { "type": "number", "minimum": -180, "maximum": 180 },
+                    { "type": "number", "minimum": -90, "maximum": 90 },
+                    { "type": "number", "minimum": -180, "maximum": 180 },
+                    { "type": "number", "minimum": -90, "maximum": 90 }
+                ],
+                "minItems": 4,
+                "maxItems": 4
+            },
+            "Position2D": {
+                "type": "array",
+                "description": "WGS 84 coordinate `[longitude, latitude]`.",
+                "prefixItems": [
+                    { "type": "number", "minimum": -180, "maximum": 180 },
+                    { "type": "number", "minimum": -90, "maximum": 90 }
+                ],
+                "minItems": 2,
+                "maxItems": 2
+            },
+            "Position": {
+                "type": "array",
+                "description": "WGS 84 coordinate `[longitude, latitude]` or `[longitude, latitude, elevation_m]`.",
+                "items": { "type": "number" },
+                "minItems": 2,
+                "maxItems": 3
+            },
+            "SourceCredit": {
+                "type": "object",
+                "required": ["licence", "licence_url"],
+                "properties": {
+                    "title": { "type": "string" },
+                    "attribution": { "type": "string" },
+                    "licence": { "type": "string" },
+                    "licence_url": { "type": "string", "format": "uri" }
+                }
+            },
+            "Credit": {
+                "type": "object",
+                "required": ["attribution", "licence", "licence_url"],
+                "properties": {
+                    "attribution": { "type": "string" },
+                    "licence": { "type": "string", "enum": ["CC-BY-4.0", "CC0-1.0"] },
+                    "licence_url": { "type": "string", "format": "uri" },
+                    "source_url": { "type": "string", "format": "uri" },
+                    "changes": { "type": "string" },
+                    "sources": {
+                        "type": "array",
+                        "items": { "$ref": "#/components/schemas/SourceCredit" }
+                    }
+                }
+            },
+            "RouteLinks": {
+                "type": "object",
+                "required": ["self", "geometry", "gpx", "web"],
+                "properties": {
+                    "self": { "type": "string", "format": "uri" },
+                    "geometry": { "type": "string", "format": "uri" },
+                    "gpx": { "type": "string", "format": "uri" },
+                    "web": { "type": "string", "format": "uri" }
+                }
+            },
+            "ListLinks": {
+                "type": "object",
+                "required": ["self"],
+                "properties": {
+                    "self": { "type": "string", "format": "uri" },
+                    "next": { "type": "string", "format": "uri" }
+                }
+            },
+            "RouteSummary": {
+                "type": "object",
+                "required": [
+                    "id",
+                    "source",
+                    "activity",
+                    "grade_state",
+                    "shape",
+                    "bounds",
+                    "suspended",
+                    "updated_at",
+                    "credit",
+                    "links"
+                ],
+                "properties": {
+                    "id": { "type": "string", "format": "uuid" },
+                    "name": { "type": "string" },
+                    "number": { "type": "string" },
+                    "source": { "$ref": "#/components/schemas/RouteSource" },
+                    "activity": { "$ref": "#/components/schemas/Activity" },
+                    "grade": { "$ref": "#/components/schemas/Grade" },
+                    "grade_state": { "type": "string" },
+                    "length_m": { "type": "integer", "minimum": 0 },
+                    "shape": { "type": "string" },
+                    "bounds": { "$ref": "#/components/schemas/Bounds" },
+                    "start": { "$ref": "#/components/schemas/Position2D" },
+                    "suspended": { "type": "boolean" },
+                    "updated_at": { "type": "string", "format": "date-time" },
+                    "credit": { "$ref": "#/components/schemas/Credit" },
+                    "links": { "$ref": "#/components/schemas/RouteLinks" }
+                }
+            },
+            "RouteList": {
+                "type": "object",
+                "required": ["routes", "total", "links", "disclaimer"],
+                "properties": {
+                    "routes": {
+                        "type": "array",
+                        "items": { "$ref": "#/components/schemas/RouteSummary" }
+                    },
+                    "total": { "type": "integer", "minimum": 0 },
+                    "next_cursor": { "type": "string" },
+                    "links": { "$ref": "#/components/schemas/ListLinks" },
+                    "disclaimer": { "type": "string" }
+                }
+            },
+            "RoutePlace": {
+                "type": "object",
+                "required": ["kind", "lon", "lat"],
+                "properties": {
+                    "kind": { "type": "string" },
+                    "name": { "type": "string" },
+                    "note": { "type": "string" },
+                    "lon": { "type": "number", "minimum": -180, "maximum": 180 },
+                    "lat": { "type": "number", "minimum": -90, "maximum": 90 }
+                }
+            },
+            "RouteDetail": {
+                "type": "object",
+                "required": [
+                    "id",
+                    "source",
+                    "activity",
+                    "grade_state",
+                    "shape",
+                    "sections",
+                    "bounds",
+                    "suspended",
+                    "updated_at",
+                    "credit",
+                    "links",
+                    "disclaimer"
+                ],
+                "properties": {
+                    "id": { "type": "string", "format": "uuid" },
+                    "name": { "type": "string" },
+                    "number": { "type": "string" },
+                    "source": { "$ref": "#/components/schemas/RouteSource" },
+                    "activity": { "$ref": "#/components/schemas/Activity" },
+                    "special_types": { "type": "array", "items": { "type": "string" } },
+                    "grade": { "$ref": "#/components/schemas/Grade" },
+                    "grade_state": { "type": "string" },
+                    "length_m": { "type": "integer", "minimum": 0 },
+                    "one_way_m": { "type": "integer", "minimum": 0 },
+                    "ascent_m": { "type": "integer", "minimum": 0 },
+                    "duration_s": { "type": "integer", "minimum": 0 },
+                    "shape": { "type": "string" },
+                    "finish": { "type": "string" },
+                    "sections": { "type": "integer", "minimum": 1 },
+                    "marking": { "type": "string" },
+                    "crossing": { "type": "string" },
+                    "crossing_m": { "type": "integer", "minimum": 0 },
+                    "description": { "type": "string" },
+                    "bounds": { "$ref": "#/components/schemas/Bounds" },
+                    "start": { "$ref": "#/components/schemas/Position2D" },
+                    "end": { "$ref": "#/components/schemas/Position2D" },
+                    "suspended": { "type": "boolean" },
+                    "places": { "type": "array", "items": { "$ref": "#/components/schemas/RoutePlace" } },
+                    "updated_at": { "type": "string", "format": "date-time" },
+                    "credit": { "$ref": "#/components/schemas/Credit" },
+                    "links": { "$ref": "#/components/schemas/RouteLinks" },
+                    "disclaimer": { "type": "string" }
+                }
+            },
+            "GeoJsonLineString": {
+                "type": "object",
+                "required": ["type", "coordinates"],
+                "properties": {
+                    "type": { "type": "string", "const": "LineString" },
+                    "coordinates": {
+                        "type": "array",
+                        "minItems": 2,
+                        "items": { "$ref": "#/components/schemas/Position" }
+                    }
+                }
+            },
+            "GeoJsonMultiLineString": {
+                "type": "object",
+                "required": ["type", "coordinates"],
+                "properties": {
+                    "type": { "type": "string", "const": "MultiLineString" },
+                    "coordinates": {
+                        "type": "array",
+                        "minItems": 1,
+                        "items": {
+                            "type": "array",
+                            "minItems": 2,
+                            "items": { "$ref": "#/components/schemas/Position" }
+                        }
+                    }
+                }
+            },
+            "GeoJsonProperties": {
+                "type": "object",
+                "required": ["id", "source", "activity", "exact", "updated_at", "credit", "links", "disclaimer"],
+                "properties": {
+                    "id": { "type": "string", "format": "uuid" },
+                    "name": { "type": "string" },
+                    "number": { "type": "string" },
+                    "source": { "$ref": "#/components/schemas/RouteSource" },
+                    "activity": { "$ref": "#/components/schemas/Activity" },
+                    "grade": { "$ref": "#/components/schemas/Grade" },
+                    "length_m": { "type": "integer", "minimum": 0 },
+                    "exact": { "type": "boolean" },
+                    "updated_at": { "type": "string", "format": "date-time" },
+                    "credit": { "$ref": "#/components/schemas/Credit" },
+                    "links": { "$ref": "#/components/schemas/RouteLinks" },
+                    "disclaimer": { "type": "string" }
+                }
+            },
+            "GeoJsonFeature": {
+                "type": "object",
+                "required": ["type", "id", "bbox", "geometry", "properties"],
+                "properties": {
+                    "type": { "type": "string", "const": "Feature" },
+                    "id": { "type": "string", "format": "uuid" },
+                    "bbox": { "$ref": "#/components/schemas/Bounds" },
+                    "geometry": {
+                        "oneOf": [
+                            { "$ref": "#/components/schemas/GeoJsonLineString" },
+                            { "$ref": "#/components/schemas/GeoJsonMultiLineString" }
+                        ]
+                    },
+                    "properties": { "$ref": "#/components/schemas/GeoJsonProperties" }
+                }
+            },
+            "FieldError": {
+                "type": "object",
+                "required": ["field", "message"],
+                "properties": {
+                    "field": { "type": "string" },
+                    "message": { "type": "string" }
+                }
+            },
+            "Problem": {
+                "type": "object",
+                "description": "RFC 9457 Problem Details object.",
+                "required": ["type", "title", "status", "detail"],
+                "properties": {
+                    "type": { "type": "string", "format": "uri" },
+                    "title": { "type": "string" },
+                    "status": { "type": "integer", "minimum": 400, "maximum": 599 },
+                    "detail": { "type": "string" },
+                    "errors": {
+                        "type": "array",
+                        "items": { "$ref": "#/components/schemas/FieldError" }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,167 @@
+{# Public REST API introduction on `api.turlink.no` (all four languages). Fully readable without scripts;
+   progressively enhanced by `/build/api-intro.js` with copy buttons and a live route map demo. -#}
+{% extends "about" %}
+
+{% block account %}<a class="quiet-link" href="{{ reference_href }}">{{ t["api_docs.nav.reference"] }}</a>{% endblock %}
+
+{% block reading %}
+<div class="api-docs">
+    <header class="api-hero">
+        <h1>{{ t["api_docs.intro.heading"] }}</h1>
+        <p class="api-lead">{{ t["api_docs.intro.lead"] }}</p>
+        <div class="api-actions">
+            <a class="btn primary big" href="{{ reference_href }}">{{ t["api_docs.intro.open_reference"] }}</a>
+            <a class="btn big" href="{{ openapi_href }}">{{ t["api_docs.intro.download_openapi"] }}</a>
+        </div>
+    </header>
+
+    <section class="api-section" aria-labelledby="api-live-heading">
+        <div class="api-section-head">
+            <div>
+                <h2 id="api-live-heading">{{ t["api_docs.demo.heading"] }}</h2>
+                <p>{{ t["api_docs.demo.intro"] }}</p>
+            </div>
+            <div class="api-demo-controls" hidden data-demo-controls>
+                <button type="button" class="btn" data-demo-next>{{ t["api_docs.demo.another"] }}</button>
+            </div>
+        </div>
+        <p class="sr-only" role="status" data-demo-status></p>
+        <div class="api-demo-grid" data-api-demo
+             data-loading="{{ t['api_docs.demo.loading'] }}"
+             data-empty="{{ t['api_docs.demo.empty'] }}"
+             data-failed="{{ t['api_docs.demo.failed'] }}"
+             data-loaded="{{ t['api_docs.demo.loaded'] }}"
+             data-map-label="{{ t['api_docs.demo.map_label'] }}"
+             data-copied="{{ t['api_docs.copy.done'] }}"
+             data-copy-failed="{{ t['api_docs.copy.failed'] }}">
+            <div class="api-demo-map-card">
+                <div class="api-demo-map" data-demo-map aria-label="{{ t['api_docs.demo.map_label'] }}">
+                    <p class="api-demo-placeholder">{{ t["api_docs.demo.noscript"] }}</p>
+                </div>
+                <div class="api-demo-meta" data-demo-meta>
+                    <strong data-demo-name>{{ t["api_docs.demo.example_name"] }}</strong>
+                    <span data-demo-credit>© Kartverket · CC-BY-4.0</span>
+                </div>
+            </div>
+            <div class="api-demo-io">
+                <div class="api-code-head">
+                    <span class="api-method">GET</span>
+                    <code class="api-url" tabindex="0" data-demo-url>{{ api_origin }}/v1/routes?bbox=10.5,59.8,10.9,60.1&amp;limit=5</code>
+                    <button type="button" class="api-copy" data-copy-target="[data-demo-url]">{{ t["api_docs.copy.button"] }}</button>
+                </div>
+                <pre class="api-pre" tabindex="0"><code data-demo-json>{
+  "type": "Feature",
+  "id": "00000000-0000-4000-8000-000000000001",
+  "geometry": {
+    "type": "LineString",
+    "coordinates": [[10.612, 59.914], [10.645, 59.932]]
+  },
+  "properties": {
+    "name": "Example loop",
+    "source": "walkers",
+    "activity": "walking",
+    "grade": "medium",
+    "length_m": 6420,
+    "credit": {
+      "attribution": "example-user",
+      "licence": "CC-BY-4.0",
+      "licence_url": "https://creativecommons.org/licenses/by/4.0/"
+    }
+  }
+}</code></pre>
+            </div>
+        </div>
+    </section>
+
+    <section class="api-section" aria-labelledby="api-start-heading">
+        <h2 id="api-start-heading">{{ t["api_docs.start.heading"] }}</h2>
+        <p>{{ t["api_docs.start.intro"] }}</p>
+
+        <h3>{{ t["api_docs.start.curl_heading"] }}</h3>
+        <div class="api-code-block">
+            <div class="api-code-head">
+                <span>curl</span>
+                <button type="button" class="api-copy" data-copy-target="#code-curl">{{ t["api_docs.copy.button"] }}</button>
+            </div>
+            <pre class="api-pre" tabindex="0"><code id="code-curl">curl -fsS "{{ api_origin }}/v1/routes?bbox=10.5,59.8,10.9,60.1&amp;activity=walking&amp;limit=5"</code></pre>
+        </div>
+
+        <h3>{{ t["api_docs.start.js_heading"] }}</h3>
+        <div class="api-code-block">
+            <div class="api-code-head">
+                <span>JavaScript</span>
+                <button type="button" class="api-copy" data-copy-target="#code-js">{{ t["api_docs.copy.button"] }}</button>
+            </div>
+            <pre class="api-pre" tabindex="0"><code id="code-js">const response = await fetch(
+  "{{ api_origin }}/v1/routes?bbox=10.5,59.8,10.9,60.1&amp;limit=5"
+);
+const { routes } = await response.json();
+for (const route of routes) {
+  console.log(route.name, route.length_m, route.credit.attribution, route.credit.licence);
+}</code></pre>
+        </div>
+        <p class="sr-only" role="status" data-copy-status></p>
+    </section>
+
+    <section class="api-section" aria-labelledby="api-endpoints-heading">
+        <h2 id="api-endpoints-heading">{{ t["api_docs.endpoints.heading"] }}</h2>
+        <div class="api-table-wrap" tabindex="0">
+            <table class="api-table">
+                <thead>
+                    <tr>
+                        <th scope="col">{{ t["api_docs.endpoints.request"] }}</th>
+                        <th scope="col">{{ t["api_docs.endpoints.answer"] }}</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td><code>GET /v1/routes</code></td>
+                        <td>{{ t["api_docs.endpoints.list"] }}</td>
+                    </tr>
+                    <tr>
+                        <td><code>GET /v1/routes/{id}</code></td>
+                        <td>{{ t["api_docs.endpoints.detail"] }}</td>
+                    </tr>
+                    <tr>
+                        <td><code>GET /v1/routes/{id}/geometry</code></td>
+                        <td>{{ t["api_docs.endpoints.geometry"] }}</td>
+                    </tr>
+                    <tr>
+                        <td><code>GET /v1/routes/{id}/gpx</code></td>
+                        <td>{{ t["api_docs.endpoints.gpx"] }}</td>
+                    </tr>
+                    <tr>
+                        <td><code>GET /v1/openapi.json</code></td>
+                        <td>{{ t["api_docs.endpoints.openapi"] }}</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    <section class="api-section" aria-labelledby="api-licences-heading">
+        <h2 id="api-licences-heading">{{ t["api_docs.licences.heading"] }}</h2>
+        <p>{{ t["api_docs.licences.intro"] }}</p>
+        <ul class="api-list">
+            <li>{{ t["api_docs.licences.kartverket"] }}</li>
+            <li>{{ t["api_docs.licences.walkers"] }}</li>
+            <li>{{ t["api_docs.licences.withdrawn"] }}</li>
+            <li>{{ t["api_docs.licences.safety"] }}</li>
+        </ul>
+        <p><a class="onward" href="{{ sources_href }}">{{ t["api_docs.licences.more_sources"] }}</a></p>
+    </section>
+
+    <section class="api-section" aria-labelledby="api-limits-heading">
+        <h2 id="api-limits-heading">{{ t["api_docs.limits.heading"] }}</h2>
+        <ul class="api-list">
+            <li>{{ t["api_docs.limits.rate"] }}</li>
+            <li>{{ t["api_docs.limits.caching"] }}</li>
+            <li>{{ t["api_docs.limits.standards"] }}</li>
+            <li>{{ t["api_docs.limits.stability"] }}</li>
+        </ul>
+        <p><a class="onward" href="{{ privacy_href }}">{{ t["api_docs.limits.privacy_link"] }}</a></p>
+    </section>
+</div>
+{% endblock %}
+
+{% block enhance %}<script type="module" src="/build/api-intro.js"></script>{% endblock %}

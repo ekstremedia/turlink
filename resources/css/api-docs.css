@@ -1,0 +1,298 @@
+/* Developer introduction and self-hosted Scalar API reference on api.turlink.no. */
+
+/* Both developer pages use the full reading wrap width rather than the narrow Q&A column. */
+.answers .api-docs,
+.answers .api-reference {
+    max-width: none;
+}
+
+.api-docs {
+    display: grid;
+    gap: 2.5rem;
+}
+
+.api-hero {
+    display: grid;
+    gap: 1rem;
+    max-width: 44rem;
+}
+
+.api-lead {
+    color: var(--ink-soft);
+    font-size: 1.0625rem;
+    line-height: 1.6;
+}
+
+.api-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    margin-top: 0.5rem;
+}
+
+.api-section {
+    display: grid;
+    gap: 1rem;
+}
+
+.api-section-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 1rem;
+}
+
+.api-demo-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1rem;
+}
+
+@media (min-width: 56rem) {
+    .api-demo-grid {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
+        align-items: stretch;
+    }
+}
+
+.api-demo-map-card,
+.api-demo-io,
+.api-code-block {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-l);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+}
+
+.api-demo-map {
+    position: relative;
+    min-height: 16rem;
+    flex: 1 1 auto;
+    background: var(--base);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.api-demo-map svg {
+    width: 100%;
+    height: 100%;
+    min-height: 16rem;
+    display: block;
+}
+
+.api-demo-map .maplibregl-map {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    min-height: 16rem;
+    overflow: hidden;
+}
+
+.api-demo-map .maplibregl-canvas {
+    display: block;
+}
+
+.api-demo-placeholder {
+    padding: 1.25rem;
+    color: var(--ink-soft);
+    text-align: center;
+    max-width: 24rem;
+}
+
+.api-demo-meta {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 0.5rem 1rem;
+    padding: 0.75rem 1rem;
+    border-top: 1px solid var(--line);
+    font-size: 0.9375rem;
+}
+
+.api-demo-meta span {
+    color: var(--ink-soft);
+}
+
+.api-code-head {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0.5rem 0.75rem;
+    border-bottom: 1px solid var(--line);
+    font-size: 0.875rem;
+    min-height: 2.75rem;
+}
+
+.api-method {
+    font-family: var(--font-display);
+    font-weight: 700;
+    color: var(--accent);
+    flex: none;
+}
+
+.api-url {
+    flex: 1 1 auto;
+    overflow-x: auto;
+    white-space: nowrap;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 0.8125rem;
+}
+
+.api-copy {
+    flex: none;
+    margin-left: auto;
+    min-height: 2.75rem;
+    min-width: 2.75rem;
+    padding: 0.5rem 0.75rem;
+    border-radius: var(--radius-s);
+    border: 1px solid var(--line);
+    background: var(--base);
+    color: var(--ink);
+    font: inherit;
+    cursor: pointer;
+}
+
+.api-copy:hover {
+    border-color: var(--accent);
+}
+
+.api-pre {
+    margin: 0;
+    padding: 0.875rem 1rem;
+    overflow-x: auto;
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 0.8125rem;
+    line-height: 1.5;
+    max-height: 22rem;
+}
+
+.api-table-wrap {
+    overflow-x: auto;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-l);
+    background: var(--surface);
+}
+
+.api-table {
+    width: 100%;
+    border-collapse: collapse;
+    text-align: left;
+}
+
+.api-table th,
+.api-table td {
+    padding: 0.75rem 1rem;
+    border-bottom: 1px solid var(--line);
+    vertical-align: top;
+}
+
+.api-table tr:last-child td {
+    border-bottom: 0;
+}
+
+.api-table code {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    font-size: 0.875rem;
+    white-space: nowrap;
+}
+
+.api-list {
+    display: grid;
+    gap: 0.625rem;
+    padding-left: 1.25rem;
+    line-height: 1.6;
+}
+
+.api-reference {
+    display: grid;
+    gap: 1.25rem;
+}
+
+.api-ref-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 1rem;
+}
+
+.api-ref-head p {
+    color: var(--ink-soft);
+    margin-top: 0.375rem;
+}
+
+.api-ref-head .api-ref-kicker {
+    color: var(--ink);
+    font-family: var(--font-display);
+    font-size: 1.5rem;
+    font-weight: 700;
+    margin: 0;
+}
+
+.api-scalar-host {
+    border: 1px solid var(--line);
+    border-radius: var(--radius-l);
+    overflow: hidden;
+    min-height: 36rem;
+    background: var(--base);
+}
+
+/* Keep TurLink's reading-column typography from overriding Scalar's internal headings and paragraphs. */
+.answers .api-scalar-host h1,
+.answers .api-scalar-host h2,
+.answers .api-scalar-host p {
+    margin-top: 0;
+    font-size: revert-layer;
+    line-height: revert-layer;
+}
+
+/* Scalar mounts its toast container as a manual popover; keep TurLink's dialog popover chrome and blur backdrop off it. */
+.scalar-toaster-layer[popover],
+.scalar-app [popover],
+[class*='scalar-'][popover] {
+    width: auto;
+    max-width: none;
+    max-height: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+    translate: none;
+    opacity: 1;
+}
+
+.scalar-toaster-layer[popover] {
+    pointer-events: none;
+}
+
+.scalar-toaster-layer[popover]::backdrop,
+.scalar-app [popover]::backdrop,
+[class*='scalar-'][popover]::backdrop {
+    display: none;
+    background: transparent;
+    backdrop-filter: none;
+}
+
+.api-noscript {
+    padding: 1rem;
+    border: 1px solid var(--line);
+    border-radius: var(--radius-m);
+    background: var(--surface);
+}
+
+@media (forced-colors: active) {
+    .api-demo-map-card,
+    .api-demo-io,
+    .api-code-block,
+    .api-table-wrap,
+    .api-scalar-host,
+    .api-copy {
+        border: 1px solid ButtonText;
+    }
+}

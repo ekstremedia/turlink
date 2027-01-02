@@ -1156,6 +1156,7 @@ async fn searched(query: &Query, few_segments: i64, nationwide: i64) -> Vec<Valu
             .iter()
             .map(|code| Activity::from_code(code).expect("an activity"))
             .collect(),
+        grades: Vec::new(),
     };
     let bounds = Bounds {
         few_segments,
@@ -2886,6 +2887,7 @@ async fn under(bounds: Bounds, text: Option<&str>) -> laravel::Result<Outcome> {
         area: Area::new([9.96, 59.99, 10.04, 60.01]).expect("an area"),
         text: text.map(str::to_owned),
         activities: vec![Activity::Walking],
+        grades: Vec::new(),
     };
 
     publish::read(laravel::now().timestamp(), async |publication| {
@@ -3195,6 +3197,7 @@ async fn at_the_catalogues_size_a_search_answers_or_refuses(app: Application) {
         area: Area::new([9.9, 59.9, 10.2, 60.2]).expect("an area"),
         text: None,
         activities: vec![Activity::Walking],
+        grades: Vec::new(),
     };
     let error = publish::read(laravel::now().timestamp(), async |publication| {
         search(&publication.expect("published"), &criteria, None::<Position>, 21, quick).await

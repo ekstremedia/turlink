@@ -23,10 +23,16 @@ use support::people::{Mount, Site};
 
 /// Every address a GET answers that is not a public page, and why it is not in the sitemap. An address that ends in `/` covers
 /// all under it. A page here that anyone can open must answer `noindex`, or be of no use to somebody who searches.
-const NOT_LISTED: [(&str, &str); 56] = [
+const NOT_LISTED: [(&str, &str); 59] = [
     ("/{fallback}", "the 404 of every address there is not"),
     ("/_workflow/", "the framework's own"),
     ("/api/", "the apps' JSON"),
+    ("/v1/", "public REST API v1 on api.turlink.no"),
+    (
+        "/referanse",
+        "interactive API reference on api.turlink.no, listed in api.turlink.no/sitemap.xml",
+    ),
+    ("/robots.txt", "crawler rules on api.turlink.no"),
     ("/account/", "the web map's JSON"),
     ("/admin", "the administrators' own"),
     ("/admin/", "the administrators' own"),

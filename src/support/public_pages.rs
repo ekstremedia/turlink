@@ -9,6 +9,7 @@ use laravel::head::schema::{Organization, WebSite};
 use laravel::head::{Head, OgImage, OgType};
 use serde::Serialize;
 
+use crate::config::public_api::PublicApi;
 use crate::support::Locale;
 use crate::support::locale::SITE_URL;
 
@@ -142,7 +143,7 @@ pub struct FootLink {
 /// 2.4.5 and 3.2.3). `/teknologi` is hidden on purpose and never here. The front page does not name the routes, which its
 /// button leads to on the map: every page it links to does.
 pub fn foot_links(page: PublicPage, locale: Locale) -> Vec<FootLink> {
-    [
+    let mut links: Vec<FootLink> = [
         (PublicPage::Gpx, "nav.gpx"),
         (PublicPage::Routes, "route_page.heading"),
         (PublicPage::About, "nav.about"),
@@ -158,7 +159,14 @@ pub fn foot_links(page: PublicPage, locale: Locale) -> Vec<FootLink> {
         href: locale.path(to.path()),
         label: locale.t(label),
     })
-    .collect()
+    .collect();
+    let config = laravel::config();
+    let api = config.section::<PublicApi>();
+    links.push(FootLink {
+        href: api.url(&locale.path("/")),
+        label: locale.t("nav.api"),
+    });
+    links
 }
 
 /// The name and logo shared by the front page and About.

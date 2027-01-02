@@ -10,6 +10,7 @@ pub mod legal;
 pub mod local_accounts;
 pub mod mail;
 pub mod passkeys;
+pub mod public_api;
 pub mod radar;
 pub mod route_catalogue;
 pub mod tech_stack;

@@ -50,6 +50,14 @@ Keep each copyright notice with that text when distributing a build.
 - [ALTCHA widget](https://github.com/altcha-org/altcha) · Copyright (c) 2023-2026 Daniel Regeci, BAU Software s.r.o.
 - [ALTCHA Rust library](https://github.com/altcha-org/altcha-lib-rs) · Copyright (c) 2024 Daniel Regeci
 
+## Scalar
+
+TurLink self-hosts [Scalar API Reference](https://github.com/scalar/scalar) (`@scalar/api-reference`) to render the
+interactive OpenAPI 3.2.1 documentation on `api.turlink.no`. It uses the [MIT licence text above](#the-starter-kit).
+Keep this copyright notice with that text when distributing a build.
+
+- Scalar (`@scalar/api-reference`) · Copyright (c) 2023-present Scalar Products Inc.
+
 ## Route photos
 
 The browser reads camera metadata with [exifr](https://github.com/MikeKovarik/exifr). The server resizes each

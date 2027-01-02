@@ -66,6 +66,7 @@ pub async fn find(words: &str, area: Area, moment: Timestamp) -> laravel::Result
             area,
             text: Some(fold(words)),
             activities: Activity::ALL.to_vec(),
+            grades: Vec::new(),
         };
         let bounds = Bounds {
             time: TIME,

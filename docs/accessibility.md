@@ -136,7 +136,7 @@ emulated phones and no motion. Weather, radar and warnings were made up.
 
 | Screens | |
 | --- | --- |
-| For everybody | Front page, About, Behind TurLink, What's new, privacy, terms, accessibility, route pages, an author's page, the error page |
+| For everybody | Front page, About, Behind TurLink, What's new, privacy, terms, accessibility, route pages, an author's page, the public API introduction and reference, the error page |
 | The map | Layers, settings, hidden zones, notes, credits, 3D, full screen |
 | Routes | Search, filters, a route's card, reports, photos, following |
 | Weather | The forecast, rain, the radar and the three kinds of warnings |
