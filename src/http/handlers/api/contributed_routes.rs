@@ -13,12 +13,13 @@ use laravel::validation::invalid;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use turlink_core::{
-    Fix, compute_stats, distance_between, find_spikes, importance, keep_most_important, trip_from_fixes,
+    Fix, Point, compute_stats, distance_between, find_spikes, importance_of_run, keep_most_important, trip_from_fixes,
 };
 
 use super::route_plans::{self, Place, Revision, RouteData, body, lock, text};
 use super::{is_on, private_json, trips::trip_uuid};
 use crate::models::{StoredFix, Trip, TripPlace, TripPoint, TripPolicy, User};
+use crate::support::community::{climb, untimed};
 use crate::support::route_catalogue::{describe::Activity, fold::fold, review::day};
 
 /// Changing the consent text requires a new version. Old tabs must ask again.
@@ -236,14 +237,15 @@ impl Submission {
         .await
     }
 
-    /// Resolve ancestry from stored versions, so renaming a copy cannot drop its licence or attribution.
-    async fn resolve(&mut self, owner: u64, existing: Option<Uuid>) -> laravel::Result<i64> {
-        let mut revision = 1;
+    /// Resolve ancestry from stored versions, so renaming a copy cannot drop its licence or attribution. Returns the
+    /// number of the new version and, for a new version of a route, what was stored of the one it was made from.
+    async fn resolve(&mut self, owner: u64, existing: Option<Uuid>) -> laravel::Result<(i64, Option<Value>)> {
+        let (mut revision, mut previous_snapshot) = (1, None);
         if let Some(id) = existing {
             laravel::abort_if(self.trip_id.is_some() || self.plan_id.is_some(), 422)?;
             let current = previous(owner, id, self.revision.or_abort(422)?).await?.or_abort(404)?;
             laravel::abort_if(current.removed || current.pending_edit, 409)?;
-            let parent: RouteData = serde_json::from_value(current.snapshot)?;
+            let parent = RouteData::deserialize(&current.snapshot)?;
             let cut = parent.segments[0].get(self.cut()?).or_abort(422)?;
             laravel::abort_if(
                 cut != self.route.segments[0] || self.route.places.iter().any(|p| !parent.places.contains(p)),
@@ -251,6 +253,7 @@ impl Submission {
             )?;
             self.route.inherit(&parent);
             revision = next_revision(id).await?;
+            previous_snapshot = Some(current.snapshot);
         } else if let Some(plan) = self.plan_id {
             let seen = self.plan_revision.or_abort(422)?;
             match route_plans::find(owner, plan).await? {
@@ -269,7 +272,7 @@ impl Submission {
         {
             invalid!("changes" => "api.error.invalid");
         }
-        Ok(revision)
+        Ok((revision, previous_snapshot))
     }
 
     /// Add the credit, any original byline and what the line gives to the content.
@@ -278,11 +281,14 @@ impl Submission {
         user: &User,
         mut snapshot: Value,
         base: Option<&revisions::Base>,
+        previous: Option<Value>,
     ) -> laravel::Result<(Prepared, Vec<Uuid>)> {
-        let (fixes, places) = if let Some(trip) = self.trip_id {
-            self.recording(user, trip).await?
+        // Only a recording has times.
+        let (trip, places) = if let Some(trip) = self.trip_id {
+            let (fixes, places) = self.recording(user, trip).await?;
+            (trip_from_fixes(&fixes), places)
         } else {
-            (self.route.fixes(), vec![])
+            (untimed(&self.route.segments), vec![])
         };
         // A copy keeps the source and the credit of its parent, whatever the request called it.
         snapshot["source"] = json!(self.route.source);
@@ -292,8 +298,8 @@ impl Submission {
         if let Some(base) = base {
             base.apply(&mut snapshot, &user.username, self.walked)?;
         }
-        let returning = self.finish == "return_same_way";
-        let prepared = laravel::task::spawn_blocking(move || prepare(fixes, snapshot, returning))
+        let previous = base.map(|base| base.snapshot.clone()).or(previous);
+        let prepared = laravel::task::spawn_blocking(move || prepare(trip, snapshot, previous))
             .await?
             .or_abort(422)?;
         Ok((prepared, places))
@@ -465,8 +471,8 @@ async fn submit(user: User, target: Target, mut input: Submission) -> laravel::R
             Target::Amend(id) => (Some(id), Some(revisions::Base::resolve(&mut input, id).await?)),
         };
         let content = input.content(&user)?;
-        let revision = if let Target::Amend(id) = target {
-            next_revision(id).await?
+        let (revision, previous) = if let Target::Amend(id) = target {
+            (next_revision(id).await?, None)
         } else {
             // Before the daily limit or a check of a plan or walk that may have changed since.
             if let Some(sent) = input.repeated(owner, existing, &content).await? {
@@ -493,7 +499,7 @@ async fn submit(user: User, target: Target, mut input: Submission) -> laravel::R
             geom,
             preview,
             follow,
-        }, places) = input.prepare_snapshot(&user, content, base.as_ref()).await?;
+        }, places) = input.prepare_snapshot(&user, content, base.as_ref(), previous).await?;
         let id = existing.unwrap_or_else(laravel::str::uuid);
         let title = &input.route.title;
         let folded = fold(title);
@@ -542,54 +548,63 @@ struct Prepared {
     follow: String,
 }
 
-/// Only the submission pays for selecting the overview and follow vertices. No timestamp survives.
-fn prepare(fixes: Vec<Fix>, mut snapshot: Value, returning: bool) -> Option<Prepared> {
-    let trip = trip_from_fixes(&fixes);
+/// Only the submission pays for selecting the overview and follow vertices. No timestamp survives. `previous` is what
+/// was stored of the version this one was made from, if it was made from one.
+fn prepare(trip: turlink_core::Trip, mut snapshot: Value, previous: Option<Value>) -> Option<Prepared> {
+    let returning = snapshot["finish"] == "return_same_way";
+    let points: Vec<&Point> = trip.segments.iter().flat_map(|segment| &segment.points).collect();
     let totals = compute_stats(&trip).totals?;
     if totals.distance_m <= 0.0 {
         return None;
     }
     let mut checks = Vec::new();
     let legs = || {
-        fixes.windows(2).map(|f| {
+        points.windows(2).map(|p| {
             (
-                distance_between((f[0].lat, f[0].lon), (f[1].lat, f[1].lon)),
-                f[1].time_ms - f[0].time_ms,
+                distance_between((p[0].lat, p[0].lon), (p[1].lat, p[1].lon)),
+                p[0].time_ms.zip(p[1].time_ms).map(|(from, to)| to - from),
             )
         })
     };
     if legs().any(|(m, _)| m > 500.0) {
         checks.push("long_leg");
     }
-    if legs().any(|(m, ms)| ms > 0 && m * 1000.0 > 15.0 * ms as f64) {
+    if legs().any(|(m, ms)| ms.is_some_and(|ms| ms > 0 && m * 1000.0 > 15.0 * ms as f64)) {
         checks.push("speed");
     }
     if !find_spikes(&trip).is_empty() {
         checks.push("spikes");
     }
-    if totals.ascent_m.is_none() {
+    let ascent = climb(&trip, snapshot["finish"].as_str().unwrap_or_default());
+    if ascent.is_none() {
         checks.push("no_height");
     }
     snapshot["checks"] = json!(checks);
     snapshot["distance_m"] = json!(totals.distance_m * if returning { 2.0 } else { 1.0 });
-    snapshot["ascent_m"] = json!(if returning {
-        totals.ascent_m.zip(totals.descent_m).map(|(a, b)| a + b)
-    } else {
-        totals.ascent_m
-    });
-    let weights = importance(&fixes);
+    snapshot["ascent_m"] = json!(ascent);
+    // A recording's times are not stored with the route, so a version that goes the same way keeps its numbers.
+    if let Some(previous) = previous.filter(|p| ["segments", "finish"].iter().all(|key| p[*key] == snapshot[*key])) {
+        for key in ["distance_m", "ascent_m"] {
+            snapshot[key] = previous[key].clone();
+        }
+    }
+    let weights: Vec<f64> = trip
+        .segments
+        .iter()
+        .flat_map(|segment| importance_of_run(&segment.points.iter().map(|p| (p.lat, p.lon)).collect::<Vec<_>>()))
+        .collect();
     let preview: Vec<_> = keep_most_important(&weights, 64)
         .iter()
-        .map(|&i| (fixes[i].lon, fixes[i].lat))
+        .map(|&i| (points[i].lon, points[i].lat))
         .collect();
     let follow: Vec<_> = keep_most_important(&weights, 9999)
         .iter()
-        .map(|&i| (fixes[i].lon, fixes[i].lat, fixes[i].ele))
+        .map(|&i| (points[i].lon, points[i].lat, points[i].ele))
         .collect();
-    let points: Vec<_> = fixes.iter().map(|f| (f.lon, f.lat)).collect();
+    let line: Vec<_> = points.iter().map(|p| (p.lon, p.lat)).collect();
     Some(Prepared {
         snapshot: snapshot.to_string(),
-        geom: json!({"type":"LineString","coordinates":points}).to_string(),
+        geom: json!({"type":"LineString","coordinates":line}).to_string(),
         preview: serde_json::to_string(&preview).ok()?,
         follow: serde_json::to_string(&follow).ok()?,
     })

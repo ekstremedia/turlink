@@ -177,6 +177,22 @@ describe('the ascent so far (R36)', () => {
         expect(parsed.ok && parsed.track.totals?.ascentM).toBeCloseTo(core.ascent(walk, times)!, 9);
     });
 
+    // The same line and the same numbers as the server's test (`tests/community/ascent.rs`).
+    it.each(['drawn', 'recorded'] as const)(
+        'is the climb the server stores for a %s route, one way and there and back',
+        async (kind) => {
+            const line = JSON.parse(readFileSync('tests/fixtures/route-ascent.json', 'utf8')) as {
+                step_ms: number;
+                heights: number[];
+                ascent_m: Record<typeof kind, { one_way: number; return_same_way: number }>;
+            };
+            const core = await createRecordCore(compiled);
+            const times = kind === 'recorded' ? [line.heights.map((_, i) => T0 + i * line.step_ms)] : undefined;
+            expect(core.ascent([line.heights], times)).toBeCloseTo(line.ascent_m[kind].one_way, 9);
+            expect(core.ascent([line.heights], times, true)).toBeCloseTo(line.ascent_m[kind].return_same_way, 9);
+        },
+    );
+
     it('is nothing for no fixes, and never throws', async () => {
         const core = await createRecordCore(compiled);
         expect(core.ascent([])).toBeNull();

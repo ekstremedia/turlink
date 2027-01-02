@@ -120,7 +120,7 @@ pub use geo::EARTH_RADIUS_M;
 pub use gpx::{MAX_GPX_BYTES, parse_gpx, parse_gpx_with_metadata_time};
 pub use model::{Marks, Point, Route, Segment, Trip, Waypoint};
 pub use recorded::{Fix, Fold, LINE_TOLERANCE_M, distance_between, fold, trip_from_fixes, visible};
-pub use simplify::{importance, keep_above, keep_most_important};
+pub use simplify::{importance, importance_of_run, keep_above, keep_most_important};
 pub use spikes::{Basis, Spike, Spikes, find_spikes, find_spikes_where};
 pub use stats::{RouteStats, SegmentStats, Series, Totals, TripStats, compute_stats};
 pub use write::{BLANK_GPX, GpxLink, GpxMetadata, NAMESPACE, blank_gpx, write_gpx, write_gpx_with_metadata};

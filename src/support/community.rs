@@ -5,6 +5,8 @@ use laravel::db::{self, Json};
 use laravel::prelude::*;
 use laravel::str::Uuid;
 use serde_json::Value;
+use turlink_core::heights::{HeightFix, route_ascent};
+use turlink_core::{Point, Segment, Trip};
 
 use super::route_catalogue::{
     publish, rows,
@@ -18,6 +20,35 @@ pub fn licence_url(licence: Option<&str>) -> &'static str {
         Some("CC-BY-4.0") => "https://creativecommons.org/licenses/by/4.0/",
         _ => "",
     }
+}
+
+/// A route's lines as they were sent, for the core: positions and heights. No point has a time, because none was
+/// sent, and the core then measures a planned line and not a recording (`turlink_core::smooth`).
+pub(crate) fn untimed(segments: &[Vec<(f64, f64, Option<f64>)>]) -> Trip {
+    let point = |&(lon, lat, ele): &(f64, f64, Option<f64>)| {
+        let mut point = Point::new(lat, lon);
+        point.ele = ele;
+        point
+    };
+    Trip {
+        segments: segments
+            .iter()
+            .map(|line| Segment {
+                points: line.iter().map(point).collect(),
+            })
+            .collect(),
+        ..Trip::default()
+    }
+}
+
+/// The metres a route climbs when walked as its `finish` says, by the calculation the sender's dialog uses.
+pub(crate) fn climb(trip: &Trip, finish: &str) -> Option<f64> {
+    let runs: Vec<Vec<HeightFix>> = trip
+        .segments
+        .iter()
+        .map(|segment| segment.points.iter().map(HeightFix::from).collect())
+        .collect();
+    route_ascent(runs.iter().map(Vec::as_slice), finish == "return_same_way")
 }
 
 /// The version of the path visible now. An empty revision asks for the current target when reviewing a report. The next

@@ -6,7 +6,6 @@ use laravel::str::Uuid;
 use laravel::validation::invalid;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
-use turlink_core::Fix;
 
 use super::{no_content, private_json, trips::trip_uuid};
 use crate::models::{Standing, User};
@@ -121,22 +120,6 @@ impl RouteData {
             invalid!("route" => "api.error.invalid");
         }
         Ok(())
-    }
-
-    /// Restore segment boundaries for the shared distance and climbing calculations.
-    pub fn fixes(&self) -> Vec<Fix> {
-        self.segments
-            .iter()
-            .flat_map(|s| {
-                s.iter().enumerate().map(|(i, &(lon, lat, ele))| Fix {
-                    lon,
-                    lat,
-                    ele,
-                    new_segment: i == 0,
-                    time_ms: 0,
-                })
-            })
-            .collect()
     }
 
     /// The identity of a copy never changes with its geometry or title.

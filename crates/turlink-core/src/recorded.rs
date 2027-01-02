@@ -27,6 +27,9 @@ pub const LINE_TOLERANCE_M: f64 = 10.0;
 
 /// One fix as the device recorded it. The other columns of a point (accuracy, speed, sensors) are for the
 /// server's storage and are not in any of the numbers, so they are not here.
+///
+/// A drawn or planned line has no times and is not made of these: give the core a [`Trip`] whose points have none. A
+/// made-up time would pass for a recording, and be smoothed as one.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Fix {
     /// Degrees north, -90 to 90.

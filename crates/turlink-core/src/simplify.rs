@@ -88,8 +88,9 @@ pub fn keep_most_important(importance: &[f64], count: usize) -> Vec<usize> {
     kept
 }
 
-/// The importance of every point of one run of `(lat, lon)` positions that is one segment.
-fn importance_of_run(points: &[(f64, f64)]) -> Vec<f64> {
+/// [`importance`] of one segment given as its `(lat, lon)` positions, for a line that was never recorded and so has no
+/// [`Fix`]es.
+pub fn importance_of_run(points: &[(f64, f64)]) -> Vec<f64> {
     let mut importance = vec![0.0; points.len()];
     let Some(last) = points.len().checked_sub(1) else {
         return importance;

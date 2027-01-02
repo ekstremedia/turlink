@@ -311,8 +311,9 @@ fn recorded_trip(input: &[u8], name_len: usize) -> Option<turlink_core::Trip> {
 /// (NaN for none), the time in milliseconds (NaN for none) and `new_segment` (0 or 1).
 const HEIGHT_FIX_BYTES: usize = 24;
 
-/// The ascent in metres of the walk so far, for the numbers card of `/kart`: [`turlink_core::heights::ascent_of_runs`],
-/// the same smoothing, 3 m threshold and one-run-at-a-time sum the saved trip's totals are made with. The input is
+/// The ascent in metres of the walk so far, for the numbers card of `/kart`, and of a route to be published:
+/// [`turlink_core::heights::route_ascent`], the same smoothing, 3 m threshold and one-run-at-a-time sum the saved trip's
+/// totals are made with. `returning` other than 0 is a route walked there and back the same way. The input is
 /// `len` bytes at `ptr`, a whole number of fixes in the order they were taken (`HEIGHT_FIX_BYTES` each), a segment
 /// being the fixes from one that says `new_segment` to the next. Answers NaN when no run has two heights (the page
 /// shows a dash) and when the bytes are not whole fixes. Takes ownership of the bytes like [`tl_open`].
@@ -321,10 +322,10 @@ const HEIGHT_FIX_BYTES: usize = 24;
 ///
 /// `ptr` must come from [`tl_alloc`] with the same `len`, and not have been passed here before.
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn tl_ascent(ptr: *mut u8, len: usize) -> f64 {
+pub unsafe extern "C" fn tl_ascent(ptr: *mut u8, len: usize, returning: u32) -> f64 {
     // SAFETY: the caller promises what `take` asks for.
     let input = unsafe { take(ptr, len) };
-    ascent(&input).unwrap_or(f64::NAN)
+    ascent(&input, returning != 0).unwrap_or(f64::NAN)
 }
 
 /// The heights to show for fixes laid out as [`tl_ascent`]'s ([`turlink_core::heights::smooth_heights`], each segment on its
@@ -376,9 +377,9 @@ fn height_runs(input: &[u8]) -> Option<Vec<Vec<turlink_core::heights::HeightFix>
 }
 
 /// The ascent of fixes laid out as [`tl_ascent`] says, `None` when there is none to give or the layout is wrong.
-fn ascent(input: &[u8]) -> Option<f64> {
+fn ascent(input: &[u8], returning: bool) -> Option<f64> {
     let runs = height_runs(input)?;
-    turlink_core::heights::ascent_of_runs(runs.iter().map(Vec::as_slice))
+    turlink_core::heights::route_ascent(runs.iter().map(Vec::as_slice), returning)
 }
 
 /// Size of one place in the input to [`tl_follow_start`] and [`tl_distance_to_line`].
@@ -898,11 +899,15 @@ mod tests {
     }
 
     fn ascent_of(bytes: &[u8]) -> f64 {
+        climb_of(bytes, 0)
+    }
+
+    fn climb_of(bytes: &[u8], returning: u32) -> f64 {
         let pointer = tl_alloc(bytes.len());
         // SAFETY: `pointer` is `tl_alloc(bytes.len())`'s and is given to `tl_ascent` once.
         unsafe {
             std::ptr::copy_nonoverlapping(bytes.as_ptr(), pointer, bytes.len());
-            tl_ascent(pointer, bytes.len())
+            tl_ascent(pointer, bytes.len(), returning)
         }
     }
 
@@ -917,6 +922,10 @@ mod tests {
             (205.0, false),
         ];
         assert_eq!(ascent_of(&pack_heights(&walk)), 15.0);
+        // There and back, the way home climbs what the way out descends.
+        let down = [130.0, 127.0, 124.0, 121.0, 118.0].map(|height| (height, height == 130.0));
+        assert_eq!(ascent_of(&pack_heights(&down)), 0.0);
+        assert_eq!(climb_of(&pack_heights(&down), 1), 12.0);
         // A fix with no height is skipped and does not break its run.
         let skipped = [(100.0, true), (f64::NAN, false), (f64::NAN, false), (104.0, false)];
         assert_eq!(ascent_of(&pack_heights(&skipped)), 4.0);

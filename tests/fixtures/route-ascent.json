@@ -1,0 +1,12 @@
+{
+    "about": "A made-up line whose climb the server (tests/community/ascent.rs) and the browser's core (tests/unit/record-core.test.ts) must give alike. A short top of 12 m, a long climb of 30 m and a drop of 12 m. A drawn line has no times; a recorded one has a fix every step_ms.",
+    "step_ms": 5000,
+    "heights": [
+        100, 100, 100, 100, 100, 100, 100, 100, 112, 112, 112, 100, 100, 100, 100, 100, 100, 100, 103, 106, 109, 112,
+        115, 118, 121, 124, 127, 130, 130, 130, 130, 127, 124, 121, 118, 118, 118, 118, 118, 118, 118
+    ],
+    "ascent_m": {
+        "drawn": { "one_way": 42, "return_same_way": 66 },
+        "recorded": { "one_way": 25.714285714285708, "return_same_way": 32.142857142857125 }
+    }
+}

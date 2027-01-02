@@ -1,4 +1,6 @@
 //! Synthetic walks only. Exercise both guards and keep submitted snapshots distinct from live trips.
+#[path = "community/ascent.rs"]
+mod ascent;
 #[path = "community/author_edits.rs"]
 mod author_edits;
 #[path = "community/author_friend.rs"]

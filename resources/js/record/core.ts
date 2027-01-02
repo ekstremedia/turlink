@@ -4,7 +4,8 @@
 //   * `distance(a, b)`: the great-circle metres the saved trip is added up with, so the distance on the bar, the hidden zone's
 //     cut and the server's total are measured by one ruler (`tl_distance`);
 //   * `ascent(segments, times)`: the ascent of the walk so far, the number the saved trip's totals have for the same fixes
-//     (smoothed heights, 3 m threshold, each segment alone: R36 and R48, `tl_ascent`); `smoothHeights` gives those heights;
+//     (smoothed heights, 3 m threshold, each segment alone: R36 and R48, `tl_ascent`), and of a route walked there and
+//     back as the server counts it; `smoothHeights` gives those heights;
 //   * `gpx(name, fixes)`: a walk's originals as a GPX file, written by the writer `/rediger-kart` exports with
 //     (`tl_recorded_gpx`);
 //   * `follow(route)` and `distanceToLine(route, place)`: the nearest point of a line, what of it has been walked, the ways to
@@ -127,9 +128,10 @@ export interface RecordCore {
      * The core's ascent in metres of heights in runs, a run being one unbroken segment of the walk (a pause or a break starts
      * another) and `null` or `undefined` a fix with no height; `null` when no run has two heights. `times` are the same
      * fixes' times in milliseconds: without them a run is measured as a planned line is (R48), which is not what the server
-     * stores for a recording. Never throws.
+     * stores for a recording. `returning` is a route walked there and back the same way: the way home climbs what the way
+     * out descends. Never throws.
      */
-    ascent(segments: Runs, times?: Runs): number | null;
+    ascent(segments: Runs, times?: Runs, returning?: boolean): number | null;
     /**
      * The heights to show for the same fixes (R48), run by run, `null` where a fix has none; `null` when the module cannot
      * be trusted. Never throws.
@@ -165,7 +167,7 @@ interface Exports {
     memory: WebAssembly.Memory;
     tl_alloc(length: number): number;
     tl_distance(latA: number, lonA: number, latB: number, lonB: number): number;
-    tl_ascent(pointer: number, length: number): number;
+    tl_ascent(pointer: number, length: number, returning: number): number;
     tl_smooth_heights(pointer: number, length: number): number;
     tl_recorded_gpx(pointer: number, length: number, nameLength: number): number;
     tl_recorded_output(): number;
@@ -457,14 +459,14 @@ export async function createRecordCore(module: WebAssembly.Module): Promise<Reco
                 return null;
             }
         },
-        ascent(segments, times) {
+        ascent(segments, times, returning) {
             if (trapped) return null;
             try {
                 const bytes = packHeights(segments, times);
                 // `>>> 0`: a pointer of the 32-bit module arrives signed and must never be negative.
                 const pointer = core.tl_alloc(bytes.length) >>> 0;
                 new Uint8Array(core.memory.buffer, pointer, bytes.length).set(bytes);
-                const ascent = core.tl_ascent(pointer, bytes.length);
+                const ascent = core.tl_ascent(pointer, bytes.length, returning ? 1 : 0);
                 return Number.isNaN(ascent) ? null : ascent;
             } catch {
                 // A trap: as for a file, the instance's memory is not trusted again and the number is a dash. The ruler needs

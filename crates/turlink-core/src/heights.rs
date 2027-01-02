@@ -99,6 +99,16 @@ pub struct HeightFix {
     pub time_ms: Option<i64>,
 }
 
+impl From<&crate::model::Point> for HeightFix {
+    /// The point's height and time, each only if it has one.
+    fn from(point: &crate::model::Point) -> HeightFix {
+        HeightFix {
+            ele: point.ele,
+            time_ms: point.time_ms,
+        }
+    }
+}
+
 /// The filter a run of fixes gets and its filtered heights, one for each fix that has a height.
 pub(crate) fn filtered(run: &[HeightFix]) -> (Rule, Vec<f64>) {
     let rule = Rule::of(run.iter().map(|fix| fix.time_ms));
@@ -160,14 +170,32 @@ pub fn smooth_heights(run: &[HeightFix]) -> Vec<Option<f64>> {
 /// assert_eq!(ascent_of_runs([&before[..1]]), None);
 /// ```
 pub fn ascent_of_runs<'a>(runs: impl IntoIterator<Item = &'a [HeightFix]>) -> Option<f64> {
+    route_ascent(runs, false)
+}
+
+/// The metres a route climbs as it is walked: [`ascent_of_runs`] one way and, when `returning` there and back the same
+/// way, also what the way home climbs, which is what the way out descends. It is measured from the one filtered profile,
+/// not by measuring the line backwards: the 3 m threshold does not count the same steps that way.
+///
+/// The sender's dialog and the server both take a route's climb from here, so that they show the same number.
+///
+/// ```
+/// use turlink_core::heights::{HeightFix, route_ascent};
+/// let fix = |ele: f64| HeightFix { ele: Some(ele), time_ms: None };
+/// let run = [100.0, 130.0, 130.0, 130.0, 120.0, 120.0, 120.0].map(fix);
+/// assert_eq!(route_ascent([&run[..]], false), Some(30.0));
+/// assert_eq!(route_ascent([&run[..]], true), Some(40.0));
+/// ```
+pub fn route_ascent<'a>(runs: impl IntoIterator<Item = &'a [HeightFix]>, returning: bool) -> Option<f64> {
     let mut total: Option<f64> = None;
     for run in runs {
         let (_, profile) = filtered(run);
         if profile.len() < 2 {
             continue;
         }
-        let (ascent, _) = climb(&profile);
-        total = Some(total.unwrap_or(0.0) + ascent);
+        let (ascent, descent) = climb(&profile);
+        let climbed = if returning { ascent + descent } else { ascent };
+        total = Some(total.unwrap_or(0.0) + climbed);
     }
     total
 }
