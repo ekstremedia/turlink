@@ -188,7 +188,7 @@ pub async fn picture(Params(code): Params<String>) -> laravel::Result<Response> 
     let id = map_link::route_id(&code).or_abort(404)?;
     let DbJson(preview) = db::query!(
         "SELECT jsonb_build_object('line',preview,
-            'places', ARRAY(SELECT jsonb_build_array(place->'lon',place->'lat',true)
+            'places', ARRAY(SELECT jsonb_build_array(place->'lon',place->'lat',place->'kind','changed')
                               FROM jsonb_array_elements(metadata->'places') place),
             'photos', ARRAY(SELECT jsonb_build_array(lon,lat,true) FROM published_route_photos
                              WHERE subject={id} AND target='community' AND lon IS NOT NULL

@@ -1,0 +1,38 @@
+{
+    "size": 36,
+    "source": "2fbc1b3c4ba5c000",
+    "kinds": [
+        "parking",
+        "view",
+        "water",
+        "campfire",
+        "swimming",
+        "caution",
+        "danger",
+        "bus",
+        "bench",
+        "hut",
+        "shelter",
+        "shop",
+        "fishing",
+        "toilet",
+        "other"
+    ],
+    "colours": [
+        "#2053b8",
+        "#11645b",
+        "#036994",
+        "#a04d06",
+        "#036994",
+        "#a04d06",
+        "#b42331",
+        "#2053b8",
+        "#11645b",
+        "#11645b",
+        "#11645b",
+        "#11645b",
+        "#036994",
+        "#11645b",
+        "#46536c"
+    ]
+}

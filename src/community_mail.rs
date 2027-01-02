@@ -187,9 +187,9 @@ impl SendReviewNotice {
                         (shown.metadata->>'distance_m')::float8 AS distance_m,
                         jsonb_build_object(
                             'line', shown.preview,
-                            'places', ARRAY(SELECT jsonb_build_array(place->'lon',place->'lat',
-                                                NOT EXISTS (SELECT FROM jsonb_array_elements(base.metadata->'places') old
-                                                            WHERE old = place))
+                            'places', ARRAY(SELECT jsonb_build_array(place->'lon',place->'lat',place->'kind',
+                                                CASE WHEN EXISTS (SELECT FROM jsonb_array_elements(base.metadata->'places') old
+                                                                   WHERE old = place) THEN 'same' ELSE 'changed' END)
                                             FROM jsonb_array_elements(shown.metadata->'places') place),
                             'photos', ARRAY(SELECT jsonb_build_array(f.lon,f.lat,
                                                 base.id IS NULL OR f.edition=shown.id OR

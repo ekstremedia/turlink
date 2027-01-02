@@ -14,6 +14,7 @@
         "build:sw": "vp build --config vite.sw.config.ts",
         "lint:openapi": "redocly lint resources/openapi/v1.json",
         "icons": "node bin/make-gpx-icons.mjs",
+        "place-icons": "node bin/make-place-icons.mjs",
         "share-image": "node bin/make-share-image.mjs",
         "build": "npm run build:wasm && vp build && npm run build:sources && npm run build:api-docs && npm run build:sw",
         "types:check": "vue-tsc --noEmit",

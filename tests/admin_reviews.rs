@@ -16,6 +16,8 @@ mod backfill_reported_lines;
 #[path = "support/review_mail.rs"]
 mod review_mail;
 
+use std::collections::HashSet;
+
 use app::community_mail::{ReviewNotice, SendReviewNotice};
 use app::support::{Locale, map_link};
 use laravel::testing::TestResponse;
@@ -1707,13 +1709,12 @@ async fn a_route_edit_has_a_private_review_and_a_localized_diff_for_both_partici
         assert!(notice.html().unwrap().contains("<ul"), "the changes are a list");
         assert!(!notice.html().unwrap().contains("<b>WC</b>"));
         let bytes = pictures(notice, "summit.jpg")[0].bytes().await?;
-        let mut reader = png::Decoder::new(std::io::Cursor::new(bytes)).read_info().unwrap();
-        let mut pixels = vec![0; reader.output_buffer_size().unwrap()];
-        reader.next_frame(&mut pixels).unwrap();
-        assert!(pixels.contains(&6), "missing new place marker");
-        assert!(pixels.contains(&14), "existing place should be muted");
-        assert!(pixels.contains(&7), "missing new public photo marker");
-        assert!(pixels.contains(&15), "existing photo should be muted");
+        let colours = colours(&bytes);
+        assert!(colours.contains(&TOILET), "missing new place marker");
+        assert!(colours.contains(&calm(PARKING)), "existing place should be muted");
+        assert!(!colours.contains(&PARKING), "existing place should be muted");
+        assert!(colours.contains(&CAMERA), "missing new public photo marker");
+        assert!(colours.contains(&calm(CAMERA)), "existing photo should be muted");
         for body in [notice.html().unwrap(), notice.text().unwrap()] {
             assert!(!body.contains("• Added"), "automatic summary repeated");
             assert_eq!(body.matches("Bridge").count(), 1);
@@ -1754,14 +1755,34 @@ async fn a_route_edit_has_a_private_review_and_a_localized_diff_for_both_partici
     assert!(sent.last().unwrap().has_to(&owner.user.email));
     // On the next, title-only revision, the same pins and line are now context.
     let bytes = sent.last().unwrap().attachments()[0].bytes().await?;
-    let mut reader = png::Decoder::new(std::io::Cursor::new(bytes)).read_info().unwrap();
-    let mut pixels = vec![0; reader.output_buffer_size().unwrap()];
-    reader.next_frame(&mut pixels).unwrap();
-    for colour in [3, 6, 7] {
-        assert!(!pixels.contains(&colour));
-        assert!(pixels.contains(&(colour + 8)));
+    let colours = colours(&bytes);
+    for colour in [LINE, TOILET, PARKING, CAMERA] {
+        assert!(!colours.contains(&colour));
+        assert!(colours.contains(&calm(colour)));
     }
     Ok(())
+}
+
+/// What the picture in a mail is drawn with. The places have the colours of the map (`resources/js/place-icons.ts`).
+const LINE: [u8; 3] = [207, 63, 64];
+const CAMERA: [u8; 3] = [114, 45, 132];
+const TOILET: [u8; 3] = [0x11, 0x64, 0x5b];
+const PARKING: [u8; 3] = [0x20, 0x53, 0xb8];
+
+/// The colour of what is only there for context.
+fn calm(colour: [u8; 3]) -> [u8; 3] {
+    let paper = [232, 240, 227];
+    std::array::from_fn(|i| ((45 * u16::from(colour[i]) + 55 * paper[i]) / 100) as u8)
+}
+
+/// Every colour that a picture really uses.
+fn colours(png: &[u8]) -> HashSet<[u8; 3]> {
+    let mut decoder = png::Decoder::new(std::io::Cursor::new(png));
+    decoder.set_transformations(png::Transformations::EXPAND);
+    let mut reader = decoder.read_info().unwrap();
+    let mut pixels = vec![0; reader.output_buffer_size().unwrap()];
+    reader.next_frame(&mut pixels).unwrap();
+    pixels.as_chunks::<3>().0.iter().copied().collect()
 }
 
 /// A retained public walk can still receive reviewed corrections without assigning a new owner.
