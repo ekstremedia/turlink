@@ -245,7 +245,7 @@ async fn a_tool_page_sends_only_the_texts_it_shows(app: Application) {
     // The viewer's texts, its error messages and its units: all of them before a file is opened,
     // because opening a file must not ask the network for more. Nothing of the head or the landing page.
     assert!(keys.contains(&"gpx.title") && keys.contains(&"gpx.error.not_gpx") && keys.contains(&"units.metres"));
-    // The shared title, description and place tools work offline. Account and publication texts stay out.
+    // The shared title, description, place tools and trim slider work offline. Account and publication texts stay out.
     let toolbar = [
         "trip.story.parking",
         "trip.story.bus",
@@ -283,6 +283,27 @@ async fn a_tool_page_sends_only_the_texts_it_shows(app: Application) {
         "trip.page.place_moved",
         "trip.page.place_changed",
         "trip.page.removed",
+        // The slider of the Trim tool, without the words for a cut that is saved for good.
+        "trim.label",
+        "trim.kept",
+        "trim.distance",
+        "trim.time",
+        "trim.ascent",
+        "trim.profile_speed",
+        "trim.profile_height",
+        "trim.from",
+        "trim.to",
+        "trim.from_handle",
+        "trim.to_handle",
+        "trim.at",
+        "trim.from_back",
+        "trim.from_on",
+        "trim.to_back",
+        "trim.to_on",
+        "trim.lost",
+        "trim.nothing",
+        "trim.failed",
+        "trim.cancel",
         "map.tools.zoom_in",
         "map.tools.zoom_out",
         "nav.home_label",

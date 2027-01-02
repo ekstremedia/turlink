@@ -103,6 +103,10 @@
     color: var(--primary-text);
     background: var(--primary);
 }
+/* Trim stands beside the pin. */
+.drawing-dock [data-edit='trim'] {
+    margin-left: 4px;
+}
 /* Keep captions inside the map, even at the two ends of a phone's dock. */
 .point-dock button[data-caption]::after {
     --reach: 14px;
@@ -220,7 +224,7 @@
 .drawing-dock button:has(.dock-label) {
     padding: 0 14px;
 }
-.map-host [data-edit='add-place'] {
+.map-host :is([data-edit='add-place'], [data-edit='trim']) {
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -238,7 +242,7 @@
 .map-host [data-edit='add-place'][aria-expanded='true']::after {
     display: none;
 }
-.map-host [data-edit='add-place']:is(:hover, [aria-expanded='true']):not(:disabled) {
+.map-host :is([data-edit='add-place'], [data-edit='trim']):is(:hover, [aria-expanded='true']):not(:disabled) {
     color: var(--accent);
     box-shadow: inset 0 0 0 1px currentColor;
 }
@@ -249,7 +253,7 @@
     border-radius: 14px;
     color: var(--ink);
 }
-.map-history:has([data-edit='add-place']),
+.map-history:has([data-edit='add-place'], [data-edit='trim']),
 :is(.map-only, .map-host:fullscreen, .kart3d-fullscreen-fallback) .map-history {
     display: flex;
 }
@@ -258,7 +262,8 @@
     top: 8px;
     padding: 0;
     border-radius: 12px;
-    & > :not([data-edit='add-place']) {
+    gap: 6px;
+    & > :not([data-edit='add-place'], [data-edit='trim']) {
         display: none;
     }
 }
