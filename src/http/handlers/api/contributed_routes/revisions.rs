@@ -1,126 +1,45 @@
-//! Collaborative edits use only the visible, approved version. Private source material is never read.
+//! A published route opened for a change, and the public history of it. Private source material is never read.
 use super::*;
 use crate::http::handlers::api::route_answers::public_id;
 use crate::support::community::present_changes;
 
-/// Open the complete public geometry, including all heights and markers, in the GPX editor.
-pub async fn edit(_user: Authenticated<User>, Params(id): Params<String>) -> laravel::Result<Response> {
-    laravel::abort_if(
-        !laravel::feature::active(crate::features::contributed_routes_open).await?,
-        403,
-    )?;
+/// Open the complete public geometry, including all heights and markers, in the GPX editor. What the person already
+/// suggested and nobody has looked at comes along, so that it is not suggested twice.
+pub async fn edit(Authenticated(user): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<Response> {
+    require_open().await?;
     let id = public_id(&id)?;
-    let (body, pending) = db::query!(
-        "SELECT jsonb_build_object('id', r.id, 'version_id', p.id::text, 'revision', p.revision,
+    let sender = user.id;
+    let body = db::query!(
+        "SELECT jsonb_build_object('id', p.route_id, 'version_id', p.id::text, 'revision', p.revision,
                    'route', CASE WHEN p.metadata->'credit' IS NULL THEN p.snapshot - 'editor'
                        ELSE (p.snapshot - 'editor') || jsonb_build_object('credit', route_credit(p.metadata->'credit', true))
-                   END), latest.status = 'pending'
-           FROM public_contributed_routes p JOIN contributed_routes r ON r.id = p.route_id
-           JOIN contributed_route_versions latest ON latest.id = r.latest_version
-          WHERE r.id = {id}"
+                   END,
+                   'suggestions', (SELECT coalesce(jsonb_agg(jsonb_build_object('id', s.id,
+                           'created_at', s.created_at AT TIME ZONE 'UTC', 'changes', s.outline) ORDER BY s.id), '[]')
+                       FROM route_suggestions s
+                      WHERE s.route_id = p.route_id AND s.status = 'pending' AND s.submitted_by = {sender}))
+           FROM public_contributed_routes p WHERE p.route_id = {id}"
     )
-    .select_one_as::<(Value, bool)>()
+    .scalar::<Value>()
     .await?
     .or_abort(404)?;
-    laravel::abort_if(pending, 409)?;
     Ok(private_json(StatusCode::OK, body))
 }
 
-/// Queue an attributed edit without changing the route's owner or its published pointer.
+/// Suggest a change to anybody's published route. It changes neither the route nor its owner until it is approved.
 pub async fn store(
     Authenticated(user): Authenticated<User>,
     Params(id): Params<String>,
     request: Request,
 ) -> laravel::Result<Response> {
-    submit(user, Target::Amend(public_id(&id)?), body(&request)?).await
-}
-
-/// Fields that belong to the original walk are not editable by a contributor.
-pub(super) struct Base {
-    /// The published revision the contributor started from.
-    pub(super) revision: i64,
-    /// The published route, including the original walk’s details that the edit must preserve.
-    pub(super) snapshot: Value,
-}
-
-impl Base {
-    /// Serialize against approval, withdrawal and other submissions before reading the current pointers.
-    pub(super) async fn resolve(input: &mut Submission, id: Uuid) -> laravel::Result<Self> {
-        if input.changes.trim().is_empty()
-            || !input.show_author
-            || input.trip_id.is_some()
-            || input.trip_revision.is_some()
-            || input.plan_id.is_some()
-            || input.plan_revision.is_some()
-            || input.from_index.is_some()
-            || input.to_index.is_some()
-            || input.month.is_some()
-            || input.walked_on.is_some()
-            || input.duration_s.is_some()
-        {
-            invalid!("changes" => "api.error.invalid");
-        }
-        db::query!("SELECT id FROM contributed_routes WHERE id = {id} AND published_version IS NOT NULL FOR UPDATE")
-            .scalar::<Uuid>()
-            .await?
-            .or_abort(404)?;
-        let (revision, snapshot, pending) = db::query!(
-            "SELECT p.revision, p.snapshot, latest.status = 'pending'
-               FROM public_contributed_routes p JOIN contributed_routes r ON r.id = p.route_id
-               JOIN contributed_route_versions latest ON latest.id = r.latest_version
-              WHERE r.id = {id}"
-        )
-        .select_one_as::<(i64, Value, bool)>()
-        .await?
-        .or_abort(404)?;
-        laravel::abort_if(input.revision.or_abort(422)? != revision, 412)?;
-        laravel::abort_if(pending, 409)?;
-        laravel::abort_if(snapshot["licence"] != input.licence, 422)?;
-        let original = RouteData::deserialize(&snapshot)?;
-        input.route.inherit(&original);
-        input.route.validate()?;
-        // GPX represents an omitted label as either an empty string or null. Keep unchanged places identical.
-        for place in &mut input.route.places {
-            if let Some(stored) = original.places.iter().find(|p| {
-                place.kind == p.kind
-                    && place.lat == p.lat
-                    && place.lon == p.lon
-                    && place.name.as_deref().unwrap_or_default() == p.name.as_deref().unwrap_or_default()
-                    && place.note.as_deref().unwrap_or_default() == p.note.as_deref().unwrap_or_default()
-            }) {
-                place.name.clone_from(&stored.name);
-                place.note.clone_from(&stored.note);
-            }
-        }
-        input.changes = input.changes.trim().to_owned();
-        Ok(Self { revision, snapshot })
-    }
-
-    /// Only a change confined to public places may be made without having walked the route.
-    pub(super) fn apply(&self, snapshot: &mut Value, editor: &str, walked: bool) -> laravel::Result<()> {
-        let route_fields = [
-            "title",
-            "description",
-            "segments",
-            "activity",
-            "grade",
-            "finish",
-            "months",
-            "suitable",
-            "access",
-        ];
-        let route_changed = route_fields.iter().any(|key| self.snapshot[key] != snapshot[key]);
-        if route_changed && !walked {
-            invalid!("walked" => "api.error.invalid");
-        }
-        // Describing an edit alone must not earn a new byline.
-        laravel::abort_if(!route_changed && self.snapshot["places"] == snapshot["places"], 409)?;
-        for key in ["author", "month", "walked_on", "duration_s"] {
-            snapshot[key] = self.snapshot[key].clone();
-        }
-        snapshot["editor"] = json!(editor);
-        Ok(())
-    }
+    let (id, mut input) = (public_id(&id)?, body::<Submission>(&request)?);
+    require_open().await?;
+    input.validate(true)?;
+    db::transaction(async |_| {
+        lock(&user).await?;
+        suggestions::send(&user, input, id, suggestions::Sender::Anybody, None).await
+    })
+    .await
 }
 
 /// The next page starts strictly before the last ordinal already seen.
@@ -136,7 +55,8 @@ pub async fn index(Params(id): Params<String>, Query(query): Query<History>) -> 
     let mut rows = db::query!(
         "SELECT jsonb_build_object('revision', v.revision,
                  'published_at', coalesce(v.reviewed_at, v.updated_at) AT TIME ZONE 'UTC',
-                 'editor', CASE WHEN v.base_revision IS NOT NULL THEN
+                 'editor', CASE WHEN v.base_revision IS NOT NULL
+                                AND (v.metadata->'editor' IS NOT NULL OR v.submitted_by IS DISTINCT FROM r.owner_id) THEN
                                  CASE WHEN e.banned_at IS NULL THEN v.metadata->>'editor' END
                                WHEN p.metadata->>'author' = v.metadata->>'author' THEN v.metadata->>'author' END,
                  'changes', coalesce(v.metadata->>'changes', ''), 'locale', v.locale)

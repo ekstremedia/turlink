@@ -14,9 +14,12 @@ use laravel::view::data;
 use crate::http::handlers::admin::reviews;
 use crate::mail::Header;
 use crate::support::public_pages::PublicPage;
+use crate::support::route_changes::{self, Place};
+use crate::support::route_suggestions::{self, Read};
 use crate::support::{Locale, community, map_link};
 
-/// A new or revised route gets a submitter receipt and independent administrator alerts after commit.
+/// A new route, or a suggestion for a published one, gets a submitter receipt and independent administrator alerts after
+/// commit. The two kinds share their numbers, so a job needs to name only one.
 pub async fn submitted(version_id: i64) -> laravel::Result<()> {
     schedule(Some(version_id), None, "pending").await
 }
@@ -26,7 +29,8 @@ pub async fn reported(id: Uuid) -> laravel::Result<()> {
     schedule(None, Some(id), "pending").await
 }
 
-/// Notify the submitter of the decision, and the owner once an edit is public.
+/// Notify the submitter of the decision, and the owner once an edit is public. The number is that of the new version when
+/// something was published, and otherwise of what was sent.
 pub(crate) async fn decided(version: i64, status: &'static str) -> laravel::Result<()> {
     schedule(Some(version), None, status).await
 }
@@ -61,6 +65,9 @@ async fn enqueue(version: Option<i64>, report: Option<Uuid>, status: &'static st
                JOIN users u ON u.id = CASE WHEN v.base_revision IS NULL THEN r.owner_id ELSE v.submitted_by END
               WHERE v.id = {version} AND u.banned_at IS NULL
              UNION ALL
+             SELECT u.id, 'received' FROM route_suggestions s JOIN users u ON u.id = s.submitted_by
+              WHERE s.id = {version} AND u.banned_at IS NULL
+             UNION ALL
              SELECT u.id, 'received' FROM route_reports p JOIN users u ON u.id=p.owner_id
               WHERE p.id={report}::uuid AND u.banned_at IS NULL"
         )
@@ -75,7 +82,10 @@ async fn enqueue(version: Option<i64>, report: Option<Uuid>, status: &'static st
                 AND (v.base_revision IS NULL OR {status} IN ('accepted', 'removed'))
              UNION
              SELECT submitted_by, {status}::text FROM contributed_route_versions
-              WHERE id = {version} AND base_revision IS NOT NULL AND submitted_by IS NOT NULL AND {status} <> 'removed'"
+              WHERE id = {version} AND base_revision IS NOT NULL AND submitted_by IS NOT NULL AND {status} <> 'removed'
+             UNION
+             SELECT submitted_by, {status}::text FROM route_suggestions
+              WHERE id = {version} AND submitted_by IS NOT NULL AND {status} = 'rejected'"
         )
         .select_as::<(i64, String)>()
         .await?
@@ -140,8 +150,37 @@ struct Event {
     sender: Option<String>,
     distance_m: Option<f64>,
     preview: Option<Json<preview::Preview>>,
+    places_before: Option<Json<Vec<Place>>>,
+    places: Option<Json<Vec<Place>>>,
+    line_changed: bool,
     amendment: bool,
     changes: Option<Json<changes::Revision>>,
+}
+
+/// A suggestion that waits or was declined, for its sender or an administrator, as the route it would give. The picture
+/// shows what it changes.
+async fn suggestion(id: i64, recipient: i64, alert: bool) -> laravel::Result<Option<Event>> {
+    let held = route_suggestions::find(id, Read::Outline).await?;
+    let Some(held) = held.filter(|held| alert || held.sender == Some(recipient)) else {
+        return Ok(None);
+    };
+    let wanted = held.as_suggested()?;
+    Ok(Some(Event {
+        preview: serde_json::from_value(serde_json::json!({"line": held.preview(), "photos": []}))?,
+        places_before: Some(Json(route_changes::places(&held.now)?)),
+        places: Some(Json(route_changes::places(&wanted)?)),
+        line_changed: held.has_line(),
+        // The owner's own new version is told of as a submission of theirs.
+        amendment: held.editor.is_some(),
+        changes: None,
+        title: wanted["title"].as_str().map(str::to_owned),
+        distance_m: wanted["distance_m"].as_f64(),
+        sender: held.username.filter(|_| alert),
+        locale: held.locale,
+        status: held.status,
+        route_id: held.route,
+        reason: held.reason,
+    }))
 }
 
 #[job(tries = 4, backoff = [10.seconds(), 60.seconds(), 300.seconds()])]
@@ -161,7 +200,7 @@ impl SendReviewNotice {
         let event = if let Some(photos) = &self.photos {
             let ids = serde_json::json!(photos).to_string();
             db::query!("SELECT p.review_locale AS locale,CASE WHEN p.review='accepted' THEN 'photo_approved' ELSE 'photo_declined' END AS status,p.subject AS route_id,r.title,p.review_reason AS reason,
-                        NULL::text AS sender,NULL::float8 AS distance_m,NULL::jsonb AS preview,false AS amendment,NULL::jsonb AS changes
+                        NULL::text AS sender,NULL::float8 AS distance_m,NULL::jsonb AS preview,NULL::jsonb AS places_before,NULL::jsonb AS places,true AS line_changed,false AS amendment,NULL::jsonb AS changes
                         FROM route_photos p LEFT JOIN public_contributed_routes r ON p.target='community' AND r.route_id=p.subject
                         WHERE p.owner_id={recipient} AND (
                             (p.review='rejected' AND p.review_reason IS NOT NULL)
@@ -171,9 +210,9 @@ impl SendReviewNotice {
         } else if let Some(version) = self.version {
             let approved = expected == "accepted";
             let removed = expected == "removed";
-            // A new pending edit does not invalidate an approval notice for the published version.
+            // A later revision does not invalidate the notice of an approval: two can be approved together.
             // On removal only the owner hears about the decision, with the last public preview.
-            db::query!(
+            let event = db::query!(
                 "SELECT CASE WHEN {recipient} = r.owner_id AND v.submitted_by IS DISTINCT FROM r.owner_id
                             THEN coalesce((SELECT x.locale FROM contributed_route_versions x
                                             WHERE x.route_id = r.id AND x.status = 'accepted'
@@ -181,16 +220,13 @@ impl SendReviewNotice {
                                             ORDER BY x.revision DESC LIMIT 1), v.locale)
                             ELSE v.locale END AS locale,
                         CASE WHEN r.removed THEN 'removed' ELSE v.status END AS status,
-                        r.id AS route_id, shown.title, v.reason,
+                        r.id AS route_id, shown.title,
+                        coalesce(v.reason, CASE WHEN s.submitted_by = {recipient} THEN s.reason END) AS reason,
                         CASE WHEN {alert} THEN u.username
                              WHEN {approved} AND v.base_revision IS NOT NULL THEN v.metadata->>'editor' END AS sender,
                         (shown.metadata->>'distance_m')::float8 AS distance_m,
                         jsonb_build_object(
                             'line', shown.preview,
-                            'places', ARRAY(SELECT jsonb_build_array(place->'lon',place->'lat',place->'kind',
-                                                CASE WHEN EXISTS (SELECT FROM jsonb_array_elements(base.metadata->'places') old
-                                                                   WHERE old = place) THEN 'same' ELSE 'changed' END)
-                                            FROM jsonb_array_elements(shown.metadata->'places') place),
                             'photos', ARRAY(SELECT jsonb_build_array(f.lon,f.lat,
                                                 base.id IS NULL OR f.edition=shown.id OR
                                                 (f.updated_at > base.reviewed_at AND f.updated_at <= shown.reviewed_at))
@@ -199,8 +235,10 @@ impl SendReviewNotice {
                                               AND f.lon IS NOT NULL
                                             ORDER BY f.created_at DESC,f.id LIMIT 100)
                         ) AS preview,
-                        v.base_revision IS NOT NULL AND NOT r.removed AS amendment,
-                        CASE WHEN base.id IS NOT NULL THEN jsonb_build_object(
+                        base.metadata->'places' AS places_before, shown.metadata->'places' AS places,
+                        base.id IS NULL OR base.snapshot->'segments' IS DISTINCT FROM v.snapshot->'segments' AS line_changed,
+                        v.base_revision IS NOT NULL AND NOT own_version AND NOT r.removed AS amendment,
+                        CASE WHEN base.id IS NOT NULL AND NOT own_version THEN jsonb_build_object(
                             'before',base.metadata, 'after',v.metadata,
                             'previous',base.revision, 'revision',v.revision,
                             'old_points',ST_NPoints(base.geom), 'points',ST_NPoints(v.geom),
@@ -210,20 +248,27 @@ impl SendReviewNotice {
                    JOIN contributed_route_versions shown ON shown.id = CASE WHEN {removed} THEN r.published_version ELSE v.id END
                    LEFT JOIN users owner ON owner.id = r.owner_id
                    JOIN users u ON u.id = CASE WHEN {removed} OR v.base_revision IS NULL THEN r.owner_id ELSE v.submitted_by END
+                   LEFT JOIN route_suggestions s ON s.subject = r.id AND s.result = v.revision
+                  CROSS JOIN LATERAL (SELECT v.metadata->'editor' IS NULL AND v.submitted_by IS NOT DISTINCT FROM r.owner_id) o(own_version)
                    LEFT JOIN contributed_route_versions base ON {approved} AND base.route_id = r.id
                          AND base.revision = v.base_revision AND base.status = 'accepted'
                   WHERE v.id = {version} AND NOT r.withdrawn AND r.deleted_at IS NULL AND u.banned_at IS NULL AND owner.banned_at IS NULL
-                    AND v.id = CASE WHEN {approved} THEN r.published_version ELSE r.latest_version END
+                    AND CASE WHEN {approved} THEN r.published_version IS NOT NULL AND v.revision >= r.history_from
+                             ELSE v.id = r.latest_version END
                     AND ({alert} OR u.id = {recipient} OR ({approved} AND r.owner_id = {recipient}))"
             )
             .select_one_as::<Event>()
-            .await?
+            .await?;
+            match event {
+                Some(event) => Some(event),
+                None => suggestion(version, recipient, alert).await?,
+            }
         } else {
             let report = self.report;
             db::query!(
                 "SELECT p.locale, p.status, p.route_id, NULL::text AS title, p.reason,
                         NULL::text AS sender, NULL::float8 AS distance_m, NULL::jsonb AS preview,
-                        false AS amendment, NULL::jsonb AS changes
+                        NULL::jsonb AS places_before, NULL::jsonb AS places, true AS line_changed, false AS amendment, NULL::jsonb AS changes
                    FROM route_reports p JOIN users u ON u.id = p.owner_id
                   WHERE p.id = {report}::uuid AND u.banned_at IS NULL AND ({alert} OR p.owner_id = {recipient})"
             )
@@ -259,8 +304,13 @@ impl SendReviewNotice {
             vec![]
         };
         // Only the simplified line and visible marker positions enter the PNG. No trip read or photo bytes.
-        let image = if let Some(Json(preview)) = event.preview.take() {
-            let highlight_line = event.changes.as_ref().is_none_or(|revision| revision.line_changed);
+        let image = if let Some(Json(mut preview)) = event.preview.take() {
+            let highlight_line = event.line_changed;
+            let places = |list: Option<Json<Vec<Place>>>| list.map(|Json(places)| places);
+            preview.mark(
+                places(event.places_before.take()),
+                places(event.places.take()).unwrap_or_default(),
+            );
             let bytes = laravel::task::spawn_blocking(move || preview.render(highlight_line)).await??;
             Some(Attachment::from_bytes(bytes, "turlink.png"))
         } else {

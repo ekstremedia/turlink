@@ -8,6 +8,7 @@ use serde_json::Value;
 use super::{Locale, distance};
 use crate::support::community::change_summary;
 use crate::support::route_changes::{self, Place, Sides, place_changes};
+use crate::support::route_suggestions::editor_note;
 
 /// Approved metadata and the comparison done beside the stored geometry.
 #[derive(Deserialize)]
@@ -83,6 +84,7 @@ impl Revision {
                 locale.t("community.editor.amend_order").to_owned(),
             ));
         }
+        // The recipient may read another language than the history was written in. Free-form explanations stay as they are.
         let mut summary = change_summary(new["changes"].as_str().unwrap_or_default());
         if !items.is_empty()
             && let Some(note) = editor_note(&summary)
@@ -98,39 +100,6 @@ impl Revision {
             items,
         }
     }
-}
-
-// Submission.vue stores localized automatic history, a blank line, then the optional personal note.
-// The recipient may use a different language. Leave free-form and legacy explanations intact.
-fn editor_note(text: &str) -> Option<&str> {
-    let (history, note) = text.split_once("\n\n").unwrap_or((text, ""));
-    let generated = Locale::ALL.into_iter().any(|lang| {
-        !history.is_empty()
-            && history.lines().all(|line| {
-                if let Some(bullet) = line.strip_prefix("• ") {
-                    return [
-                        "community.editor.amend_added",
-                        "community.editor.amend_edited",
-                        "community.editor.amend_moved",
-                        "community.editor.amend_removed",
-                    ]
-                    .iter()
-                    .any(|key| {
-                        lang.t(key)
-                            .split_once("{items}")
-                            .is_some_and(|(start, end)| bullet.starts_with(start) && bullet.ends_with(end))
-                    });
-                }
-                lang.t("community.editor.amend_more")
-                    .split_once("{count}")
-                    .is_some_and(|(start, end)| {
-                        line.strip_prefix(start)
-                            .and_then(|s| s.strip_suffix(end))
-                            .is_some_and(|n| n.parse::<usize>().is_ok())
-                    })
-            })
-    });
-    generated.then_some(note)
 }
 
 fn describe(locale: Locale, field: &str, value: &Value) -> String {

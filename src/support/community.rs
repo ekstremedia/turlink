@@ -121,22 +121,21 @@ fn require_revision(asked: &str, current: i64) -> laravel::Result<()> {
     Ok(())
 }
 
-/// The places a version in review adds to a public route, or puts somewhere new. With an account, only what that person sent
-/// in: nobody but the sender and an administrator may know of them.
+/// The places that suggestions in review add to a public route, or put somewhere new. With an account, only what that
+/// person sent in: nobody but the sender and an administrator may know of them.
 pub(crate) async fn suggested_places(route: Uuid, sender: Option<i64>) -> laravel::Result<Vec<Value>> {
     db::query!(
-        "SELECT jsonb_build_object('kind', s.place->'kind', 'name', s.place->'name', 'note', s.place->'note',
-                                   'lon', s.place->'lon', 'lat', s.place->'lat')
-           FROM contributed_routes r JOIN contributed_route_versions v ON v.id = r.latest_version
-           JOIN public_contributed_routes p ON p.route_id = r.id
-           LEFT JOIN users e ON e.id = v.submitted_by
-          CROSS JOIN LATERAL jsonb_array_elements(v.metadata->'places') WITH ORDINALITY s(place, position)
-          WHERE r.id = {route} AND v.status = 'pending' AND e.banned_at IS NULL
-            AND (v.base_revision IS NULL OR v.submitted_by IS NOT NULL)
-            AND ({sender}::bigint IS NULL OR coalesce(v.submitted_by, r.owner_id) = {sender})
+        "SELECT jsonb_build_object('kind', c.place->'kind', 'name', c.place->'name', 'note', c.place->'note',
+                                   'lon', c.place->'lon', 'lat', c.place->'lat')
+           FROM route_suggestions s JOIN public_contributed_routes p ON p.route_id = s.route_id
+           JOIN users e ON e.id = s.submitted_by
+          CROSS JOIN LATERAL (SELECT change->'place'->'after', n
+                                FROM jsonb_array_elements(s.outline) WITH ORDINALITY list(change, n)) c(place, n)
+          WHERE s.route_id = {route} AND s.status = 'pending' AND e.banned_at IS NULL
+            AND ({sender}::bigint IS NULL OR s.submitted_by = {sender}) AND jsonb_typeof(c.place) = 'object'
             AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(p.metadata->'places') o(place)
-                             WHERE o.place->'lon' = s.place->'lon' AND o.place->'lat' = s.place->'lat')
-          ORDER BY s.position"
+                             WHERE o.place->'lon' = c.place->'lon' AND o.place->'lat' = c.place->'lat')
+          ORDER BY s.id, c.n"
     )
     .select_as::<Value>()
     .await

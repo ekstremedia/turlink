@@ -17,27 +17,32 @@ async fn author_edits_require_a_live_credit_and_an_approved_public_revision(app:
     edit["revision"] = json!(1);
     edit["month"] = Value::Null;
     edit["duration_s"] = Value::Null;
-    site.post(&editor, &format!("/contributed-routes/{id}/revisions"), edit)
-        .await
-        .assert_ok();
+    let sent = site
+        .post(&editor, &format!("/contributed-routes/{id}/revisions"), edit)
+        .await;
+    sent.assert_ok();
     let pending = author_page(&app, &anchor, "").await;
     assert_eq!(pending["stats"]["edits"], 0);
     assert_eq!(pending["edits"], json!([]));
 
+    let version = approve_suggestion(&app, &sent).await?;
     db::query!(
-        "UPDATE contributed_route_versions SET status='accepted', reviewed_at='2025-06-01', reason='private review'
-         WHERE route_id={id}::uuid AND revision=2"
+        "UPDATE contributed_route_versions SET reviewed_at='2025-06-01', reason='private review' WHERE id={version}"
     )
     .statement()
     .await?;
-    db::query!("UPDATE contributed_routes SET published_version=latest_version WHERE id={id}::uuid")
-        .statement()
-        .await?;
     let history = app.get(format!("/api/routes/{id}/history")).await.json();
     let current = author_page(&app, &anchor, "").await;
     assert_eq!(current["stats"]["edits"], 1);
     assert_eq!(history["revisions"][0]["editor"], editor.username());
-    assert_eq!(history["revisions"][0]["changes"], "Updated the name");
+    // What the old page could not name is named from what was changed.
+    let changed = Locale::from_code(submission()["locale"].as_str().unwrap()).unwrap();
+    let title = changed.t("community.editor.title").to_lowercase();
+    let line = changed.t("community.editor.amend_edited").replace("{items}", &title);
+    assert_eq!(
+        history["revisions"][0]["changes"],
+        format!("• {line}\n\nUpdated the name")
+    );
     assert_eq!(
         current["edits"],
         json!([{"id":id,"title":"New trail name","revision":2,"published_at":"2025-06-01T00:00:00.000Z",
@@ -123,7 +128,7 @@ async fn author_edits_page_within_public_history_and_do_not_move_to_a_reused_nam
 }
 
 #[laravel::test]
-async fn an_owner_can_repeat_an_update_across_a_hidden_rejected_edit(app: Application) -> laravel::Result<()> {
+async fn an_owner_can_repeat_an_update_beside_another_walkers_edit(app: Application) -> laravel::Result<()> {
     let site = Site::on(&app, Mount::Api);
     let owner = site.person("owner").await?;
     let editor = site.person("editor").await?;
@@ -144,19 +149,19 @@ async fn an_owner_can_repeat_an_update_across_a_hidden_rejected_edit(app: Applic
     update["from_index"] = json!(0);
     update["to_index"] = json!(2);
     update["route"]["title"] = json!("Owner's title");
-    site.put(&owner, &path, update.clone()).await.assert_status(409);
-    db::query!("UPDATE contributed_route_versions SET status='rejected' WHERE route_id={id}::uuid AND revision=2")
-        .statement()
-        .await?;
-    assert_eq!(site.get(&owner, &path).await.json()["revision"], 1);
     let first = site.put(&owner, &path, update.clone()).await;
     first.assert_ok();
-    assert_eq!(first.json()["revision"], 3);
+    assert_eq!(first.json()["revision"], 1);
     let again = site.put(&owner, &path, update.clone()).await;
     again.assert_ok();
     assert_eq!(again.json(), first.json());
+    // The owner hears of their own, and reads nothing of the other.
+    let mine = site.get(&owner, "/contributed-routes").await;
+    assert_eq!(mine.json()["routes"][0]["title"], "Owner's title");
+    assert_eq!(mine.json()["suggestions"], json!([]));
+    assert!(!mine.text().contains("Editor's suggestion"));
 
-    // The editor's private revision was never a valid starting point for the owner's update.
+    // Only what is published is a starting point.
     update["revision"] = json!(2);
     site.put(&owner, &path, update).await.assert_status(412);
     Ok(())

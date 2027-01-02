@@ -131,49 +131,50 @@ async fn a_new_version_that_goes_the_same_way_keeps_the_recorded_numbers(app: Ap
     same(ascent, expected("recorded", "one_way"), "the walk itself");
     let revisions = format!("/contributed-routes/{id}/revisions");
 
+    // The length and the climb of the route as the editor suggests it.
+    let wanted = async |input: Value| {
+        let sent = site.post(&editor, &revisions, input).await;
+        sent.assert_ok();
+        let open = format!("/contributed-routes/{id}/suggestions/{}", sent.json()["suggestion"]);
+        let route = site.get(&editor, &open).await.json()["route"].clone();
+        let number = |key: &str| route[key].as_f64().unwrap();
+        (sent, number("distance_m"), number("ascent_m"))
+    };
+
     // A new parking place moves nothing.
     let mut place = amendment("one_way");
     place["walked"] = json!(false);
     place["route"]["places"] = json!([{"kind":"parking","lon":10.0,"lat":lat_of(0)}]);
-    site.post(&editor, &revisions, place).await.assert_ok();
-    assert_eq!(numbers(&id).await?, (distance, ascent));
+    let (_, length, climbed) = wanted(place).await;
+    assert_eq!((length, climbed), (distance, ascent));
 
     // Walking back is another climb: the line is measured again, and it has no times.
-    db::query!("UPDATE contributed_route_versions SET status='rejected' WHERE route_id={id}::uuid AND revision=2")
-        .statement()
-        .await?;
-    site.post(&editor, &revisions, amendment("return_same_way"))
-        .await
-        .assert_ok();
-    let (back, climbed) = numbers(&id).await?;
-    same(back, distance * 2.0, "there and back");
+    let (there_and_back, length, climbed) = wanted(amendment("return_same_way")).await;
+    same(length, distance * 2.0, "there and back");
     same(climbed, expected("drawn", "return_same_way"), "another finish");
 
     // So is a shorter line.
-    db::query!("UPDATE contributed_route_versions SET status='rejected' WHERE route_id={id}::uuid AND revision=3")
-        .statement()
-        .await?;
     let mut shorter = amendment("one_way");
     shorter["route"]["segments"][0].as_array_mut().unwrap().truncate(31);
-    site.post(&editor, &revisions, shorter).await.assert_ok();
-    let (length, climbed) = numbers(&id).await?;
+    let (_, length, climbed) = wanted(shorter).await;
     assert!(length < distance);
     same(climbed, expected("drawn", "one_way"), "another line");
 
-    // The owner's own new version goes by the same rule.
+    // The owner's own new version goes by the same rule, and so does what is published.
     let mut titled = original;
     for key in ["trip_id", "trip_revision"] {
         titled.as_object_mut().unwrap().remove(key);
     }
     titled["revision"] = json!(1);
     titled["route"]["title"] = json!("A new name");
-    let mine = format!("/contributed-routes/{id}");
-    db::query!("UPDATE contributed_route_versions SET status='rejected' WHERE route_id={id}::uuid AND revision=4")
-        .statement()
-        .await?;
-    // The refused suggestion is the editor's, so the owner still sees the published version.
-    site.put(&owner, &mine, titled).await.assert_ok();
+    let sent = site.put(&owner, &format!("/contributed-routes/{id}"), titled).await;
+    sent.assert_ok();
+    approve_suggestion(&app, &sent).await?;
     assert_eq!(numbers(&id).await?, (distance, ascent));
+    approve_suggestion(&app, &there_and_back).await?;
+    let (length, climbed) = numbers(&id).await?;
+    same(length, distance * 2.0, "there and back");
+    same(climbed, expected("drawn", "return_same_way"), "another finish");
     Ok(())
 }
 

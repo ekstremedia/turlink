@@ -6,6 +6,8 @@ use std::sync::LazyLock;
 
 use serde::Deserialize;
 
+use crate::support::route_changes::{Place, place_changes};
+
 /// Width of the full route illustration, in pixels.
 pub(crate) const WIDTH: usize = 1008;
 /// Height shared by the route illustration and the inset.
@@ -191,8 +193,7 @@ fn ends(pixels: &mut [u8], line: &[Point]) {
 }
 
 /// How a place stands in the version that the picture is about.
-#[derive(Clone, Copy, Deserialize, PartialEq)]
-#[serde(rename_all = "lowercase")]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum State {
     /// As before, for context.
     Same,
@@ -344,13 +345,30 @@ fn make_room(markers: &mut [Marker], fixed: &[Point]) {
 #[derive(Deserialize)]
 pub(crate) struct Preview {
     line: Vec<Point>,
-    // Longitude, latitude, kind and what this revision did to it.
+    // Longitude, latitude, kind and what this revision did to it (`mark`).
+    #[serde(skip)]
     places: Vec<(f64, f64, String, State)>,
     // Longitude, latitude and whether the photo is new in this revision.
     photos: Vec<(f64, f64, bool)>,
 }
 
 impl Preview {
+    /// Put in the route's places, and those that are taken away. Nothing of a place but its kind and position comes along.
+    /// Without places from before, all are new.
+    pub(crate) fn mark(&mut self, before: Option<Vec<Place>>, after: Vec<Place>) {
+        let all_new = before.is_none();
+        let changes = place_changes(before.unwrap_or_default(), after.clone());
+        let changed = |place: &Place| all_new || changes.iter().any(|sides| sides.after.as_ref() == Some(place));
+        let pin = |place: &Place, state| (place.lon, place.lat, place.kind.clone(), state);
+        let shown = after.iter().map(|place| {
+            let state = if changed(place) { State::Changed } else { State::Same };
+            pin(place, state)
+        });
+        let gone = changes.iter().filter(|sides| sides.after.is_none());
+        let gone = gone.filter_map(|sides| sides.before.as_ref());
+        self.places = shown.chain(gone.map(|place| pin(place, State::Removed))).collect();
+    }
+
     /// Encode at twice the display resolution with no source text or location metadata.
     pub(crate) fn render(mut self, highlight_line: bool) -> laravel::Result<Vec<u8>> {
         let length = self.line.len();
@@ -458,6 +476,39 @@ mod tests {
             places,
             photos,
         }
+    }
+
+    #[test]
+    fn a_place_that_is_taken_away_is_marked_by_kind_and_position_only() {
+        let at = |lon: f64, kind: &str, name: &str| Place {
+            kind: kind.into(),
+            lon,
+            lat: 60.,
+            name: Some(name.into()),
+            note: None,
+        };
+        let before = vec![
+            at(10., "bench", ""),
+            at(10.01, "water", "Kilden"),
+            at(10.02, "view", "A"),
+        ];
+        let after = vec![at(10., "bench", ""), at(10.02, "view", "B"), at(10.03, "hut", "")];
+        let mut shown = picture(vec![], vec![]);
+        shown.mark(Some(before), after.clone());
+        let pin = |lon, kind: &str, state| (lon, 60., kind.to_owned(), state);
+        let (same, changed) = (State::Same, State::Changed);
+        assert_eq!(
+            shown.places,
+            [
+                pin(10., "bench", same),
+                pin(10.02, "view", changed),
+                pin(10.03, "hut", changed),
+                pin(10.01, "water", State::Removed)
+            ]
+        );
+        // Of a new route everything is new.
+        shown.mark(None, after);
+        assert!(shown.places.iter().all(|place| place.3 == State::Changed));
     }
 
     fn place(at: Point, kind: &str, state: State) -> (f64, f64, String, State) {

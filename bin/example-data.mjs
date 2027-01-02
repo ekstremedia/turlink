@@ -150,20 +150,14 @@ INSERT INTO route_reports (id, owner_id, route_id, target, category, message, ob
 SELECT gen_random_uuid(), friend, route_id, 'community:' || id, 'obstruction',
        'Et tre har falt over stien. Det går an å gå rundt på venstre side.', current_date - 1, ST_X(middle), ST_Y(middle), 'nb'
   FROM given WHERE NOT EXISTS (SELECT FROM route_reports r WHERE r.route_id = given.route_id AND r.owner_id = friend);
-WITH edit AS (
-    INSERT INTO contributed_route_versions (route_id, revision, base_revision, submitted_by, snapshot, title, folded,
-               activity, geom, preview, follow_line, locale, terms)
-    SELECT route_id, revision + 1, revision, friend,
-           snapshot || jsonb_build_object('editor', :'friend', 'changes', 'La til en rasteplass med benk.',
-               'places', coalesce(snapshot->'places', '[]') || jsonb_build_object('kind', 'bench', 'name', 'Testbenk',
-                   'note', 'Fin plass for en pause.', 'lon', round(ST_X(further)::numeric, 6),
-                   'lat', round(ST_Y(further)::numeric, 6))),
-           title, folded, activity, geom, preview, follow_line, locale, ''
-      FROM given WHERE NOT EXISTS (
-          SELECT FROM contributed_route_versions v WHERE v.route_id = given.route_id AND v.submitted_by = friend)
-    RETURNING id, route_id
-)
-UPDATE contributed_routes c SET latest_version = edit.id, updated_at = now() FROM edit WHERE c.id = edit.route_id;
+INSERT INTO route_suggestions (subject, kind, submitted_by, base_revision, changes, editor, note, locale, terms)
+SELECT route_id, 'walker', friend, revision,
+       jsonb_build_array(jsonb_build_object('place', jsonb_build_object('before', null, 'after',
+           jsonb_build_object('kind', 'bench', 'name', 'Testbenk', 'note', 'Fin plass for en pause.',
+               'lon', round(ST_X(further)::numeric, 6), 'lat', round(ST_Y(further)::numeric, 6))))),
+       :'friend', 'La til en rasteplass med benk.', locale, ''
+  FROM given WHERE NOT EXISTS (
+      SELECT FROM route_suggestions s WHERE s.route_id = given.route_id AND s.submitted_by = friend);
 COMMIT;`;
 
 const admit = `INSERT INTO api_tokens (user_id, token_hash, name, created_at, updated_at)

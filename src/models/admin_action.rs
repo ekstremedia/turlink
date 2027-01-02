@@ -142,17 +142,22 @@ impl AdminAction {
         Ok(())
     }
 
-    /// Link the exact submitted version in the decision's transaction, without copying any of it into the log.
+    /// Link what was decided on in the decision's transaction, without copying any of it into the log: a version, a
+    /// suggestion, or for an approved suggestion both.
     pub(crate) async fn record_route(
         admin_id: u64,
         action: Action,
         user_id: Option<u64>,
-        version: i64,
+        version: Option<i64>,
+        suggestion: Option<i64>,
     ) -> laravel::Result<()> {
         let id = Self::write(admin_id, action, user_id, &[]).await?.id;
-        db::query!("INSERT INTO route_review_actions (action_id, version_id) VALUES ({id}, {version})")
-            .statement()
-            .await?;
+        db::query!(
+            "INSERT INTO route_review_actions (action_id, version_id, suggestion_id)
+             VALUES ({id}, {version}, {suggestion})"
+        )
+        .statement()
+        .await?;
         Ok(())
     }
 

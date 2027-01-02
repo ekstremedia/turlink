@@ -1,6 +1,7 @@
 //! Submission is a copy, never a grant on a private trip. Owners can replace, withdraw or erase it.
-//! Moderation holds a separate pointer to the last accepted revision until another is approved.
+//! Once a route is public, whatever is sent for it is a suggestion (`suggestions`), also from its owner.
 pub mod revisions;
+pub mod suggestions;
 
 use std::collections::BTreeMap;
 
@@ -21,6 +22,7 @@ use super::{is_on, private_json, trips::trip_uuid};
 use crate::models::{StoredFix, Trip, TripPlace, TripPoint, TripPolicy, User};
 use crate::support::community::{climb, untimed};
 use crate::support::route_catalogue::{describe::Activity, fold::fold, review::day};
+use crate::support::route_suggestions;
 
 /// Changing the consent text requires a new version. Old tabs must ask again.
 const TERMS: &str = "2026-12-26-v2";
@@ -31,43 +33,55 @@ pub struct ListQuery {
     for_submission: Option<String>,
 }
 
-/// Show the latest revision's stored overview, even while an earlier version is still on the map.
+/// The person's own routes, and apart from them what they suggested for other people's. A route of theirs says how their
+/// own newest suggestion for it stands, while another walker's is not mentioned.
 pub async fn index(
     Authenticated(user): Authenticated<User>,
     Query(query): Query<ListQuery>,
 ) -> laravel::Result<Response> {
     let open = laravel::feature::active(crate::features::contributed_routes_open).await?;
-    let rows = if open && is_on(query.for_submission.as_deref()) {
-        Vec::new()
-    } else {
-        let owner = user.id;
-        db::query!(
-            "SELECT jsonb_build_object('id', r.id, 'title', v.title, 'revision', v.revision, 'reason', v.reason,
-            'status', CASE WHEN r.removed THEN 'removed' WHEN r.withdrawn THEN 'withdrawn' ELSE v.status END,
+    if open && is_on(query.for_submission.as_deref()) {
+        return Ok(private_json(
+            StatusCode::OK,
+            json!({"open":open,"terms":TERMS,"routes":[]}),
+        ));
+    }
+    let owner = user.id;
+    let routes = db::query!(
+        "SELECT jsonb_build_object('id', r.id, 'title', coalesce(s.title, v.title), 'revision', v.revision,
+            'reason', CASE WHEN s.id IS NULL THEN v.reason ELSE s.reason END,
+            'status', CASE WHEN r.removed THEN 'removed' WHEN r.withdrawn THEN 'withdrawn' ELSE coalesce(s.status, v.status) END,
             'published', r.published_version IS NOT NULL AND NOT r.removed AND NOT r.withdrawn,
-            'preview', v.preview, 'distance_m', v.metadata->'distance_m', 'updated_at', r.updated_at AT TIME ZONE 'UTC')
+            'preview', coalesce(s.overview->'preview', v.preview),
+            'distance_m', coalesce(s.overview->'distance_m', v.metadata->'distance_m'),
+            'updated_at', r.updated_at AT TIME ZONE 'UTC')
+            || CASE WHEN s.id IS NULL THEN '{{}}'::jsonb ELSE jsonb_build_object('suggestion', s.id) END
             FROM owner_route_submissions r JOIN contributed_route_versions v ON v.id = r.visible_version
+            LEFT JOIN route_suggestions s ON s.id = r.suggestion AND NOT r.removed AND NOT r.withdrawn
             WHERE r.owner_id = {owner} ORDER BY r.updated_at DESC, r.id"
-        )
-        .select_as::<Value>()
-        .await?
-    };
+    )
+    .select_as::<Value>()
+    .await?;
+    let suggestions = suggestions::of(owner).await?;
     Ok(private_json(
         StatusCode::OK,
-        json!({"open":open,"terms":TERMS,"routes":rows}),
+        json!({"open":open,"terms":TERMS,"routes":routes,"suggestions":suggestions}),
     ))
 }
 
-/// Return only the submitted line, including for a recording that has since been changed.
+/// Return only the submitted line, including for a recording that has since been changed. Of a public route it is the
+/// published revision, which the next change is made from. `suggestion` is the owner's own one for it.
 pub async fn show(Authenticated(user): Authenticated<User>, Params(id): Params<String>) -> laravel::Result<Response> {
     let (owner, id) = (user.id, trip_uuid(&id)?);
     let route = db::query!(
         "SELECT jsonb_build_object('id', r.id, 'revision', v.revision, 'route',
             CASE WHEN v.metadata->'credit' IS NULL THEN v.snapshot
                  ELSE v.snapshot || jsonb_build_object('credit', route_credit(v.metadata->'credit', true)) END,
-            'reason', v.reason,
-        'status', CASE WHEN r.removed THEN 'removed' WHEN r.withdrawn THEN 'withdrawn' ELSE v.status END)
+            'reason', CASE WHEN s.id IS NULL THEN v.reason ELSE s.reason END,
+        'status', CASE WHEN r.removed THEN 'removed' WHEN r.withdrawn THEN 'withdrawn' ELSE coalesce(s.status, v.status) END)
+            || CASE WHEN s.id IS NULL THEN '{{}}'::jsonb ELSE jsonb_build_object('suggestion', s.id) END
         FROM owner_route_submissions r JOIN contributed_route_versions v ON v.id = r.visible_version
+        LEFT JOIN route_suggestions s ON s.id = r.suggestion AND NOT r.removed AND NOT r.withdrawn
         WHERE r.id = {id} AND r.owner_id = {owner}"
     )
     .scalar::<Value>()
@@ -112,13 +126,26 @@ struct Submission {
     join_gaps: bool,
 }
 
-impl Submission {
-    fn validate(&mut self, target: &Target) -> laravel::Result<()> {
-        // An amendment inherits the published source before validation in Base::resolve.
-        if !matches!(target, Target::Amend(_)) {
-            self.route.credit = None;
-            self.route.validate()?;
-        }
+/// What a route says of itself beside its name, line and places, as it was sent or as it is stored.
+#[derive(Default, Deserialize)]
+#[serde(default)]
+struct Facts {
+    activity: String,
+    grade: String,
+    finish: String,
+    months: Vec<u8>,
+    suitable: Vec<String>,
+    access: String,
+    changes: String,
+    licence: String,
+    month: Option<String>,
+    walked_on: Option<String>,
+    duration_s: Option<i64>,
+}
+
+impl Facts {
+    /// What holds for everything that can become public, also when it is made of several people's changes.
+    fn check(&self, route: &RouteData) -> laravel::Result<()> {
         let today = day(laravel::now().timestamp());
         let valid_day = |s: &str| {
             s.parse::<Date>()
@@ -134,12 +161,7 @@ impl Submission {
         if self.duration_s.is_some_and(|s| !(1..=31_536_000).contains(&s)) {
             invalid!("duration_s" => "api.error.invalid");
         }
-        // Only an edit of the published version can qualify for the places-only exception in Base::apply.
-        if (!self.walked && !matches!(target, Target::Amend(_)))
-            || !self.accepted
-            || self.terms != TERMS
-            || !matches!(self.locale.as_str(), "nb" | "nn" | "en" | "es")
-            || Activity::from_code(&self.activity).is_none()
+        if Activity::from_code(&self.activity).is_none()
             || !matches!(self.grade.as_str(), "easy" | "medium" | "demanding" | "expert")
             || !matches!(self.finish.as_str(), "loop" | "one_way" | "return_same_way")
             || !matches!(self.licence.as_str(), "CC-BY-4.0" | "CC0")
@@ -155,8 +177,32 @@ impl Submission {
             })
             || !text(&self.access, 1000)
             || !text(&self.changes, 1000)
-            || self.route.segments.len() != 1
-            || !(2..=100_000).contains(&self.route.segments[0].len())
+            || route.segments.len() != 1
+            || !(2..=100_000).contains(&route.segments[0].len())
+        {
+            invalid!("submission" => "api.error.invalid");
+        }
+        // Following a loop closes the line. Never send walkers across an arbitrary gap.
+        let points = &route.segments[0];
+        let (x, y, _) = points[0];
+        let (end_x, end_y, _) = points[points.len() - 1];
+        if self.finish == "loop" && distance_between((y, x), (end_y, end_x)) > 50.0 {
+            invalid!("finish" => "api.error.invalid");
+        }
+        Ok(())
+    }
+}
+
+impl Submission {
+    /// An edit takes over the published source first, and its route is checked then (`suggestions::send`).
+    fn validate(&mut self, edit: bool) -> laravel::Result<()> {
+        if !edit {
+            self.route.credit = None;
+            self.route.validate()?;
+        }
+        if !self.accepted
+            || self.terms != TERMS
+            || !matches!(self.locale.as_str(), "nb" | "nn" | "en" | "es")
             || self.trip_id.is_some() && self.plan_id.is_some()
             || self.photo_ids.len() > 30
             || (!self.photo_ids.is_empty() && self.trip_id.is_none() && self.plan_id.is_none())
@@ -165,17 +211,27 @@ impl Submission {
         {
             invalid!("submission" => "api.error.invalid");
         }
+        self.facts().check(&self.route)?;
         for text in self.photo_descriptions.values_mut() {
             *text = super::route_photos::described(text.take())?;
         }
-        // Following a loop closes the line. Never send walkers across an arbitrary gap.
-        let points = &self.route.segments[0];
-        let (x, y, _) = points[0];
-        let (end_x, end_y, _) = points[points.len() - 1];
-        if self.finish == "loop" && distance_between((y, x), (end_y, end_x)) > 50.0 {
-            invalid!("finish" => "api.error.invalid");
-        }
         Ok(())
+    }
+
+    fn facts(&self) -> Facts {
+        Facts {
+            activity: self.activity.clone(),
+            grade: self.grade.clone(),
+            finish: self.finish.clone(),
+            months: self.months.clone(),
+            suitable: self.suitable.clone(),
+            access: self.access.clone(),
+            changes: self.changes.clone(),
+            licence: self.licence.clone(),
+            month: self.month.clone(),
+            walked_on: self.walked_on.clone(),
+            duration_s: self.duration_s,
+        }
     }
 
     /// What the walker sends in, which is all of the public snapshot but the credit and what is worked out from the line.
@@ -242,16 +298,9 @@ impl Submission {
     async fn resolve(&mut self, owner: u64, existing: Option<Uuid>) -> laravel::Result<(i64, Option<Value>)> {
         let (mut revision, mut previous_snapshot) = (1, None);
         if let Some(id) = existing {
-            laravel::abort_if(self.trip_id.is_some() || self.plan_id.is_some(), 422)?;
             let current = previous(owner, id, self.revision.or_abort(422)?).await?.or_abort(404)?;
-            laravel::abort_if(current.removed || current.pending_edit, 409)?;
-            let parent = RouteData::deserialize(&current.snapshot)?;
-            let cut = parent.segments[0].get(self.cut()?).or_abort(422)?;
-            laravel::abort_if(
-                cut != self.route.segments[0] || self.route.places.iter().any(|p| !parent.places.contains(p)),
-                422,
-            )?;
-            self.route.inherit(&parent);
+            laravel::abort_if(current.removed, 409)?;
+            self.shorten(&RouteData::deserialize(&current.snapshot)?)?;
             revision = next_revision(id).await?;
             previous_snapshot = Some(current.snapshot);
         } else if let Some(plan) = self.plan_id {
@@ -267,12 +316,30 @@ impl Submission {
         } else if self.trip_id.is_none() && !matches!(self.route.source.as_str(), "gpx" | "drawing") {
             invalid!("source" => "api.error.invalid");
         }
+        self.credited()?;
+        Ok((revision, previous_snapshot))
+    }
+
+    /// The owner's new version is a piece of the one before, with some of its places.
+    fn shorten(&mut self, parent: &RouteData) -> laravel::Result<()> {
+        laravel::abort_if(self.trip_id.is_some() || self.plan_id.is_some(), 422)?;
+        let cut = parent.segments[0].get(self.cut()?).or_abort(422)?;
+        laravel::abort_if(
+            cut != self.route.segments[0] || self.route.places.iter().any(|p| !parent.places.contains(p)),
+            422,
+        )?;
+        self.route.inherit(parent);
+        Ok(())
+    }
+
+    /// A copy says what was changed, and never gives away more than it was given.
+    fn credited(&self) -> laravel::Result<()> {
         if let Some(credit) = &self.route.credit
             && (self.changes.trim().is_empty() || credit["licence"] != "CC0" && self.licence == "CC0")
         {
             invalid!("changes" => "api.error.invalid");
         }
-        Ok((revision, previous_snapshot))
+        Ok(())
     }
 
     /// Add the credit, any original byline and what the line gives to the content.
@@ -280,7 +347,6 @@ impl Submission {
         &self,
         user: &User,
         mut snapshot: Value,
-        base: Option<&revisions::Base>,
         previous: Option<Value>,
     ) -> laravel::Result<(Prepared, Vec<Uuid>)> {
         // Only a recording has times.
@@ -295,10 +361,6 @@ impl Submission {
         if let Some(credit) = &self.route.credit {
             snapshot["credit"] = credit.clone();
         }
-        if let Some(base) = base {
-            base.apply(&mut snapshot, &user.username, self.walked)?;
-        }
-        let previous = base.map(|base| base.snapshot.clone()).or(previous);
         let prepared = laravel::task::spawn_blocking(move || prepare(trip, snapshot, previous))
             .await?
             .or_abort(422)?;
@@ -396,7 +458,6 @@ struct Previous {
     revision: i64,
     snapshot: Value,
     removed: bool,
-    pending_edit: bool,
     visible_version: i64,
 }
 
@@ -422,11 +483,9 @@ async fn previous(owner: u64, id: Uuid, revision: i64) -> laravel::Result<Option
         return Ok(None);
     }
     let previous = db::query!(
-        "SELECT v.revision, v.snapshot, r.removed, v.id AS visible_version,
-                latest.status = 'pending' AND latest.base_revision IS NOT NULL AS pending_edit
+        "SELECT v.revision, v.snapshot, r.removed, v.id AS visible_version
            FROM contributed_routes r JOIN owner_route_submissions o ON o.id = r.id
            JOIN contributed_route_versions v ON v.id = o.visible_version
-           JOIN contributed_route_versions latest ON latest.id = r.latest_version
         WHERE r.owner_id = {owner} AND r.id = {id} AND r.deleted_at IS NULL"
     )
     .select_one_as::<Previous>()
@@ -437,88 +496,103 @@ async fn previous(owner: u64, id: Uuid, revision: i64) -> laravel::Result<Option
 
 /// Start a new, private review.
 pub async fn store(Authenticated(user): Authenticated<User>, request: Request) -> laravel::Result<Response> {
-    submit(user, Target::New, body(&request)?).await
+    submit(user, None, body(&request)?).await
 }
 
-/// A resubmission can shorten the public copy. It can never reveal a previously hidden end.
+/// A resubmission can shorten the public copy. It can never reveal a previously hidden end. Once the route is public, this
+/// is a suggestion like everybody else's, which may also change what only an owner decides.
 pub async fn update(
     Authenticated(user): Authenticated<User>,
     Params(id): Params<String>,
     request: Request,
 ) -> laravel::Result<Response> {
-    submit(user, Target::Owner(trip_uuid(&id)?), body(&request)?).await
+    submit(user, Some(trip_uuid(&id)?), body(&request)?).await
 }
 
-enum Target {
-    New,
-    Owner(Uuid),
-    Amend(Uuid),
-}
-
-async fn submit(user: User, target: Target, mut input: Submission) -> laravel::Result<Response> {
+/// While the switch is off nobody can send anything.
+async fn require_open() -> laravel::Result<()> {
     laravel::abort_if(
         !laravel::feature::active(crate::features::contributed_routes_open).await?,
         403,
-    )?;
-    input.validate(&target)?;
+    )
+}
+
+/// Versions and suggestions count together. A suggestion that was approved has become a version and is counted once.
+/// Round up the time until the tenth newest leaves the rolling window.
+async fn require_allowance(owner: u64) -> laravel::Result<()> {
+    let wait = db::query!(
+        "SELECT ceil(extract(epoch FROM created_at + interval '24 hours' - now()))::bigint FROM (
+             SELECT v.created_at FROM contributed_route_versions v
+              WHERE v.submitted_by = {owner} AND v.created_at > now() - interval '24 hours'
+                AND NOT EXISTS (SELECT FROM route_suggestions s WHERE s.subject = v.route_id AND s.result = v.revision)
+             UNION ALL
+             SELECT created_at FROM route_suggestions
+              WHERE submitted_by = {owner} AND created_at > now() - interval '24 hours'
+         ) sent ORDER BY created_at DESC OFFSET 9 LIMIT 1"
+    )
+    .scalar::<i64>()
+    .await?;
+    if let Some(seconds) = wait {
+        return Err(laravel::abort(429).with_header("retry-after", seconds.to_string()));
+    }
+    Ok(())
+}
+
+/// Lock the route and say whether everybody can see it now. Waits for a competing review or submission.
+async fn lock_if_public(id: Uuid) -> laravel::Result<bool> {
+    db::query!("SELECT id FROM contributed_routes WHERE id = {id} FOR UPDATE")
+        .scalar::<Uuid>()
+        .await?;
+    Ok(
+        db::query!("SELECT EXISTS (SELECT FROM public_contributed_routes WHERE route_id = {id})")
+            .scalar::<bool>()
+            .await?
+            .unwrap_or_default(),
+    )
+}
+
+/// Whether this is the person's own route and public, so that a new version of it is a suggestion.
+async fn is_published(owner: u64, id: Uuid) -> laravel::Result<bool> {
+    let own = db::query!("SELECT EXISTS (SELECT FROM contributed_routes WHERE id = {id} AND owner_id = {owner})")
+        .scalar::<bool>()
+        .await?
+        .unwrap_or_default();
+    Ok(own && lock_if_public(id).await?)
+}
+
+/// A new route, or a new version of one that nobody else can see yet.
+async fn submit(user: User, existing: Option<Uuid>, mut input: Submission) -> laravel::Result<Response> {
+    require_open().await?;
+    input.validate(false)?;
     let owner = user.id;
     db::transaction(async |_| {
         lock(&user).await?;
-        // An amendment normalizes its public places and change summary before we build the snapshot.
-        let (existing, base) = match target {
-            Target::New => (None, None),
-            Target::Owner(id) => (Some(id), None),
-            Target::Amend(id) => (Some(id), Some(revisions::Base::resolve(&mut input, id).await?)),
+        let published = match existing {
+            Some(id) => is_published(owner, id).await?,
+            None => false,
         };
-        let content = input.content(&user)?;
-        let (revision, previous) = if let Target::Amend(id) = target {
-            (next_revision(id).await?, None)
-        } else {
-            // Before the daily limit or a check of a plan or walk that may have changed since.
-            if let Some(sent) = input.repeated(owner, existing, &content).await? {
-                return Ok(private_json(StatusCode::OK, sent));
-            }
-            input.resolve(owner, existing).await?
-        };
-        let base_revision = base.as_ref().map(|b| b.revision);
-        // Count the submitter's own proposals, including edits to another walker's route.
-        // Round up the time until the tenth newest submission leaves the rolling window.
-        let wait = db::query!(
-            "SELECT ceil(extract(epoch FROM created_at + interval '24 hours' - now()))::bigint
-             FROM contributed_route_versions
-             WHERE submitted_by = {owner} AND created_at > now() - interval '24 hours'
-             ORDER BY created_at DESC OFFSET 9 LIMIT 1"
-        )
-        .scalar::<i64>()
-        .await?;
-        if let Some(seconds) = wait {
-            return Err(laravel::abort(429).with_header("retry-after", seconds.to_string()));
+        // A suggestion asks for it only when the line changed.
+        if !published && !input.walked {
+            invalid!("submission" => "api.error.invalid");
         }
-        let (Prepared {
-            snapshot,
-            geom,
-            preview,
-            follow,
-        }, places) = input.prepare_snapshot(&user, content, base.as_ref(), previous).await?;
+        let content = input.content(&user)?;
+        // Before the daily limit or a check of a plan or walk that may have changed since.
+        if let Some(sent) = input.repeated(owner, existing, &content).await? {
+            return Ok(private_json(StatusCode::OK, sent));
+        }
+        if let Some(id) = existing.filter(|_| published) {
+            return suggestions::send(&user, input, id, suggestions::Sender::Owner, None).await;
+        }
+        let (revision, previous) = input.resolve(owner, existing).await?;
+        require_allowance(owner).await?;
+        let (new, places) = input.prepare_snapshot(&user, content, previous).await?;
         let id = existing.unwrap_or_else(laravel::str::uuid);
-        let title = &input.route.title;
-        let folded = fold(title);
-        let (activity, locale, terms) = (&input.activity, &input.locale, &input.terms);
         if existing.is_none() {
             db::query!("INSERT INTO contributed_routes(id, owner_id) VALUES({id}, {owner})")
                 .statement()
                 .await?;
         }
-        let version = db::query!(
-            "INSERT INTO contributed_route_versions
-             (route_id, revision, snapshot, title, folded, activity, geom, preview, follow_line, locale, terms, submitted_by, base_revision)
-             VALUES({id}, {revision}, {snapshot}::jsonb, {title}, {folded}, {activity},
-             ST_SetSRID(ST_GeomFromGeoJSON({geom}::text), 4326),
-             {preview}::jsonb, {follow}::jsonb, {locale}, {terms}, {owner}, {base_revision}) RETURNING id"
-        )
-        .scalar::<i64>()
-        .await?
-        .or_abort(500)?;
+        let version = store_version(id, revision, new, owner, &input.locale, &input.terms).await?;
         db::query!(
             "UPDATE contributed_routes SET latest_version = {version}, withdrawn = false, updated_at = now()
               WHERE id = {id}"
@@ -532,7 +606,11 @@ async fn submit(user: User, target: Target, mut input: Submission) -> laravel::R
                 _ => laravel::abort!(422),
             };
             let words = json!(input.photo_descriptions);
-            let chosen = super::route_photos::Chosen { photos: &input.photo_ids, descriptions: &words, places: &places };
+            let chosen = super::route_photos::Chosen {
+                photos: &input.photo_ids,
+                descriptions: &words,
+                places: &places,
+            };
             super::route_photos::submit(owner, kind, subject, id, version, chosen).await?;
         }
         crate::community_mail::submitted(version).await?;
@@ -541,8 +619,38 @@ async fn submit(user: User, target: Target, mut input: Submission) -> laravel::R
     .await
 }
 
+/// A version that waits, from the owner of the route.
+async fn store_version(
+    route: Uuid,
+    revision: i64,
+    new: Prepared,
+    owner: u64,
+    locale: &str,
+    terms: &str,
+) -> laravel::Result<i64> {
+    let Prepared {
+        snapshot,
+        geom,
+        preview,
+        follow,
+    } = new;
+    let title = snapshot["title"].as_str().unwrap_or_default().to_owned();
+    let folded = fold(&title);
+    let activity = snapshot["activity"].as_str().unwrap_or_default().to_owned();
+    db::query!(
+        "INSERT INTO contributed_route_versions
+         (route_id, revision, snapshot, title, folded, activity, geom, preview, follow_line, locale, terms, submitted_by)
+         VALUES({route}, {revision}, {snapshot}::jsonb, {title}, {folded}, {activity},
+         ST_SetSRID(ST_GeomFromGeoJSON({geom}::text), 4326),
+         {preview}::jsonb, {follow}::jsonb, {locale}, {terms}, {owner}) RETURNING id"
+    )
+    .scalar::<i64>()
+    .await?
+    .or_abort(500)
+}
+
 struct Prepared {
-    snapshot: String,
+    snapshot: Value,
     geom: String,
     preview: String,
     follow: String,
@@ -603,7 +711,7 @@ fn prepare(trip: turlink_core::Trip, mut snapshot: Value, previous: Option<Value
         .collect();
     let line: Vec<_> = points.iter().map(|p| (p.lon, p.lat)).collect();
     Some(Prepared {
-        snapshot: snapshot.to_string(),
+        snapshot,
         geom: json!({"type":"LineString","coordinates":line}).to_string(),
         preview: serde_json::to_string(&preview).ok()?,
         follow: serde_json::to_string(&follow).ok()?,
@@ -637,7 +745,14 @@ async fn hide(user: User, id: Uuid, Revision { revision }: Revision, erase: bool
             laravel::abort_if(!erase, 404)?;
             return Ok(answer());
         };
-        let visible = current.visible_version;
+        let draft = if erase {
+            None
+        } else {
+            suggestions::keep_draft(user.id, id).await?
+        };
+        // A route that is not public has nothing to suggest for, whoever did.
+        route_suggestions::close(id).await?;
+        let visible = draft.unwrap_or(current.visible_version);
         let next = next_revision(id).await?;
         db::query!(
             "UPDATE contributed_routes SET withdrawn = true, published_version = NULL, updated_at = now(),
@@ -653,14 +768,18 @@ async fn hide(user: User, id: Uuid, Revision { revision }: Revision, erase: bool
             )
             .statement()
             .await?;
+            db::query!("DELETE FROM route_suggestions WHERE route_id = {id}")
+                .delete()
+                .await?;
             db::query!("DELETE FROM contributed_route_versions WHERE route_id = {id}")
                 .delete()
                 .await?;
         } else {
             // A later resubmission clears withdrawn. It must not reopen earlier versions through the log.
             db::query!(
-                "DELETE FROM route_review_actions x USING contributed_route_versions v
-                         WHERE x.version_id = v.id AND v.route_id = {id}"
+                "DELETE FROM route_review_actions
+                  WHERE version_id IN (SELECT id FROM contributed_route_versions WHERE route_id = {id})
+                     OR suggestion_id IN (SELECT id FROM route_suggestions WHERE route_id = {id})"
             )
             .delete()
             .await?;

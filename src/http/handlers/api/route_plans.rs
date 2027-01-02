@@ -9,6 +9,8 @@ use serde_json::{Value, json};
 
 use super::{no_content, private_json, trips::trip_uuid};
 use crate::models::{Standing, User};
+/// Only these values can cross the boundary from the editor to a public place.
+pub(super) use crate::support::route_changes::Place;
 
 /// Decode the JSON document directly. An optional height in a positional triple must stay null, never zero.
 pub(super) fn body<T: DeserializeOwned>(request: &Request) -> laravel::Result<T> {
@@ -26,17 +28,6 @@ pub(super) fn body<T: DeserializeOwned>(request: &Request) -> laravel::Result<T>
 #[serde(deny_unknown_fields)]
 pub(super) struct Revision {
     pub revision: i64,
-}
-
-/// Only these values can cross the boundary from the editor to a public place.
-#[derive(Deserialize, Serialize, PartialEq)]
-#[serde(deny_unknown_fields)]
-pub(super) struct Place {
-    pub kind: String,
-    pub lon: f64,
-    pub lat: f64,
-    pub name: Option<String>,
-    pub note: Option<String>,
 }
 
 /// A source credit is reconstructed from the approved route on copy and inherited on every subsequent write.

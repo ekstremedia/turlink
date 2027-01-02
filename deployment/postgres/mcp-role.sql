@@ -123,6 +123,7 @@ GRANT SELECT (id, email_verified_at, created_at, updated_at, is_admin, banned_at
 -- kept out: route_reports
 -- kept out: route_review_actions
 -- kept out: route_review_receipts
+-- kept out: route_suggestions
 -- kept out: shared_list_receipts
 -- kept out: social_activity
 -- kept out: trip_cells

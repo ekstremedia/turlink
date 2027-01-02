@@ -40,6 +40,30 @@ async fn decide(app: &Application, session: &TestResponse, ids: &[i64], action: 
     post(app, session, "routes", json!({"ids":ids,"action":action})).await
 }
 
+/// The number of what was sent last for a route: the suggestion that waits, or else its newest version.
+async fn newest(route: &str) -> i64 {
+    db::query!(
+        "SELECT coalesce((SELECT max(id) FROM route_suggestions WHERE subject = r.id AND status = 'pending'), latest_version)
+           FROM contributed_routes r WHERE id = {route}::uuid"
+    )
+    .scalar::<i64>()
+    .await
+    .unwrap()
+    .unwrap()
+}
+
+/// Approve what was sent last for a route, and answer the version that everybody sees then.
+async fn approve_newest(app: &Application, session: &TestResponse, route: &str) -> i64 {
+    decide(app, session, &[newest(route).await], "approve_selected")
+        .await
+        .assert_ok();
+    db::query!("SELECT published_version FROM contributed_routes WHERE id = {route}::uuid")
+        .scalar::<i64>()
+        .await
+        .unwrap()
+        .unwrap()
+}
+
 /// A contributor sees only the approved line and cannot edit the uploader's private library or identity.
 #[laravel::test]
 async fn a_public_edit_preserves_owner_approval_history_and_privacy(app: Application) -> laravel::Result<()> {
@@ -58,14 +82,7 @@ async fn a_public_edit_preserves_owner_approval_history_and_privacy(app: Applica
     let open = format!("{path}/edit");
     let submit_path = format!("{path}/revisions");
     let history = format!("/api/routes/{id}/history");
-    let latest = async || {
-        db::query!("SELECT latest_version FROM contributed_routes WHERE id={id}::uuid")
-            .scalar::<i64>()
-            .await
-            .unwrap()
-            .unwrap()
-    };
-    let original = latest().await;
+    let original = newest(id).await;
     site.get(&editor, &open).await.assert_status(404);
     app.get(&history).await.assert_status(404);
     app.get(format!("/account{open}")).await.assert_status(401);
@@ -104,13 +121,11 @@ async fn a_public_edit_preserves_owner_approval_history_and_privacy(app: Applica
     }
     let sent = site.post(&editor, &submit_path, proposal.clone()).await;
     sent.assert_ok();
-    assert_eq!(sent.json(), json!({"id":id, "revision":2}));
-    let next = latest().await;
-    site.post(&owner, &submit_path, proposal.clone())
-        .await
-        .assert_status(409);
+    let next = newest(id).await;
+    assert_eq!(sent.json(), json!({"id":id, "revision":1, "suggestion":next}));
     site.get(&editor, &path).await.assert_status(404);
-    site.get(&owner, &open).await.assert_status(409);
+    // Nobody else is stopped by it, or told of it.
+    assert_eq!(site.get(&owner, &open).await.json(), base);
     site.post(&editor, &format!("{path}/withdraw"), json!({"revision":2}))
         .await
         .assert_status(404);
@@ -147,8 +162,15 @@ async fn a_public_edit_preserves_owner_approval_history_and_privacy(app: Applica
     assert_eq!(details["route"]["duration_s"], 3817);
     assert_eq!(details["route"]["walked_on"], "2025-02-20");
     decide(&app, &session, &[next], "approve").await.assert_ok();
-    site.post(&editor, &submit_path, proposal).await.assert_status(412);
-    let approved = post(&app, &session, "details", json!({"published":next})).await.json();
+    // An answer that was lost is asked for again, also after the decision.
+    assert_eq!(
+        site.post(&editor, &submit_path, proposal).await.json()["suggestion"],
+        next
+    );
+    let published = newest(id).await;
+    let approved = post(&app, &session, "details", json!({"published":published}))
+        .await
+        .json();
     assert_eq!(approved["previous"], details["previous"]);
     assert_eq!(approved["route"], details["route"]);
     let community = app.get(format!("/api/routes/{id}")).await.json()["community"].clone();
@@ -159,7 +181,21 @@ async fn a_public_edit_preserves_owner_approval_history_and_privacy(app: Applica
     let log = app.get(&history).await.json();
     assert_eq!(log["revisions"][0]["editor"], editor.username());
     assert_eq!(log["revisions"][1]["editor"], owner.username());
-    assert_eq!(log["revisions"][0]["changes"], "Add a toilet and correct the bend");
+    let es = |key: &str, items: &str| Locale::Es.t(key).replace("{items}", &items.to_lowercase());
+    assert_eq!(
+        log["revisions"][0]["changes"],
+        format!(
+            "• {}\n• {}\n\nAdd a toilet and correct the bend",
+            Locale::Es.t("community.editor.amend_added").replace(
+                "{items}",
+                &format!("{} (Facilities)", Locale::Es.t("trip.story.toilet").to_lowercase())
+            ),
+            es(
+                "community.editor.amend_edited",
+                Locale::Es.t("community.editor.amend_line")
+            ),
+        )
+    );
     assert_eq!(log["revisions"][0]["locale"], "es");
     assert_eq!(log["more"], false);
     assert!(!log.to_string().contains("Open daily"));
@@ -297,9 +333,18 @@ async fn only_place_changes_can_skip_the_walk_declaration(app: Application) -> l
     for (field, value) in [
         ("/accepted", json!(false)),
         ("/terms", json!("expired")),
+        ("/route/segments/0/1/2", json!(24.0)),
+    ] {
+        let mut mixed = edit.clone();
+        *mixed.pointer_mut(field).unwrap() = value;
+        site.post(&editor, &path, mixed).await.assert_status(422);
+    }
+
+    // What the route is called and said to be can be corrected by whoever knows it.
+    let mut facts = edit.clone();
+    for (field, value) in [
         ("/route/title", json!("New title")),
         ("/route/description", json!("New description")),
-        ("/route/segments/0/1/2", json!(24.0)),
         ("/activity", json!("cycling")),
         ("/grade", json!("easy")),
         ("/finish", json!("return_same_way")),
@@ -307,10 +352,11 @@ async fn only_place_changes_can_skip_the_walk_declaration(app: Application) -> l
         ("/suitable", json!([])),
         ("/access", json!("Train")),
     ] {
-        let mut mixed = edit.clone();
-        *mixed.pointer_mut(field).unwrap() = value;
-        site.post(&editor, &path, mixed).await.assert_status(422);
+        *facts.pointer_mut(field).unwrap() = value;
     }
+    site.post(&editor, &path, facts).await.assert_ok();
+    let taken_back = format!("/contributed-routes/{id}/suggestions/{}/withdraw", newest(&id).await);
+    site.post(&editor, &taken_back, json!({})).await.assert_ok();
 
     let mut moved = toilet.clone();
     moved["lon"] = json!(10.004);
@@ -318,9 +364,8 @@ async fn only_place_changes_can_skip_the_walk_declaration(app: Application) -> l
     renamed["name"] = json!("West");
     for (index, places) in [
         json!([parking, toilet]),
-        json!([toilet, parking]),
-        json!([moved, parking]),
-        json!([renamed, parking]),
+        json!([parking, moved]),
+        json!([parking, renamed]),
         json!([parking]),
     ]
     .into_iter()
@@ -329,15 +374,16 @@ async fn only_place_changes_can_skip_the_walk_declaration(app: Application) -> l
         edit["revision"] = json!(index + 1);
         edit["route"]["places"] = places;
         site.post(&editor, &path, edit.clone()).await.assert_ok();
-        let version = db::query!("SELECT latest_version FROM contributed_routes WHERE id={id}::uuid")
-            .scalar::<i64>()
-            .await?
-            .unwrap();
+        let version = newest(&id).await;
         let details = post(&app, &session, "details", json!({"version":version})).await.json();
         assert_eq!(details["route"]["places"], edit["route"]["places"]);
         assert!(details["route"].get("walked").is_none());
         assert_eq!(details["route"]["walked_on"], details["previous"]["walked_on"]);
         decide(&app, &session, &[version], "approve_selected").await.assert_ok();
+        // A suggestion is a list of changes, and the order of the places is none.
+        edit["revision"] = json!(index + 2);
+        edit["route"]["places"].as_array_mut().unwrap().reverse();
+        site.post(&editor, &path, edit.clone()).await.assert_status(409);
     }
     Ok(())
 }
@@ -359,11 +405,7 @@ async fn refusal_or_loss_of_an_editor_never_takes_down_the_uploaders_route(app: 
         site.post(&editor, &format!("{path}/revisions"), proposal.clone())
             .await
             .assert_ok();
-        db::query!("SELECT latest_version FROM contributed_routes WHERE id={id}::uuid")
-            .scalar::<i64>()
-            .await
-            .unwrap()
-            .unwrap()
+        newest(&id).await
     };
     let rejected = offer().await;
     post(
@@ -421,15 +463,12 @@ async fn a_new_publication_starts_its_own_history_even_after_the_previous_editor
     update["to_index"] = json!(2);
     let sent = site.put(&owner, &path, update).await;
     sent.assert_ok();
-    assert_eq!(sent.json()["revision"], 3);
-    let next = db::query!("SELECT latest_version FROM contributed_routes WHERE id={id}::uuid")
-        .scalar::<i64>()
-        .await?
-        .unwrap();
+    assert_eq!(sent.json()["revision"], 2);
+    let next = newest(&id).await;
     decide(&app, &session, &[next], "approve_selected").await.assert_ok();
     let history = app.get(format!("/api/routes/{id}/history")).await.json();
     assert_eq!(history["revisions"].as_array().unwrap().len(), 1);
-    assert_eq!(history["revisions"][0]["revision"], 3);
+    assert_eq!(history["revisions"][0]["revision"], 2);
     Ok(())
 }
 
@@ -638,10 +677,11 @@ async fn the_log_opens_the_acted_on_version_read_only_and_loses_access_on_withdr
     assert_eq!(detail["route"]["title"], "First title");
     assert_eq!(detail["route"]["places"][0]["note"], "Note for preview");
     assert!(detail["previous"].is_null());
-    site.post(&owner, &format!("{path}/withdraw"), json!({"revision":2}))
+    site.post(&owner, &format!("{path}/withdraw"), json!({"revision":1}))
         .await
         .assert_ok();
     inspect(approval).await.assert_status(409);
+    // What waited is the owner's draft now, and has the next number.
     update["revision"] = json!(2);
     site.put(&owner, &path, update).await.assert_ok();
     inspect(review).await.assert_status(409);
@@ -734,17 +774,20 @@ async fn replacing_rejecting_or_removing_a_revision_never_approves_it_by_acciden
     decide(&app, &a, &[first], "approve").await.assert_ok();
     let path = format!("/contributed-routes/{id}");
     let mut current = first;
-    for (rev, title) in [(1, "B"), (2, "C")] {
+    for title in ["B", "C"] {
         let mut update = draft(title);
-        update["revision"] = json!(rev);
+        update["revision"] = json!(1);
         update["from_index"] = json!(0);
         update["to_index"] = json!(2);
-        site.put(&owner, &path, update).await.assert_ok();
+        // The second is sent in place of the first, which an administrator has open.
+        let sent = if title == "B" {
+            site.put(&owner, &path, update).await
+        } else {
+            site.put(&owner, &format!("{path}/suggestions/{current}"), update).await
+        };
+        sent.assert_ok();
         decide(&app, &a, &[current], "approve").await.assert_status(409);
-        current = db::query!("SELECT latest_version FROM contributed_routes WHERE id={id}::uuid")
-            .scalar::<i64>()
-            .await?
-            .unwrap();
+        current = newest(&id).await;
         decide(&app, &a, &[current], "approve").await.assert_status(409);
         post(&app, &a, "details", json!({"version":current})).await.assert_ok();
         decide(&app, &a, &[current], "review").await.assert_ok();
@@ -769,13 +812,13 @@ async fn replacing_rejecting_or_removing_a_revision_never_approves_it_by_acciden
     .await
     .assert_ok();
     assert_eq!(site.get(&owner, &path).await.json()["reason"], "Check this");
-    for (filter, title) in [("accepted", "A"), ("rejected", "C"), ("all", "C")] {
+    for (filter, title, total) in [("accepted", "A", 1), ("rejected", "C", 1), ("all", "A", 2)] {
         app.get(format!("/admin/turforslag?status={filter}"))
             .with_cookies_from(&a)
             .await
             .assert_inertia()
             .equals("rows.0.title", title)
-            .equals("total", 1);
+            .equals("total", total);
     }
     let action = db::query!("SELECT id FROM admin_actions WHERE action='reject_route'")
         .scalar::<i64>()
@@ -926,14 +969,14 @@ async fn a_link_from_the_map_opens_a_new_route_in_review_and_then_only_the_publi
     filtered("status=all")
         .await
         .assert_inertia()
-        .equals("rows.0.title", "New draft")
-        .equals("total", 1);
+        .equals("rows.1.title", "New draft")
+        .equals("total", 2);
     filtered("kind=reports&status=accepted") // Old bookmarks also open the unified queue.
         .await
         .assert_inertia()
         .equals("total", 1);
     let linked = inspect().await.json();
-    assert_eq!(linked["canEdit"], false);
+    assert_eq!(linked["canEdit"], true);
     assert_eq!(linked["hasNewer"], true);
     assert_eq!(linked["route"]["title"], "Published path");
     assert!(linked["previous"].is_null());
@@ -951,11 +994,7 @@ async fn a_link_from_the_map_opens_a_new_route_in_review_and_then_only_the_publi
         .equals("rows.0.title", "New draft")
         .equals("total", 1);
     assert!(!queue.assert_inertia().page().props.contains_key("linkedRoute"));
-    let new = db::query!("SELECT latest_version FROM contributed_routes WHERE id={id}::uuid")
-        .scalar::<i64>()
-        .await?
-        .unwrap();
-    decide(&app, &a, &[new], "approve_selected").await.assert_ok();
+    let new = approve_newest(&app, &a, &id).await;
     inspect().await.assert_status(409);
     site.post(&owner, &format!("{path}/withdraw"), json!({"revision":2}))
         .await
@@ -981,23 +1020,22 @@ async fn removing_the_live_version_also_stops_a_pending_revision(app: Applicatio
     update["from_index"] = json!(0);
     update["to_index"] = json!(2);
     site.put(&owner, &path, update.clone()).await.assert_ok();
-    let pending = db::query!("SELECT latest_version FROM contributed_routes WHERE id={id}::uuid")
-        .scalar::<i64>()
-        .await?
-        .unwrap();
-    let take_down = async |shown: i64| {
+    let pending = newest(&id).await;
+    let take_down = async |row: i64, shown: i64| {
         post(
             &app,
             &admin,
             "routes",
             json!({
-                "action":"remove", "ids":[live], "published":shown, "reason":"Private place"
+                "action":"remove", "ids":[row], "published":shown, "reason":"Private place"
             }),
         )
         .await
     };
-    take_down(pending).await.assert_status(409);
-    take_down(live).await.assert_ok();
+    take_down(live, pending).await.assert_status(409);
+    take_down(pending, pending).await.assert_status(409);
+    // The row of the suggestion takes down the published route, as its page offers.
+    take_down(pending, live).await.assert_ok();
     let sent = mail.sent::<ReviewNotice>();
     assert_eq!(sent.len(), 6);
     assert!(sent.last().unwrap().has_to(&owner.user.email));
@@ -1006,7 +1044,6 @@ async fn removing_the_live_version_also_stops_a_pending_revision(app: Applicatio
     decide(&app, &admin, &[pending], "approve_selected")
         .await
         .assert_status(409);
-    update["revision"] = json!(2);
     site.put(&owner, &path, update).await.assert_status(409);
     Ok(())
 }
@@ -1205,7 +1242,7 @@ async fn privacy_reports_never_publish_and_observations_can_expire_or_be_resolve
     Ok(())
 }
 
-/// The number of the next version of a route, sent in by its author: without the first `cut` points of the last one, so
+/// The number of a suggestion from the author of a route: the last version without the first `cut` points of the last one, so
 /// that `left` of the draft's three are left.
 async fn revise(site: &Site<'_>, owner: &Person, id: &str, revision: i64, (cut, left): (usize, usize)) -> i64 {
     let mut update = draft(&format!("Forest, version {}", revision + 1));
@@ -1215,11 +1252,7 @@ async fn revise(site: &Site<'_>, owner: &Person, id: &str, revision: i64, (cut, 
     update["route"]["segments"][0].as_array_mut().unwrap().drain(..3 - left);
     let path = format!("/contributed-routes/{id}");
     site.put(owner, &path, update).await.assert_ok();
-    db::query!("SELECT latest_version FROM contributed_routes WHERE id={id}::uuid")
-        .scalar::<i64>()
-        .await
-        .unwrap()
-        .unwrap()
+    newest(id).await
 }
 
 /// Reports a hazard on the version that is shown, and answers the number of the report.
@@ -1273,10 +1306,10 @@ async fn hazards_stay_with_the_line_and_never_leave_it_unsaid(app: Application) 
     approve(&bridge).await.assert_ok();
 
     // Another title for the same line.
-    let second = revise(&site, &owner, &id, 1, (0, 3)).await;
+    revise(&site, &owner, &id, 1, (0, 3)).await;
     assert!(waiting().await.get("reports_lost").is_none());
     assert_eq!(hazards(&app, &id, first).await, ["Bridge gone"]);
-    decide(&app, &a, &[second], "approve_selected").await.assert_ok();
+    let second = approve_newest(&app, &a, &id).await;
     assert_eq!(hazards(&app, &id, second).await, ["Bridge gone"]);
     for report in [&bridge, &tree] {
         assert!(inspect(report).await.get("line").is_none());
@@ -1290,10 +1323,10 @@ async fn hazards_stay_with_the_line_and_never_leave_it_unsaid(app: Application) 
     db::query!("UPDATE route_reports SET status='accepted', expires_on='2025-01-02' WHERE id={expired}::uuid")
         .update()
         .await?;
-    let third = revise(&site, &owner, &id, 2, (1, 2)).await;
+    revise(&site, &owner, &id, 2, (1, 2)).await;
     assert_eq!(waiting().await["reports_lost"], 2);
     assert_eq!(hazards(&app, &id, second).await.len(), 2, "still public while it waits");
-    decide(&app, &a, &[third], "approve_selected").await.assert_ok();
+    let third = approve_newest(&app, &a, &id).await;
     assert_eq!(hazards(&app, &id, third).await, [] as [&str; 0]);
     approve(&late).await.assert_status(409);
     let told = inspect(&late).await;
@@ -1339,8 +1372,8 @@ async fn hazards_from_before_the_line_was_kept_come_back_and_outlive_their_versi
     post(&app, &a, "reports", json!({"id":bridge,"action":"approve"}))
         .await
         .assert_ok();
-    let second = revise(&site, &owner, &id, 1, (0, 3)).await;
-    decide(&app, &a, &[second], "approve_selected").await.assert_ok();
+    revise(&site, &owner, &id, 1, (0, 3)).await;
+    let second = approve_newest(&app, &a, &id).await;
 
     // As the older program left them: the report names a version, and nothing says where that one went.
     db::query!("UPDATE route_reports SET line = NULL").update().await?;
@@ -1641,13 +1674,6 @@ async fn a_route_edit_has_a_private_review_and_a_localized_diff_for_both_partici
         .await
         .assert_ok();
     let path = format!("/contributed-routes/{id}/revisions");
-    let latest = async || {
-        db::query!("SELECT latest_version FROM contributed_routes WHERE id={id}::uuid")
-            .scalar::<i64>()
-            .await
-            .unwrap()
-            .unwrap()
-    };
     let mut edit = draft("North loop");
     edit["revision"] = json!(1);
     edit["changes"] =
@@ -1667,7 +1693,7 @@ async fn a_route_edit_has_a_private_review_and_a_localized_diff_for_both_partici
     assert!(alert.html().unwrap().contains(&format!("@{}", editor.username())));
     assert!(notices.iter().any(|m| m.has_to(&editor.user.email)));
     assert!(notices.iter().all(|m| !m.has_to(&owner.user.email)));
-    let pending = latest().await;
+    let pending = newest(&id).await;
     post(
         &app,
         &session,
@@ -1698,7 +1724,7 @@ async fn a_route_edit_has_a_private_review_and_a_localized_diff_for_both_partici
     // A declined proposal has not changed the published base.
     site.post(&editor, &path, edit.clone()).await.assert_ok();
     let before = mail.sent::<ReviewNotice>().len();
-    decide(&app, &session, &[latest().await], "approve_selected")
+    decide(&app, &session, &[newest(&id).await], "approve_selected")
         .await
         .assert_ok();
     let sent = mail.sent::<ReviewNotice>();
@@ -1742,12 +1768,12 @@ async fn a_route_edit_has_a_private_review_and_a_localized_diff_for_both_partici
         }
     }
     // The owner suggesting their own change has a single mailbox in both roles.
-    edit["revision"] = json!(3);
+    edit["revision"] = json!(2);
     edit["route"]["title"] = json!("North bridge loop");
     edit["changes"] = json!("Clarified the route name");
     site.post(&owner, &path, edit).await.assert_ok();
     let before = mail.sent::<ReviewNotice>().len();
-    decide(&app, &session, &[latest().await], "approve_selected")
+    decide(&app, &session, &[newest(&id).await], "approve_selected")
         .await
         .assert_ok();
     let sent = mail.sent::<ReviewNotice>();
@@ -1825,9 +1851,8 @@ async fn a_retained_public_walk_accepts_reviewed_edits(app: Application) -> lara
     site.post(&editor, &format!("{path}/revisions"), proposal)
         .await
         .assert_ok();
-    site.get(&editor, &open).await.assert_status(409);
-    let next = db::query!("SELECT latest_version FROM contributed_routes WHERE id={id}::uuid AND owner_id IS NULL AND published_version={first}")
-        .scalar::<i64>().await?.unwrap();
+    site.get(&editor, &open).await.assert_ok();
+    let next = newest(&id).await;
     decide(&app, &session, &[next], "approve_selected").await.assert_ok();
     let updated = site.get(&editor, &open).await.json();
     assert_eq!(updated["route"]["title"], "River");
@@ -2347,11 +2372,7 @@ async fn approval_cards_follow_the_route_and_strip_camera_metadata(app: Applicat
     site.post(&owner, &format!("/contributed-routes/{route}/revisions"), edit)
         .await
         .assert_ok();
-    let revised = db::query!("SELECT latest_version FROM contributed_routes WHERE id={route}::uuid")
-        .scalar::<i64>()
-        .await?
-        .unwrap();
-    decide(&app, &session, &[revised], "approve_selected").await.assert_ok();
+    let revised = approve_newest(&app, &session, &route).await;
     post(
         &app,
         &session,

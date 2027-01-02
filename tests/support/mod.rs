@@ -13,6 +13,7 @@ pub mod accounts;
 pub mod answers;
 pub mod mail_layout;
 pub mod people;
+pub mod races;
 pub mod rival;
 pub mod world;
 

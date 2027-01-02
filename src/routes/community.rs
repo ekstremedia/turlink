@@ -54,6 +54,15 @@ pub fn routes(route: &mut Router, mount: &str) {
             contributed_routes::revisions::store,
         )
         .middleware(submit());
+    let suggestion = "/contributed-routes/{id}/suggestions/{suggestion}";
+    route.get(suggestion, contributed_routes::suggestions::show);
+    route
+        .put(suggestion, contributed_routes::suggestions::update)
+        .middleware(submit());
+    route.post(
+        &format!("{suggestion}/withdraw"),
+        contributed_routes::suggestions::withdraw,
+    );
     route.post("/contributed-routes/{id}/withdraw", contributed_routes::withdraw);
     route.delete("/contributed-routes/{id}", contributed_routes::destroy);
     route.post("/route-reports/photos", report_photos::store).middleware((

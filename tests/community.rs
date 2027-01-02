@@ -13,9 +13,12 @@ mod photo_submission;
 mod photos;
 mod support;
 
+use app::support::Locale;
 use laravel::db;
+use laravel::testing::TestResponse;
 use laravel::testing::prelude::*;
 use serde_json::{Value, json};
+use support::accounts::{administrator, door};
 use support::people::*;
 
 fn route() -> Value {
@@ -340,8 +343,9 @@ async fn only_the_owner_gets_the_small_preview_and_the_submit_form_skips_the_lis
         form.json(),
         json!({"open":true,"terms":submission()["terms"],"routes":[]})
     );
-    // A 10,000-point submission measured 1,281 bytes in the list, plus about 0.5% for variations.
-    assert!(list.bytes().len() <= 1288, "{} bytes", list.bytes().len());
+    // A 10,000-point submission measured 1,299 bytes in the list, plus about 0.5% for variations. 17 of them are the empty
+    // list of suggestions for other people's routes.
+    assert!(list.bytes().len() <= 1305, "{} bytes", list.bytes().len());
     // When publication is closed the wizard opens the owner's list instead.
     laravel::feature::deactivate(app::features::contributed_routes_open).await?;
     let closed = site.get(&owner, wizard).await.json();
@@ -594,6 +598,24 @@ async fn approve_draft(site: &Site<'_>, owner: &Person, draft: Value) -> laravel
     Ok((id, version.to_string()))
 }
 
+/// Approve what `sent` suggested, as an administrator does from the queue. Answers the version that is published then.
+async fn approve_suggestion(app: &Application, sent: &TestResponse) -> laravel::Result<i64> {
+    let sent = sent.json();
+    let session = door(app, &administrator(&format!("reviewer{}", sent["suggestion"])).await?).await;
+    app.post("/admin/reviews/routes")
+        .with_cookies_from(&session)
+        .json(json!({"ids":[sent["suggestion"]], "action":"approve_selected"}))
+        .await
+        .assert_ok();
+    let route = sent["id"].as_str().unwrap();
+    Ok(
+        db::query!("SELECT published_version FROM contributed_routes WHERE id={route}::uuid")
+            .scalar::<i64>()
+            .await?
+            .unwrap(),
+    )
+}
+
 /// A walker's own route in the finder and in a favourite. The database assigns the version and the UUID.
 #[laravel::test]
 async fn a_walkers_route_in_the_shared_api_answers(app: Application) -> laravel::Result<()> {
@@ -820,18 +842,11 @@ async fn an_authors_routes_page_by_first_approval_then_id_even_after_an_edit(app
     edit["revision"] = json!(1);
     edit["month"] = Value::Null;
     edit["duration_s"] = Value::Null;
-    site.post(&editor, &format!("/contributed-routes/{id}/revisions"), edit)
-        .await
-        .assert_ok();
-    db::query!(
-        "UPDATE contributed_route_versions SET status='accepted', reviewed_at='2025-03-01'
-                 WHERE route_id={id}::uuid AND revision=2"
-    )
-    .statement()
-    .await?;
-    db::query!("UPDATE contributed_routes SET published_version=latest_version WHERE id={id}::uuid")
-        .statement()
-        .await?;
+    let sent = site
+        .post(&editor, &format!("/contributed-routes/{id}/revisions"), edit)
+        .await;
+    sent.assert_ok();
+    approve_suggestion(&app, &sent).await?;
     let second = app.get(format!("{url}?before={before}")).await.json();
     assert_eq!(second["author"], owner.username());
     assert_eq!(second["more"], false);
@@ -936,6 +951,7 @@ async fn copies_keep_credit_and_updates_wait_for_review(app: Application) -> lar
     edit["route"]["title"] = json!("New name");
     site.put(&author, &path, edit.clone()).await.assert_ok();
     edit["route"]["title"] = json!("Another name");
+    edit["revision"] = json!(2);
     site.put(&author, &path, edit).await.assert_status(412);
     // The owner sees the pending cut, even while the public still sees the complete first version.
     let latest = &site.get(&author, "/contributed-routes").await.json()["routes"][0];
@@ -949,10 +965,16 @@ async fn copies_keep_credit_and_updates_wait_for_review(app: Application) -> lar
             .unwrap(),
         "Granlia"
     );
-    site.post(&author, &format!("{path}/withdraw"), json!({"revision":2}))
+    site.post(&author, &format!("{path}/withdraw"), json!({"revision":1}))
         .await
         .assert_ok();
     site.post(&user, "/route-plans", copy).await.assert_status(404);
+    // The cut that waited is the author's draft now.
+    let draft = site.get(&author, &path).await.json();
+    assert_eq!(draft["status"], "withdrawn");
+    assert_eq!(draft["revision"], 2);
+    assert_eq!(draft["route"]["title"], "New name");
+    assert_eq!(draft["route"]["segments"][0].as_array().unwrap().len(), 2);
     site.send(Some(&author), Method::Delete, &path, Some(json!({"revision":2})))
         .await
         .assert_ok();
@@ -1163,27 +1185,25 @@ async fn a_new_version_sent_again_is_the_same_one_until_a_later_one(app: Applica
         let second = site.put(&author, &path, repeat).await;
         second.assert_ok();
         assert_eq!(second.json(), first.json());
-        assert_eq!(second.json()["revision"], 2);
+        assert_eq!(second.json()["revision"], 1);
     }
-    let versions = async || {
-        db::query!("SELECT count(*) FROM contributed_route_versions WHERE route_id={id}::uuid")
+    let suggestions = async || {
+        db::query!("SELECT count(*) FROM route_suggestions WHERE route_id={id}::uuid")
             .scalar::<i64>()
             .await
     };
-    assert_eq!(versions().await?, Some(2));
+    assert_eq!(suggestions().await?, Some(1));
     site.put(&other, &path, edit.clone()).await.assert_status(404);
-    // Anything else that starts from the first version is still out of date, and so is the same change after a later one.
+    // Anything else that starts from the published version waits beside it, and the first is still the same one.
     let mut differs = edit.clone();
     differs["access"] = json!("Train");
-    site.put(&author, &path, differs.clone()).await.assert_status(412);
-    differs["revision"] = json!(2);
-    differs["from_index"] = json!(0);
-    differs["to_index"] = json!(1);
-    site.put(&author, &path, differs.clone()).await.assert_ok();
-    site.put(&author, &path, edit).await.assert_status(412);
-    assert_eq!(versions().await?, Some(3));
+    let another = site.put(&author, &path, differs.clone()).await;
+    another.assert_ok();
+    assert_ne!(another.json(), first.json());
+    assert_eq!(site.put(&author, &path, edit).await.json(), first.json());
+    assert_eq!(suggestions().await?, Some(2));
     // A withdrawal is not undone by the request that came before it.
-    site.post(&author, &format!("{path}/withdraw"), json!({"revision":3}))
+    site.post(&author, &format!("{path}/withdraw"), json!({"revision":1}))
         .await
         .assert_ok();
     site.put(&author, &path, differs).await.assert_status(412);

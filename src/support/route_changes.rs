@@ -108,6 +108,11 @@ impl Field {
         Self::Licence,
     ];
 
+    /// Both, for what the owner sends and for what changed from one published revision to the next.
+    pub(crate) fn all() -> Vec<Self> {
+        [&Self::SHARED[..], &Self::OWNED].concat()
+    }
+
     /// The key in a stored route.
     pub(crate) fn key(self) -> &'static str {
         match self {

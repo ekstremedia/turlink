@@ -15,10 +15,14 @@ use serde_json::{Value, json};
 use crate::community_mail;
 use crate::config::tiles::Tiles;
 use crate::http::handlers::api::community_routes::in_review;
+use crate::http::handlers::api::contributed_routes::suggestions;
 use crate::models::{Action, AdminAction, User};
 use crate::support::{
     Locale, community,
     route_catalogue::{SOURCE, preview, publish, selection},
+    route_changes::{As, Stand, Take, take_all},
+    route_suggestions::{self, Read},
+    time::iso,
 };
 
 /// The queue's page. Its forms post under `/admin/reviews` (`routes::admin`).
@@ -56,6 +60,9 @@ pub async fn pending() -> laravel::Result<i64> {
                     AND (r.owner_id IS NOT NULL OR r.published_version IS NOT NULL)
                     AND (v.base_revision IS NULL OR v.submitted_by IS NOT NULL) AND NOT r.removed AND NOT r.withdrawn
                     AND r.deleted_at IS NULL AND u.banned_at IS NULL)
+              + (SELECT count(*) FROM route_suggestions s JOIN users e ON e.id = s.submitted_by
+                   JOIN public_contributed_routes p ON p.route_id = s.route_id
+                  WHERE s.status = 'pending' AND e.banned_at IS NULL)
               + (SELECT count(*) FROM reviewable_photos({publication}))
               + (SELECT count(*) FROM route_reports p JOIN users u ON u.id = p.owner_id
                   WHERE p.status = 'pending' AND u.banned_at IS NULL)"
@@ -107,6 +114,12 @@ struct Row {
     /// How many published reports leave the route if this version of it is approved, for it has another line.
     #[serde(skip_serializing_if = "Option::is_none")]
     reports_lost: Option<i64>,
+    /// This row is a suggestion for a published route. Its `id` is one of `route_suggestions`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    suggestion: Option<bool>,
+    /// How each change of a waiting suggestion stands, in order. What they are about is read when it is opened.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    stands: Option<laravel::db::Json<Vec<String>>>,
     #[serde(skip)]
     total: i64,
 }
@@ -164,11 +177,11 @@ pub async fn index(
     // One round trip, including the total and the last page when the last item on this one was decided.
     // Only the final page resolves approving usernames, by primary key, and compares the lines of a route that has
     // published reports. No geometry or JSON enters the sort.
-    let rows = db::query!(
+    let mut rows = db::query!(
         "WITH items AS (
             SELECT v.id, NULL::uuid AS report, NULL::uuid AS photo, r.id AS route_id, v.title, CASE WHEN u.banned_at IS NULL THEN u.username END AS username,
                    CASE WHEN r.removed THEN 'removed' ELSE v.status END AS status, v.revision, v.created_at,
-                   v.reviewed_by, v.reviewed_at, u.id AS sender_id
+                   v.reviewed_by, v.reviewed_at, u.id AS sender_id, NULL::boolean AS suggestion
               FROM contributed_routes r JOIN contributed_route_versions v
                 ON v.id = CASE WHEN {linked} THEN coalesce(r.published_version, r.latest_version)
                                WHEN {published} THEN r.published_version ELSE r.latest_version END
@@ -183,13 +196,22 @@ pub async fn index(
                AND ({q} = '' OR v.title ILIKE {pattern} ESCAPE '!' OR u.username ILIKE {pattern} ESCAPE '!'
                     OR r.id::text = {q})
             UNION ALL
-            SELECT NULL, p.id, NULL, p.route_id, p.category, u.username, p.status, NULL, p.created_at, NULL, NULL, u.id
+            SELECT s.id, NULL, NULL, s.route_id, coalesce(s.title, p.title), u.username, s.status, p.revision + 1, s.created_at,
+                   s.reviewed_by, s.reviewed_at, u.id, true
+              FROM route_suggestions s JOIN public_contributed_routes p ON p.route_id = s.route_id
+              JOIN users u ON u.id = s.submitted_by
+             WHERE NOT {linked} AND u.banned_at IS NULL
+               AND s.status IN ('pending', 'rejected') AND ({status} = 'all' OR s.status = {status})
+               AND ({q} = '' OR s.title ILIKE {pattern} ESCAPE '!' OR p.title ILIKE {pattern} ESCAPE '!'
+                    OR u.username ILIKE {pattern} ESCAPE '!' OR s.route_id::text = {q})
+            UNION ALL
+            SELECT NULL, p.id, NULL, p.route_id, p.category, u.username, p.status, NULL, p.created_at, NULL, NULL, u.id, NULL
               FROM route_reports p JOIN users u ON u.id = p.owner_id
              WHERE NOT {linked} AND u.banned_at IS NULL AND ({status} = 'all' OR p.status = {status})
                AND ({q} = '' OR p.message ILIKE {pattern} ESCAPE '!' OR u.username ILIKE {pattern} ESCAPE '!'
                     OR p.category ILIKE {pattern} ESCAPE '!' OR p.route_id::text = {q})
             UNION ALL
-            SELECT NULL, NULL, p.id, p.subject, coalesce(r.title, ''), u.username, 'pending', NULL, p.created_at, NULL, NULL, u.id
+            SELECT NULL, NULL, p.id, p.subject, coalesce(r.title, ''), u.username, 'pending', NULL, p.created_at, NULL, NULL, u.id, NULL
               FROM reviewable_photos({publication}) p JOIN users u ON u.id = p.owner_id
               LEFT JOIN public_contributed_routes r ON r.route_id = p.subject
              WHERE NOT {linked} AND {status} IN ('pending', 'all')
@@ -205,7 +227,8 @@ pub async fn index(
                     WHEN 'username' THEN username WHEN 'status' THEN status END END DESC,
                 id, report, photo) AS pos FROM items
         )
-        SELECT coalesce(i.id, -pos) AS id, report, photo, route_id, title, username, status, revision, i.created_at, total,
+        SELECT coalesce(i.id, -pos) AS id, report, photo, route_id, title, username, status, revision, i.created_at, total, suggestion,
+               NULL::jsonb AS stands,
                (SELECT f.place_kind FROM route_photos f WHERE f.id=i.photo) AS place_kind,
                (SELECT f.description FROM route_photos f WHERE f.id=i.photo) AS description,
                CASE WHEN i.status = 'pending' AND i.id IS NOT NULL AND EXISTS (
@@ -224,13 +247,30 @@ pub async fn index(
                       AND u.banned_at IS NULL AND (p.expires_on IS NULL OR p.expires_on >= {today}::date)
                       AND p.line = (SELECT reported_line('community:' || r.published_version)
                                       FROM contributed_routes r WHERE r.id = i.route_id)
-                      AND p.line <> (SELECT reported_line('community:' || i.id))) END AS reports_lost,
+                      AND CASE WHEN i.suggestion THEN (SELECT s.outline @> '[{{\"line\":{{}}}}]' FROM route_suggestions s WHERE s.id = i.id)
+                               ELSE p.line <> (SELECT reported_line('community:' || i.id)) END) END AS reports_lost,
                EXISTS(SELECT 1 FROM route_review_receipts
-                       WHERE admin_id = {admin_id} AND version_id = i.id AND reviewed) AS reviewed
+                       WHERE admin_id = {admin_id} AND (version_id = i.id OR suggestion_id = i.id) AND reviewed) AS reviewed
           FROM ranked i WHERE (pos - 1) / {limit} = least({asked} - 1, (total - 1) / {limit}) ORDER BY pos"
     )
     .select_as::<Row>()
     .await?;
+    let waiting: Vec<_> = rows
+        .iter()
+        .filter(|row| row.suggestion.is_some() && row.status == "pending")
+        .map(|row| row.id)
+        .collect();
+    if !waiting.is_empty() {
+        for held in route_suggestions::read(&waiting, Read::Outline).await? {
+            if let Some(row) = rows.iter_mut().find(|row| row.id == held.id) {
+                let words = held
+                    .stands
+                    .iter()
+                    .map(|stand| route_suggestions::word(stand).to_owned());
+                row.stands = Some(db::Json(words.collect()));
+            }
+        }
+    }
     let total = rows.first().map_or(0, |r| r.total as u64);
     let (page, pages) = super::page_within(total, listing.page);
     let address = request
@@ -341,10 +381,12 @@ pub async fn details(
             let (mut body, current_owner) = db::query!(
                 "SELECT jsonb_build_object('route', v.snapshot, 'owner', r.owner_id, 'previous', previous.snapshot, 'reason', NULL,
                           'submitter', v.submitted_by, 'base_revision', v.base_revision,
-                          'published', v.id, 'hasNewer', r.latest_version <> v.id, 'terms', v.terms,
+                          'published', v.id, 'hasNewer', r.latest_version <> v.id OR EXISTS (
+                              SELECT FROM route_suggestions s JOIN users e ON e.id = s.submitted_by
+                               WHERE s.route_id = r.id AND s.status = 'pending' AND e.banned_at IS NULL), 'terms', v.terms,
                           'agreed', v.accepted_at AT TIME ZONE 'UTC',
                           'reviewed_at', v.reviewed_at AT TIME ZONE 'UTC'),
-                        coalesce(r.owner_id = {admin} AND r.latest_version = v.id, false)
+                        coalesce(r.owner_id = {admin}, false)
                    FROM contributed_routes r JOIN contributed_route_versions v ON v.id = r.published_version
                    LEFT JOIN users u ON u.id = r.owner_id
                    LEFT JOIN contributed_route_versions previous ON previous.route_id = r.id
@@ -362,21 +404,27 @@ pub async fn details(
         }
         // Inspecting history must neither create a review receipt nor show a subsequent decision's reason.
         (None, None, Some(id), None) => {
-            db::query!(
+            let (body, suggestion) = db::query!(
                 "SELECT jsonb_build_object('route', v.snapshot, 'owner', v.owner_id, 'previous', previous.snapshot,
                           'submitter', v.submitted_by, 'base_revision', v.base_revision,
                           'reason', CASE WHEN a.action = 'reject_route' THEN v.reason END,
-                          'terms', v.terms, 'agreed', v.accepted_at AT TIME ZONE 'UTC')
+                          'terms', v.terms, 'agreed', v.accepted_at AT TIME ZONE 'UTC'),
+                        CASE WHEN v.snapshot IS NULL THEN v.suggestion_id END
                    FROM visible_route_review_actions v JOIN admin_actions a ON a.id = v.action_id
                    LEFT JOIN contributed_route_versions previous ON previous.route_id = v.route_id
                         AND previous.revision = v.base_revision AND previous.status = 'accepted'
                   WHERE v.action_id = {id}"
             )
-            .scalar::<Value>()
+            .select_one_as::<(Value, Option<i64>)>()
             .await?
+            .or_abort(409)?;
+            Some(match suggestion {
+                Some(suggestion) => logged(body, suggestion).await?,
+                None => body,
+            })
         }
         (Some(id), None, None, None) => {
-            db::query!(
+            let version = db::query!(
                 "WITH candidate AS (
                 SELECT v.id, v.status, jsonb_build_object('route', v.snapshot, 'reason', v.reason, 'owner', r.owner_id,
                        'terms', v.terms, 'agreed', v.accepted_at AT TIME ZONE 'UTC',
@@ -402,7 +450,11 @@ pub async fn details(
              SELECT detail FROM candidate"
             )
             .scalar::<Value>()
-            .await?
+            .await?;
+            match version {
+                Some(version) => Some(version),
+                None => suggested(admin, id).await?,
+            }
         }
         (None, Some(id), None, None) => Some(report(parse_id(&id)?).await?),
         _ => laravel::abort!(422),
@@ -414,6 +466,42 @@ pub async fn details(
         }
     }
     Ok(Json(detail))
+}
+
+/// A suggestion as the route it would give beside the one that is published, also where the two collide. `changes` and
+/// `stands` say what was sent and how it stands now, in the same order.
+async fn suggested(admin: i64, id: i64) -> laravel::Result<Option<Value>> {
+    let Some(held) = route_suggestions::find(id, Read::Whole).await? else {
+        return Ok(None);
+    };
+    if !matches!(held.status.as_str(), "pending" | "rejected") {
+        return Ok(None);
+    }
+    db::query!(
+        "INSERT INTO route_review_receipts(admin_id, suggestion_id)
+         SELECT {admin}, id FROM route_suggestions WHERE id = {id} AND status = 'pending' ON CONFLICT DO NOTHING"
+    )
+    .statement()
+    .await?;
+    Ok(Some(json!({
+        "route": held.as_suggested()?, "previous": held.now, "reason": held.reason, "owner": held.owner,
+        "submitter": held.sender, "terms": held.terms, "agreed": iso(held.accepted_at),
+        "reviewed_at": held.reviewed_at.map(iso), "base_revision": held.revision, "published": held.version,
+        "photo_texts": null, "suggestion": held.id, "made_from": held.base_revision,
+        "changes": held.outline, "stands": held.stands,
+    })))
+}
+
+/// A log entry about a suggestion shows what was suggested, beside the revision it was made from. What was published since
+/// has nothing to do with that decision.
+async fn logged(mut body: Value, id: i64) -> laravel::Result<Value> {
+    let held = route_suggestions::find(id, Read::Whole).await?.or_abort(409)?;
+    let held = held.on_base().await?;
+    body["route"] = held.as_suggested()?;
+    body["base_revision"] = json!(held.revision);
+    body["changes"] = json!(held.outline);
+    body["previous"] = held.now;
+    Ok(body)
 }
 
 /// What somebody reported. While it waits or is published, `line` says that the route no longer has the line it was
@@ -464,8 +552,10 @@ pub struct Decision {
     photos: Option<Vec<String>>,
     // What each of the photos was said to show when it was picked, in the same order. Nothing for one without words.
     descriptions: Option<Vec<Option<String>>>,
-    // Which public version was shown when asking to take a route down.
+    // Which public version was shown, when a route is taken down or a suggestion for it is approved.
     published: Option<i64>,
+    // Which changes of the one suggestion to make, and how. Without it, all of them.
+    take: Option<Vec<Answer>>,
     #[validate(required.message("api.error.required"))]
     action: String,
     #[validate(
@@ -473,6 +563,41 @@ pub struct Decision {
         regex(r"\A(?:[^\p{Cc}]|[\r\n\t])*\z").message("api.error.invalid")
     )]
     reason: Option<String>,
+}
+
+/// An administrator's answer to one change of a suggestion, by its number in `changes`.
+#[laravel::input]
+#[validate(authenticated)]
+pub struct Answer {
+    #[validate(min_value(0).message("api.error.invalid"), invalid = "api.error.invalid")]
+    change: i64,
+    /// `theirs`, or `both` to keep what others changed about the same place.
+    #[serde(rename = "as")]
+    #[validate(required.message("api.error.required"))]
+    how: String,
+}
+
+impl Answer {
+    fn read(&self) -> laravel::Result<Take> {
+        let how = match self.how.as_str() {
+            "theirs" => As::Theirs,
+            "both" => As::Both,
+            _ => laravel::abort!(422),
+        };
+        let change = usize::try_from(self.change).ok().or_abort(422)?;
+        Ok(Take { change, how })
+    }
+}
+
+/// What the administrator decided about one thing.
+#[derive(Clone, Copy)]
+struct Verdict<'a> {
+    admin: i64,
+    action: Action,
+    reason: Option<&'a str>,
+    published: Option<i64>,
+    take: Option<&'a [Take]>,
+    from_queue: bool,
 }
 
 #[derive(db::FromRow)]
@@ -486,7 +611,7 @@ struct Locked {
     latest_version: i64,
 }
 
-/// Lock in a stable order. One stale version rolls the whole selection back.
+/// Lock in a stable order. One stale item rolls the whole selection back.
 pub async fn decide(
     Authenticated(admin): Authenticated<User>,
     Valid(form): Valid<Decision>,
@@ -516,9 +641,33 @@ pub async fn decide(
         "remove" if ids.len() == 1 && reason.is_some() => Action::RemoveRoute,
         _ => laravel::abort!(422),
     };
+    let take = form
+        .take
+        .map(|answers| answers.iter().map(Answer::read).collect::<laravel::Result<Vec<_>>>())
+        .transpose()?;
+    // The numbers mean something only beside what the page showed of one suggestion.
+    laravel::abort_if(
+        take.is_some() && (form.action != "approve" || ids.len() != 1 || form.published.is_none()),
+        422,
+    )?;
+    let verdict = Verdict {
+        admin: admin.id as i64,
+        action,
+        reason,
+        published: form.published,
+        take: take.as_deref(),
+        from_queue,
+    };
     db::transaction(async |_| {
-        for &version in &ids {
-            decide_one(admin.id as i64, version, action, reason, form.published, from_queue).await?;
+        let suggestions = lock_routes(verdict.admin, &ids).await?;
+        // Both kinds take their numbers from one sequence, so this is the order they came in.
+        for &id in &ids {
+            if suggestions.contains(&id) {
+                decide_suggestion(id, verdict).await?;
+            } else {
+                laravel::abort_if(verdict.take.is_some(), 422)?;
+                decide_version(id, verdict).await?;
+            }
         }
         if !photos.is_empty() {
             let publication = lock_catalogue().await?;
@@ -530,14 +679,141 @@ pub async fn decide(
     Ok(Json(json!({ "count": count })))
 }
 
-async fn decide_one(
+/// Lock the routes of everything chosen by the routes' ids, so that two administrators with overlapping selections never
+/// wait for each other. Before them the accounts that a new revision refers to, as when one is deleted. Answers which of
+/// the numbers are suggestions.
+async fn lock_routes(admin: i64, ids: &BTreeSet<i64>) -> laravel::Result<BTreeSet<i64>> {
+    let chosen = json!(ids);
+    db::query!(
+        "SELECT id FROM users WHERE id = ANY(ARRAY(
+             SELECT {admin}::bigint UNION SELECT submitted_by FROM route_suggestions
+              WHERE id = ANY(ARRAY(SELECT value::bigint FROM jsonb_array_elements_text({chosen}::jsonb)))))
+          ORDER BY id FOR KEY SHARE"
+    )
+    .select_as::<i64>()
+    .await?;
+    db::query!(
+        "WITH chosen AS (SELECT ARRAY(SELECT value::bigint FROM jsonb_array_elements_text({chosen}::jsonb)) AS ids)
+         SELECT id FROM contributed_routes WHERE id = ANY(ARRAY(
+             SELECT route_id FROM contributed_route_versions WHERE id = ANY((SELECT ids FROM chosen)::bigint[])
+             UNION SELECT route_id FROM route_suggestions WHERE id = ANY((SELECT ids FROM chosen)::bigint[])))
+          ORDER BY id FOR UPDATE"
+    )
+    .select_as::<Uuid>()
+    .await?;
+    let suggestions = db::query!(
+        "SELECT id FROM route_suggestions
+          WHERE id = ANY(ARRAY(SELECT value::bigint FROM jsonb_array_elements_text({chosen}::jsonb))) ORDER BY id FOR UPDATE"
+    )
+    .select_as::<i64>()
+    .await?;
+    Ok(suggestions.into_iter().collect())
+}
+
+/// Opening an item creates the receipt. Older clients can mark it as read separately, so log a review just once, in the
+/// same transaction as the decision. Exactly one of the two numbers is given.
+async fn mark_reviewed(
     admin: i64,
-    version: i64,
-    action: Action,
-    reason: Option<&str>,
-    published: Option<i64>,
-    from_queue: bool,
+    version: Option<i64>,
+    suggestion: Option<i64>,
+    sender: Option<u64>,
 ) -> laravel::Result<()> {
+    let marked = db::query!(
+        "WITH marked AS (
+            UPDATE route_review_receipts SET reviewed = true, updated_at = now()
+             WHERE admin_id = {admin} AND (version_id = {version} OR suggestion_id = {suggestion}) AND NOT reviewed
+            RETURNING admin_id
+         )
+         SELECT EXISTS(SELECT 1 FROM marked) FROM route_review_receipts
+          WHERE admin_id = {admin} AND (version_id = {version} OR suggestion_id = {suggestion})"
+    )
+    .scalar::<bool>()
+    .await?
+    .or_abort(409)?;
+    if marked {
+        AdminAction::record_route(admin as u64, Action::ReviewRoute, sender, version, suggestion).await?;
+    }
+    Ok(())
+}
+
+/// Hold a suggestion against what is published once its route is locked, and publish, decline or finish it. The caller has
+/// both locks.
+async fn decide_suggestion(id: i64, verdict: Verdict<'_>) -> laravel::Result<()> {
+    let Verdict {
+        admin,
+        action,
+        reason,
+        published,
+        ..
+    } = verdict;
+    let held = route_suggestions::find(id, Read::Whole).await?.or_abort(409)?;
+    if action == Action::RemoveRoute {
+        // It is the published route that is taken down, whichever row it was done from.
+        laravel::abort_if(published != Some(held.version), 409)?;
+        return decide_version(held.version, verdict).await;
+    }
+    laravel::abort_if(held.status != "pending", 409)?;
+    let sender = held.sender.or_abort(409)?;
+    let who = Some(sender as u64);
+    if action == Action::ReviewRoute || (action == Action::ApproveRoute && !verdict.from_queue) {
+        mark_reviewed(admin, None, Some(id), who).await?;
+        if action == Action::ReviewRoute {
+            return Ok(());
+        }
+    }
+    let (status, version) = if action == Action::ApproveRoute {
+        laravel::abort_if(published.is_some_and(|shown| shown != held.version), 409)?;
+        if held.stands.iter().all(|stand| *stand == Stand::Done) {
+            ("done", None)
+        } else {
+            let take = match verdict.take {
+                Some(take) => {
+                    let unknown = |i: usize| {
+                        take[i].change >= held.stands.len() || take[..i].iter().any(|t| t.change == take[i].change)
+                    };
+                    laravel::abort_if((0..take.len()).any(unknown), 422)?;
+                    take.to_vec()
+                }
+                None => take_all(&held.stands).or_abort(409)?,
+            };
+            (
+                "accepted",
+                Some(suggestions::publish(&held, &take, admin, reason).await?),
+            )
+        }
+    } else {
+        ("rejected", None)
+    };
+    if version.is_none() {
+        db::query!(
+            "UPDATE route_suggestions SET status = {status}, reason = {reason}, reviewed_by = {admin}, reviewed_at = now(),
+                    updated_at = now() WHERE id = {id}"
+        )
+        .statement()
+        .await?;
+    }
+    AdminAction::record_route(admin as u64, action, who, version, Some(id)).await?;
+    crate::jobs::route_decided([held.route]).await?;
+    // An open list of the sender's own suggestions shows the decision too.
+    db::query!("SELECT wake_accounts(ARRAY[{sender}::bigint])")
+        .statement()
+        .await?;
+    // Nobody is told that what they wanted was there already: nothing was published or declined.
+    if status != "done" {
+        community_mail::decided(version.unwrap_or(id), status).await?;
+    }
+    Ok(())
+}
+
+async fn decide_version(version: i64, verdict: Verdict<'_>) -> laravel::Result<()> {
+    let Verdict {
+        admin,
+        action,
+        reason,
+        published,
+        from_queue,
+        ..
+    } = verdict;
     // The published tab may show a different version from the queue. A removal closes the whole
     // submission, including its latest draft, and the owner's notification belongs to that draft.
     let from_publication = action == Action::RemoveRoute && published == Some(version);
@@ -573,6 +849,7 @@ async fn decide_one(
         db::query!("UPDATE contributed_routes SET removed = true, updated_at = now() WHERE latest_version = {latest}")
             .statement()
             .await?;
+        route_suggestions::close(row.route).await?;
         db::query!(
             "UPDATE contributed_route_versions SET reviewed_by = {admin}, reviewed_at = now(), reason = {reason},
                     updated_at = now()
@@ -586,22 +863,7 @@ async fn decide_one(
             laravel::abort!(409);
         }
         if action == Action::ReviewRoute || (action == Action::ApproveRoute && !from_queue) {
-            // Only opening this version creates the receipt. Older clients can mark it separately,
-            // so log a review just once, in the same transaction as the decision.
-            let marked = db::query!(
-                "WITH marked AS (
-                    UPDATE route_review_receipts SET reviewed = true, updated_at = now()
-                     WHERE admin_id = {admin} AND version_id = {version} AND NOT reviewed RETURNING version_id
-                 )
-                 SELECT EXISTS(SELECT 1 FROM marked) FROM route_review_receipts
-                  WHERE admin_id = {admin} AND version_id = {version}"
-            )
-            .scalar::<bool>()
-            .await?
-            .or_abort(409)?;
-            if marked {
-                AdminAction::record_route(admin as u64, Action::ReviewRoute, subject, version).await?;
-            }
+            mark_reviewed(admin, Some(version), None, subject).await?;
             if action == Action::ReviewRoute {
                 return Ok(());
             }
@@ -624,7 +886,7 @@ async fn decide_one(
         .statement()
         .await?;
     }
-    AdminAction::record_route(admin as u64, action, subject, version).await?;
+    AdminAction::record_route(admin as u64, action, subject, Some(version), None).await?;
     crate::jobs::route_decided([row.route]).await?;
     if let Some(sender) = subject {
         // An open list of the sender's own suggestions shows the decision too.
