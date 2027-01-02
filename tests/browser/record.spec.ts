@@ -407,6 +407,8 @@ test.describe('with the location allowed', () => {
         await expect(page.locator('dialog[open]')).toHaveCount(1);
 
         // The second Escape closes the dialog and the walk goes on; nothing is stuck behind it.
+        await Promise.all([page.keyboard.press('Escape'), page.keyboard.press('Enter')]);
+        await expect(page.getByTestId('map-finish-dialog')).toBeVisible();
         await page.keyboard.press('Escape');
         await expect(page.locator('dialog[open]')).toHaveCount(0);
         await expect(page.getByTestId('map-numbers')).toBeVisible();

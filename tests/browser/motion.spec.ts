@@ -110,6 +110,20 @@ test.describe('a dialog', () => {
         expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
         await expect(about(page)).toBeHidden();
     });
+
+    test('opens again when Enter follows Escape at once', async ({ page }) => {
+        await page.goto('/rediger-kart');
+        const help = page.getByRole('button', { name: 'Hjelp' });
+        await help.focus();
+        await page.keyboard.press('Enter');
+        await expect(about(page)).toHaveAttribute('open', '');
+        for (let turn = 0; turn < 3; turn++) {
+            await Promise.all([page.keyboard.press('Escape'), page.keyboard.press('Enter')]);
+            await expect(about(page)).toHaveAttribute('open', '');
+        }
+        await page.keyboard.press('Escape');
+        await expect(help).toBeFocused();
+    });
 });
 
 test.describe('the weather chip and its panel are one thing', () => {

@@ -331,18 +331,41 @@ describe('AppDialog', () => {
         });
     });
 
-    it('leaves Escape and the way out to a browser that keeps a closed dialog drawn (Chrome)', async () => {
+    it('tells the parent on Escape before the browser closes the element, and leaves the fade to Chrome', async () => {
         const { close } = stubDialog();
         vi.stubGlobal('CSS', { supports: () => true });
-        const onClose = vi.fn();
-        const dialog = mountVapor(AppDialog, { open: true, title: 'Meny', onClose }).querySelector('dialog')!;
-        await nextTick();
-        const escape = new Event('cancel', { cancelable: true });
-        dialog.dispatchEvent(escape);
-        expect(escape.defaultPrevented).toBe(false);
-        expect(onClose).not.toHaveBeenCalled();
-        expect(close).not.toHaveBeenCalled();
-        vi.unstubAllGlobals();
+        try {
+            const state = reactive({ open: true });
+            const onClose = vi.fn(() => {
+                state.open = false;
+            });
+            const host = mountPage({
+                render: () => h(AppDialog as never, { open: state.open, title: 'Meny', onClose }),
+            });
+            const dialog = host.querySelector('dialog')!;
+            await nextTick();
+
+            const escape = new Event('cancel', { cancelable: true });
+            dialog.dispatchEvent(escape);
+            expect(escape.defaultPrevented).toBe(true);
+            expect(onClose).toHaveBeenCalledTimes(1);
+            expect(state.open).toBe(false);
+            await nextTick();
+            expect(close).toHaveBeenCalledTimes(1);
+            expect(dialog.inert).toBe(true);
+            expect(dialog.getAttribute('popover')).toBeNull();
+
+            // Reopening immediately after Escape keeps the dialog open even if an earlier close event arrives later.
+            state.open = true;
+            await nextTick();
+            expect(dialog.open).toBe(true);
+            expect(dialog.inert).toBe(false);
+            dialog.dispatchEvent(new Event('close'));
+            expect(onClose).toHaveBeenCalledTimes(1);
+            expect(dialog.open).toBe(true);
+        } finally {
+            vi.unstubAllGlobals();
+        }
     });
 });
 

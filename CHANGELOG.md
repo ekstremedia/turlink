@@ -5,6 +5,9 @@ written as [Release notes](docs/changelog.md) says.
 
 ## Unreleased
 
+- Report Escape to a dialog's parent on `cancel` in Chromium as well as Safari and Firefox, so pressing the opener
+  button right after Escape reopens the dialog instead of being lost while waiting for the queued `close` event (#109).
+
 - Add a public, read-only REST API v1 on `api.turlink.no` (`/v1/routes`, `/v1/routes/{id}`,
   `/v1/routes/{id}/geometry`, `/v1/routes/{id}/gpx`, `/v1/openapi.json`) with OpenAPI 3.2.1 documentation,
   RFC 9457 `application/problem+json` errors, RFC 7946 `application/geo+json`, GPX 1.1 attribution metadata,

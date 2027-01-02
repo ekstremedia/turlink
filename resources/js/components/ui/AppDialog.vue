@@ -74,11 +74,12 @@ function onClose() {
 }
 
 /**
- * Escape, before the browser acts on it: the parent closes the dialog, because one the browser has
- * closed is gone from the screen.
+ * Escape, before the browser closes the element: the parent must hear of it before focus returns to the button behind it,
+ * otherwise a quick second press sees `open` still true and is lost. A browser that skips `cancel` after a prevented Escape
+ * still closes the element and falls through to `onClose`.
  */
 function onCancel(event: Event) {
-    if (event.target !== dialog.value || fadesByItself()) return;
+    if (event.target !== dialog.value) return;
     event.preventDefault();
     emit('close');
 }

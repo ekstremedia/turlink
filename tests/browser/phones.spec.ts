@@ -437,7 +437,6 @@ test('a dialog opened with a finger shows no focus ring, and one opened with a k
     await expect(page.locator('dialog[open]')).toBeVisible();
     expect(await ring()).toBe('none');
     await page.keyboard.press('Escape');
-    // Closed, and heard of by the page (`AppDialog.vue`): a key pressed sooner than that opens nothing.
     await expect(page.locator('dialog.pane[inert]:not([open])')).toHaveCount(1);
     await page.getByTestId('map-menu').press('Enter');
     await expect(page.locator('dialog[open]')).toBeVisible();
