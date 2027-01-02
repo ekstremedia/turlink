@@ -691,6 +691,8 @@ test.describe('with motion', () => {
         await openSettings(page);
         await page.getByTestId('map-zone-add').click();
         await expect(page.locator('.map-crosshair')).toBeVisible();
+        // Cancelled before its way in is drawn, it has nothing to fade from and goes at once.
+        await page.waitForFunction(() => document.getAnimations().length === 0);
         /** The part is stopped on its way out, where it is seen through, and then goes. A busy machine may draw no frame of it. */
         const fades = async (part: Locator, press?: () => Promise<unknown>) => {
             await halfway(page, press);
