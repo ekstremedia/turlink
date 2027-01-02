@@ -155,6 +155,8 @@ pub struct Search {
     pub text: Option<String>,
     /// Any of these, each once. None of them finds nothing.
     pub activities: Vec<Activity>,
+    /// Optional difficulty grades (`easy`, `medium`, `demanding`, `expert`). Empty means all grades.
+    pub grades: Vec<String>,
     /// Include unnamed paths, and look for them by nearby place.
     pub paths: bool,
 }
@@ -662,6 +664,8 @@ async fn rows(
     let is_within = !words.is_empty();
     let words = serde_json::to_string(&words)?;
     let activities = serde_json::to_string(&search.activities)?;
+    let has_grades = !search.grades.is_empty();
+    let grades = serde_json::to_string(&search.grades)?;
     let reviews = serde_json::to_string(&listed(publication))?;
     let (parts, probe) = (bounds.parts, bounds.parts.saturating_add(1));
     let (candidates, few_segments) = (bounds.candidates, bounds.few_segments);
@@ -847,6 +851,7 @@ async fn rows(
                JOIN route_summaries s
                  ON s.generation_id = {generation} AND s.group_id = n.group_id
                 AND s.activity IN (SELECT jsonb_array_elements_text({activities}::jsonb))
+                AND (NOT {has_grades} OR s.grade IN (SELECT jsonb_array_elements_text({grades}::jsonb)))
                 AND ({paths} OR s.label <> 'unnamed') AND s.crossing IS DISTINCT FROM 'all'
                JOIN route_groups g ON g.generation_id = {generation} AND g.id = n.group_id
                JOIN route_identities i ON i.id = g.identity_id
@@ -874,6 +879,9 @@ async fn rows(
                                 WHEN l.followable THEN 0
                                 ELSE 1 END AS tier) t
               WHERE l.activity IN (SELECT jsonb_array_elements_text({activities}::jsonb))
+                AND (NOT {has_grades} OR (SELECT c.grade FROM route_outing_outcomes c
+                                           WHERE c.generation_id = {generation} AND c.review_id = l.review)
+                                         IN (SELECT jsonb_array_elements_text({grades}::jsonb)))
                 AND (NOT {has_text} OR b.group_id IS NOT NULL)
          ),
          totals AS (

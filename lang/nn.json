@@ -77,7 +77,6 @@
     "walk.place.on": "Posisjonen er på den planlagde ruta.",
     "walk.place.off": "Posisjonen er {distance} frå den planlagde ruta.",
     "walk.map_failed": "Kartet kunne ikkje lastast. Prøv å laste sida på nytt.",
-
     "photos.rejected": "Avslått",
     "photos.pending": "Til vurdering",
     "photos.approved": "Godkjent",
@@ -86,7 +85,6 @@
     "photos.failed": "Får ikkje vist bilete.",
     "common.language": "Språk",
     "common.skip": "Hopp til innhaldet",
-
     "meta.privacy.title": "Personvern på tur",
     "meta.privacy.description": "Sjå kva som blir lagra på eininga og kontoen, kven som kan sjå turen din, og korleis du kan be om innsyn eller sletting.",
     "meta.terms.title": "Vilkår for bruk",
@@ -183,7 +181,6 @@
     "accessibility.report_title": "Er det noko du ikkje får til?",
     "accessibility.report": "Fortel oss kva side det gjeld, kva du prøvde, og kva du brukar, til dømes ein skjermlesar. Ikkje send passord, private lenkjer eller spor.",
     "accessibility.issue": "Meld frå på GitHub",
-
     "meta.landing.title": "TurLink – gratis turkart for Noreg",
     "meta.landing.description": "Med TurLink får du eit gratis turkart for Noreg. Finn turar i nærleiken, ta opp turen og lat vener følgje deg på kartet medan du går.",
     "meta.share_image": "Logoen til TurLink over ein fjord i solnedgang, der ein turgåar ser utover fjella.",
@@ -191,11 +188,9 @@
     "meta.gpx.title": "Opne og rediger GPX-filer på kartet",
     "meta.gpx.description": "Opne ei GPX-fil i nettlesaren, sjå høgdeprofilen og rett GPS-feil. Du kan òg teikne ei ny rute på kartet og laste ned ruta som GPX.",
     "meta.gpx.unsupported": "GPX-verktøyet treng JavaScript og WebAssembly. Slå på JavaScript, eller prøv ein nyare nettlesar som Chrome, Firefox, Safari eller Edge.",
-
     "meta.register.description": "Lag ein gratis TurLink-konto med namn, brukarnamn, e-postadresse og passord.",
     "meta.login.description": "Logg inn på TurLink med e-postadressa og passordet ditt.",
     "meta.forgot.description": "Få ei lenkje på e-post til å velje eit nytt passord på TurLink.",
-
     "landing.heading": "Turkart for Noreg – finn og del turar",
     "landing.words": "God|Lag|Finn|Link|Del|Rediger|Fin|Flott|Foreslå|Fjell-|Topp-|Kvelds-|Søndags-",
     "landing.word_walks": "Gå",
@@ -205,7 +200,6 @@
     "landing.intro": "Finn turar i nærleiken på turkartet. Ta opp og del turen.",
     "landing.github": "Sjå kjeldekoden til TurLink på GitHub",
     "landing.cta": "Opne kartet",
-
     "nav.main": "Hovudmeny",
     "nav.home": "Heim",
     "nav.home_label": "TurLink, heim",
@@ -280,7 +274,6 @@
     "nav.about_intro": "Vel «Finn ruter» på turkartet og søk etter ei rute i Noreg. Trykk på ei rute for å sjå kvar ho går og kor lang ho er.",
     "nav.about_tool.title": "Prøv GPX-verktøyet",
     "nav.about_tool.text": "Opne ei GPX-fil og vel «Rediger» for å flytte punkt på kartet. Du kan òg teikne ei ny rute. Vel «Eksporter» for å laste ned ei ny fil.",
-
     "account.register.title": "Opprett konto",
     "account.register.submit": "Opprett konto",
     "account.register.has_account": "Har du allereie konto?",
@@ -658,7 +651,6 @@
     "trip.story.copied": "Posisjonen er kopiert",
     "trip.story.failed": "Nokre av detaljane om turen kunne ikkje hentast.",
     "trip.story.heading": "Undervegs",
-
     "trip.page.review": "Sjå kva dei får sjå",
     "trip.page.icon": "Ikon",
     "trip.page.back": "Tilbake til deling",
@@ -666,7 +658,6 @@
     "trip.page.short": "Ingenting står att når endane er skjulte. Vel ein kortare avstand.",
     "trip.page.included": "GPX er tillate",
     "trip.page.excluded": "Inga GPX-nedlasting",
-
     "trip.page.improve": "Rediger tur",
     "trip.page.write": "Skriv om turen",
     "trip.page.name": "Turnamn",
@@ -681,7 +672,6 @@
     "trip.page.draft_note": "Utkast på denne eininga. Berre den lagra versjonen blir delt.",
     "trip.page.discard": "Slett utkastet",
     "trip.page.saved": "Endringane er lagra",
-
     "trip.page.add": "Legg til stad",
     "trip.page.more": "Fleire",
     "trip.page.place": "Rediger stad",
@@ -702,7 +692,6 @@
     "trip.page.undo": "Angre",
     "trip.page.limit": "Turen har 50 stader. Fjern ein for å leggje til ein ny.",
     "trip.page.retry": "Prøv igjen",
-
     "walk.edit.save": "Lagre",
     "walk.edit.pick": "Vel eit punkt i profilen eller på kartet. Flytt det ved å dra eller med pilene. Dra ei ramme rundt fleire på kartet.",
     "walk.edit.keys": "Piltastane flyttar 1 m (Skift: 10 m). Delete fjernar. Page up og Page down vel førre og neste.",
@@ -723,7 +712,6 @@
     "walk.edit.discard_detail": "Endringane i førehandsvisinga går tapt.",
     "walk.edit.discard": "Forkast",
     "walk.edit.more_errors": "Fleire GPS-feil kjem fram når du har fjerna desse.",
-
     "trip.page.correct": "Rett sporet",
     "trip.page.remove_part": "Fjern ein del",
     "trip.page.cut": "Kutt endane",
@@ -738,17 +726,14 @@
     "trip.page.undo_line": "Angre siste retting",
     "trip.page.stale": "Turen er endra. Opne redigeringa igjen.",
     "trip.page.two": "Behald minst to punkt.",
-
     "trip.page.rest": "Du stoppa her i {minutes} min.",
     "trip.page.rest_place": "Pause · {minutes} min",
     "trip.page.parking_near": "Det er parkering nær starten.",
     "trip.page.add_rest": "Legg til stopp",
     "trip.page.add_parking": "Legg til parkering",
     "trip.page.dismiss": "Gøym forslaget",
-
     "trip.page.plan": "Planlegg ei ny rute frå turen",
     "trip.page.plan_copy": "Opne heile det retta sporet i GPX-verktøyet. Kopien er utan tider, sensordata og stader.",
-
     "trip.page.title": "Tur",
     "trip.page.loading": "Lastar turen …",
     "trip.page.failed": "Turen kunne ikkje visast. Prøv igjen, eller last sida på nytt.",
@@ -979,7 +964,6 @@
     "account.notice.signed_out_passkey": "Eininga er logga ut. Har du mista eininga, bør du òg fjerne passnøkkelen som ligg på henne.",
     "account.notice.signed_out_others": "Alle andre einingar er logga ut.",
     "account.notice.signed_out_others_passkey": "Alle andre einingar er logga ut. Har du mista ei eining, bør du òg fjerne passnøkkelen som ligg på henne.",
-
     "gpx.title": "GPX-verktøy",
     "gpx.menu.open": "Opne prosjekt",
     "gpx.menu.open_other": "Opne GPX-fil",
@@ -1009,7 +993,6 @@
     "gpx.trip.waypoints_one": "{count} vegpunkt",
     "gpx.intro": "Utforsk sporet, rett GPS-feil og sjå høgdeprofilen.",
     "gpx.help": "Hjelp",
-
     "gpx.open.map": "Finn ruter på kartet",
     "gpx.open.heading": "Opne ei GPX-fil",
     "gpx.open.choose": "Vel GPX-fil",
@@ -1020,15 +1003,12 @@
     "gpx.open.privacy": "Fila blir opna lokalt. Du vel sjølv om du vil lagre eller dele ei rute på TurLink.",
     "gpx.open.example": "Prøv eksempelturen",
     "gpx.open.example_name": "Eksempelturen",
-
     "gpx.status.loading": "Held på å lese {name}…",
     "gpx.status.ready": "Opna {name}: {count} punkt.",
     "gpx.status.ready_waypoints": "Opna {name}: {count} vegpunkt.",
     "gpx.status.ready_one": "Opna {name}: {count} punkt.",
     "gpx.status.ready_waypoints_one": "Opna {name}: {count} vegpunkt.",
-
     "gpx.warning.many_points": "Denne fila har mange punkt ({count}). Ho blir vist, men kan kjennast treg.",
-
     "gpx.error.too_large": "Fila er større enn {megabytes} MB og kan ikkje opnast her.",
     "gpx.error.empty": "Fila er tom.",
     "gpx.error.invalid_xml": "Fila er ikkje gyldig XML. Ho kan vere skadd eller avkorta.",
@@ -1042,7 +1022,6 @@
     "gpx.error.core_unavailable": "Nettlesaren kunne ikkje starte reknemodulen (WebAssembly) som les fila, så fila kan ikkje opnast. Fila er ikkje send nokon stad. Prøv å laste sida på nytt, eller bruk ein nyare nettlesar.",
     "gpx.error.core_crashed": "Reknemodulen stoppa uventa medan han las fila. Fila er ikkje send nokon stad. Prøv å laste sida på nytt.",
     "gpx.error.view_failed": "Turvisinga kunne ikkje lastast. Opne fila på nytt.",
-
     "gpx.totals.heading": "Tal for turen",
     "gpx.totals.heading_planned": "Tal for den planlagde ruta",
     "gpx.totals.distance": "Distanse",
@@ -1055,11 +1034,9 @@
     "gpx.totals.speed_speed": "Snittfart i rørsle",
     "gpx.totals.speed_pace": "Snitt-tempo i rørsle",
     "gpx.totals.unknown_no_times": "Ukjend (fila har færre enn to tidspunkt)",
-
     "gpx.speed_style.label": "Vis fart som",
     "gpx.speed_style.speed": "Fart",
     "gpx.speed_style.pace": "Tempo",
-
     "gpx.graph.hint": "Før markøren over ei graf, eller bruk piltastane, for å lese av verdi og distanse. Markøren følgjer med i alle grafane og på kartet.",
     "gpx.graph.no_heights": "Fila har ingen høgder, så det finst ingen høgdeprofil å vise.",
     "gpx.graph.collapse": "Minimer grafen",
@@ -1085,7 +1062,6 @@
     "gpx.graph.water_temperature.heading": "Vasstemperatur",
     "gpx.graph.water_temperature.name": "Vasstemperatur",
     "gpx.smooth_note": "Grafar og høgdetal er glatta. Punkta og GPX-fila di blir ikkje endra.",
-
     "gpx.places.routes": "Planlagde ruter",
     "gpx.places.along": "Hovudpunkt",
     "gpx.places.start": "Start",
@@ -1096,7 +1072,6 @@
     "gpx.places.unnamed_route": "Rute utan namn",
     "gpx.places.unnamed_waypoint": "Vegpunkt utan namn",
     "gpx.places.more": "… og {count} til. Alle blir viste på kartet.",
-
     "gpx.map.heading": "Kart",
     "gpx.map.loading": "Lastar kartet …",
     "gpx.satellite.failed": "Klarte ikkje å laste satellittbilete. Prøv igjen.",
@@ -1109,7 +1084,6 @@
     "gpx.map.no_3d": "3D er ikkje tilgjengeleg akkurat no, fordi terrengdata ikkje kunne lastast. Kartet blir vist flatt i 2D.",
     "gpx.map.no_position": "Fann ikkje posisjonen din. Nettlesaren må ha lov til å bruke han.",
     "gpx.map.outside_norway": "Utanfor Noreg viser kartet berre kystar, byar og store vegar.",
-
     "gpx.edit.heading": "Rediger sporet",
     "gpx.edit.history": "Redigering og angring",
     "gpx.edit.toggle": "Rediger",
@@ -1307,7 +1281,6 @@
     "gpx.picture.failed": "Klarte ikkje å lage fila. Prøv igjen.",
     "gpx.picture.no_map": "Vel eit vanleg kart for å lage PNG.",
     "gpx.picture.done": "Lasta ned {file}.",
-
     "gpx.export.heading": "Eksporter tur",
     "gpx.export.open": "Eksporter",
     "gpx.export.button": "Last ned GPX-fil",
@@ -1351,12 +1324,10 @@
     "gpx.keep.problem.newer": "Den lagra kopien er laga av ei nyare utgåve av verktøyet. Han er ikkje sletta. Last sida på nytt for å opne han.",
     "gpx.keep.problem.core": "Kunne ikkje starte verktøyet for å hente kopien. Kopien er ikkje sletta; prøv igjen.",
     "gpx.keep.problem.read": "Kunne ikkje hente den lagra kopien: {reason}",
-
     "gpx.update.ready": "Ein ny versjon er klar. Han blir brukt neste gong du opnar verktøyet.",
     "gpx.update.apply": "Bruk han no",
     "gpx.update.other_tabs": "Verktøyet er ope i ei anna fane. Lukk henne for å bruke den nye versjonen.",
     "gpx.update.no_answer": "Den nye versjonen svarte ikkje. Prøv igjen om litt.",
-
     "meta.routes.title": "Turforslag frå andre turgåarar",
     "meta.routes.description": "Finn turforslag frå andre som brukar TurLink. Les om turen, sjå bilete og høgdeprofil og opne ruta i kartet.",
     "route_page.heading": "Turforslag",
@@ -1408,7 +1379,6 @@
     "changelog.note.live_link_waits": "Når du følgjer ein tur med lenkje, får du beskjed om telefonen mistar kontakten. Sida held fram når han er tilbake.",
     "changelog.note.friends_form": "På profilen ser du kor mange veneførespurnader som ventar. På venesida opnar du skjemaet med «Legg til ven».",
     "changelog.note.profile": "Språk og tema ligg øvst på sidene. På profilen finn du vener, statistikk og rutene dine samla over innstillingane.",
-
     "meta.sources.title": "Kartkjelder, lisensar og teknologi",
     "meta.sources.description": "Sjå kvar TurLink hentar kart, turruter, vêr og farevarsel. Les om lisensane og teknologien bak nettstaden og appane.",
     "changelog.note.sources": "No kan du sjå kvar karta og vêrmeldingane kjem frå, og korleis TurLink er bygd.",
@@ -1647,7 +1617,6 @@
     "sources.cc0.text": "Med CC0 gjev den som har laga materialet, avkall på opphavsretten så langt lova tillèt. Du kan bruke det utan å spørje om lov.",
     "sources.nlod.title": "NLOD",
     "sources.nlod.text": "Norsk lisens for offentlege data lèt deg bruke og dele data frå det offentlege. Gje opp kjelda slik ho ber om, og unngå å gje eit misvisande bilete av dataa.",
-
     "meta.changelog.title": "Siste oppdateringar",
     "meta.changelog.description": "Sjå nye funksjonar og feilrettingar på nettstaden og i TurLink for Android og iPhone, sorterte etter dato.",
     "changelog.heading": "Kva er nytt?",
@@ -1727,7 +1696,6 @@
     "about.contribute_q": "Korleis kan eg bidra?",
     "about.contribute_a": "TurLink er eit {project}. Hjelp meg å gjere det endå betre! Meld frå om feil, føreslå forbetringar eller bidra med kode.",
     "about.contribute_project": "prosjekt med open kjeldekode",
-
     "preview.start": "Simuler Mark",
     "preview.initials": "MK",
     "preview.label": "Mark · Simulert",
@@ -1738,7 +1706,6 @@
     "preview.find": "Finn Mark",
     "preview.stop": "Stopp",
     "preview.failed": "Simuleringa stoppa. Sjekk delinga.",
-
     "map.layers.heat_many": "12 eller fleire",
     "map.layers.heat_one": "1 tur",
     "map.title": "Finn turruter i Noreg og ta opp turen din",
@@ -2151,7 +2118,6 @@
     "weather.sym.snowshowers": "Snøbyer",
     "weather.sym.heavysnowshowers": "Kraftige snøbyer",
     "weather.sym.thunder": "{weather} og torevêr",
-
     "trim.label": "Trim start og slutt",
     "trim.kept": "Blir att",
     "trim.distance": "Distanse",
@@ -2181,7 +2147,6 @@
     "trim.refused": "Turen kunne ikkje trimmast. Ingenting er endra.",
     "trim.unknown": "TurLink svarte ikkje, så turen kan vere trimma. Prøv igjen for å sjå.",
     "trim.retry": "Prøv igjen",
-
     "units.metres": "{value} m",
     "units.kilometres": "{value} km",
     "units.duration_seconds": "{seconds} s",
@@ -2195,7 +2160,6 @@
     "units.cadence": "{value} per min",
     "units.celsius": "{value} °C",
     "units.standing_still": "står still",
-
     "error.404": "Fann ikkje sida.",
     "error.403": "Du har ikkje tilgang til denne sida.",
     "error.419": "Sida har gått ut på tid. Last sida inn på nytt og prøv igjen.",
@@ -2203,7 +2167,6 @@
     "error.500": "Noko gjekk gale hos oss. Prøv igjen om litt.",
     "error.503": "TurLink er mellombels utilgjengeleg. Prøv igjen om litt.",
     "error.generic": "Noko gjekk gale.",
-
     "admin.title": "Administrasjon",
     "admin.nav.label": "Administrasjonsmeny",
     "admin.nav.overview": "Oversikt",
@@ -2708,7 +2671,6 @@
     "tech_stack.open.latest_release": "Siste utgjeving",
     "tech_stack.open.footnote": "Denne sida: éi HTML-fil og våre eigne fontar. Ingen skriptfiler, ingen informasjonskapslar, ingenting frå andre vertar.",
     "tech_stack.open.new_tab": "Blir opna i ei ny fane",
-
     "admin.nav.reviews": "Vurderingar",
     "admin.settings.contributions": "Turforslag",
     "admin.settings.contributions_open": "Brukarar kan sende inn turforslag",
@@ -2878,9 +2840,7 @@
     "mail.reviews.removed": "Vi har teke ruta ned frå kartet. Du finn meir informasjon under turforslaga dine.",
     "mail.reviews.rejected": "Vi kan ikkje publisere dette forslaget enno. Du kan gjere endringar og sende det inn på nytt.",
     "mail.reviews.library": "Sjå turforslaga dine",
-
     "account.delete.routes": "Fjern òg rutene eg har publisert",
-
     "routes.community.source": "Kjelde",
     "routes.community.admin": "Opne i admin",
     "routes.review.approve": "Godkjenn og publiser",
@@ -2983,7 +2943,6 @@
     "routes.community.failed": "Kunne ikkje lagre. Prøv igjen.",
     "routes.community.changed": "Ruta er endra eller fjerna. Opne henne på nytt.",
     "routes.community.cancel": "Avbryt",
-
     "gpx.picture.library": "Rutene mine",
     "gpx.picture.publish_short": "Publiser",
     "gpx.picture.save_publish_short": "Lagre og publiser",
@@ -3227,14 +3186,68 @@
     "community.editor.walked": "Eg har gått ruta. Opplysningane er rette så vidt eg veit, og eg har skildra kjende farar.",
     "community.editor.terms": "Eg har rett til å publisere dette under {licence}. TurLink og andre kan bruke, dele og endre det. Dei kan halde fram med å bruke kopiar på desse vilkåra sjølv om eg trekkjer ruta.",
     "community.editor.send": "Send til vurdering",
-
     "gpx.picture.save_submit": "Lagre og publiser på TurLink",
     "community.editor.no_height": "Ruta manglar høgdedata.",
     "community.editor.long_leg": "Over 500 m mellom to punkt. Sjekk at linja følgjer ein trygg veg.",
     "community.editor.gaps": "Brot i sporet: {count} · Lengste avstand: {distance}",
     "community.editor.walk_places": "Vel opptil 50 stader langs ruta. Valde stader og notat blir offentlege.",
     "community.editor.no_places": "Ingen stader på denne delen.",
-
     "community.editor.loop_gap": "For ein rundtur må det vere høgst 50 m mellom start og slutt.",
-    "community.editor.copy_rights": "Brukarnamnet og eit eventuelt profilbilete blir offentlege. Namnet kan stå på kopiar sjølv om du slettar kontoen."
+    "community.editor.copy_rights": "Brukarnamnet og eit eventuelt profilbilete blir offentlege. Namnet kan stå på kopiar sjølv om du slettar kontoen.",
+    "nav.api": "API",
+    "meta.api_intro.title": "Ope API for turruter",
+    "meta.api_intro.description": "Les publiserte turruter frå TurLink som JSON, GeoJSON og GPX utan konto, med OpenAPI 3.2-dokumentasjon og døme.",
+    "meta.api_reference.title": "API-referanse (OpenAPI 3.2)",
+    "meta.api_reference.description": "Interaktiv OpenAPI 3.2.1-referanse for det opne REST-API-et til TurLink. Prøv spørjingar rett i nettlesaren utan konto.",
+    "api_docs.nav.intro": "Introduksjon",
+    "api_docs.nav.reference": "API-referanse",
+    "api_docs.nav.openapi": "OpenAPI 3.2.1",
+    "api_docs.intro.heading": "Ope REST-API for turruter",
+    "api_docs.intro.lead": "Hent merkte turruter frå Turrutebasen og godkjende turforslag frå turgåarar som JSON, GeoJSON og GPX – utan konto, med tydelege lisensar og full OpenAPI 3.2.1-skildring.",
+    "api_docs.intro.open_reference": "Opne interaktiv referanse",
+    "api_docs.intro.download_openapi": "Opne openapi.json",
+    "api_docs.demo.heading": "Prøv live mot API-et",
+    "api_docs.demo.intro": "Kartet under hentar ei ekte rute direkte frå /v1/routes og /v1/routes/{id}/geometry, og viser kallet og svaret side om side.",
+    "api_docs.demo.another": "Vis ei anna rute",
+    "api_docs.demo.loading": "Hentar rute frå API-et …",
+    "api_docs.demo.empty": "Ingen publiserte ruter vart funne i denne databasen enno.",
+    "api_docs.demo.failed": "Kunne ikkje hente dømeruta akkurat no.",
+    "api_docs.demo.loaded": "Lasta ruta {name}.",
+    "api_docs.demo.map_label": "Dømekart med rute henta frå API-et",
+    "api_docs.demo.noscript": "Slå på JavaScript for å hente og teikne ei rute live, eller kall endepunktet til høgre direkte.",
+    "api_docs.demo.example_name": "Dømerute",
+    "api_docs.copy.button": "Kopier",
+    "api_docs.copy.done": "Kopiert til utklippstavla.",
+    "api_docs.copy.failed": "Kunne ikkje kopiere.",
+    "api_docs.start.heading": "Kom i gang",
+    "api_docs.start.intro": "API-et tek berre imot GET-førespurnader, støttar CORS for kall frå andre nettstader og krev ingen nøkkel i v1.",
+    "api_docs.start.curl_heading": "Med curl",
+    "api_docs.start.js_heading": "Med JavaScript i nettlesaren",
+    "api_docs.endpoints.heading": "Endepunkt i v1",
+    "api_docs.endpoints.request": "Førespurnad",
+    "api_docs.endpoints.answer": "Svar",
+    "api_docs.endpoints.list": "Filtrert liste med markørpaginering (bbox, q, activity, grade, source, limit, cursor) og Link-header.",
+    "api_docs.endpoints.detail": "Éi rute med namn, aktivitet, gradering, lengd, skildring der ho finst, kreditering og lenkjer.",
+    "api_docs.endpoints.geometry": "Rutelina som RFC 7946 GeoJSON (application/geo+json) med kreditering i properties.credit.",
+    "api_docs.endpoints.gpx": "Rutelina som GPX 1.1-fil (application/gpx+xml) med kreditering og lisens i metadata.",
+    "api_docs.endpoints.openapi": "Maskinlesbar OpenAPI 3.2.1-spesifikasjon for heile API-et.",
+    "api_docs.licences.heading": "Lisensar, kreditering og tryggleik",
+    "api_docs.licences.intro": "Kvart ruteobjekt i lister, detaljar, GeoJSON og GPX har sitt eige credit-felt fordi eitt svar kan blande lisensar.",
+    "api_docs.licences.kartverket": "Turrutebasen (source=catalogue): CC BY 4.0. Krediter «© Kartverket», lenkje til lisensen og oppgje at dataa er omarbeidde av TurLink.",
+    "api_docs.licences.walkers": "Turgåarar sine ruter (source=walkers): CC BY 4.0 eller CC0-1.0 etter bidragsytaren sitt val. Krediter forfattaren når feltet oppgjev namn og lisensen er CC BY 4.0.",
+    "api_docs.licences.withdrawn": "Tilbaketrekte ruter forsvinn raskt frå API-et (kort cache-tid), men kopiar som alt er lasta ned under ein open lisens kan leve vidare.",
+    "api_docs.licences.safety": "Rutedata kan vere ufullstendige eller utdaterte og er ikkje nok til å navigere etter åleine. Suspenderte ruter kan ikkje lastast ned som geometri eller GPX.",
+    "api_docs.licences.more_sources": "Les meir om datakjelder og lisensar",
+    "api_docs.limits.heading": "Grenser, hurtiglagring og stabilitet",
+    "api_docs.limits.rate": "Førespurnader vert talde per klientadresse utan konto. Overskriding gjev 429 Too Many Requests med Retry-After-header.",
+    "api_docs.limits.caching": "Alle svar støttar ETag og If-None-Match (304 Not Modified). Tider vert oppgjevne i ISO 8601 UTC.",
+    "api_docs.limits.standards": "Feil svarar med RFC 9457 application/problem+json på engelsk, med feltnamn ved ugyldige parametrar.",
+    "api_docs.limits.stability": "Innanfor v1 legg vi berre til nye felt og endepunkt. Endringar som bryt klientar får ein ny versjon (v2).",
+    "api_docs.limits.privacy_link": "Les om personvern og logging",
+    "api_docs.reference.heading": "API-referanse",
+    "api_docs.reference.lead": "Interaktiv referanse generert direkte frå OpenAPI 3.2.1-fila. Alle kall vert sende direkte mot denne tenaren utan tredjepartstenester.",
+    "api_docs.reference.noscript": "Den interaktive visinga krev JavaScript. Du kan laste ned OpenAPI 3.2.1-fila direkte her:",
+    "sources.scalar.title": "Scalar",
+    "sources.scalar.text": "Scalar er eit ope visingsverktøy for OpenAPI 3.2-dokumentasjon. TurLink leverer koden frå eigen tenar på referansesida til det opne API-et, utan å kontakte eksterne tenester.",
+    "changelog.note.public_api": "Kven som helst kan no lese publiserte turruter gjennom eit ope API med eigen dokumentasjon og GPX-nedlasting."
 }

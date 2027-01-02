@@ -23,6 +23,9 @@ use serde::Serialize;
 /// is reached through another host (the Docker copy, a staging server).
 pub const SITE_URL: &str = "https://turlink.no";
 
+/// The real address of the public REST API and its developer documentation.
+pub const API_SITE_URL: &str = "https://api.turlink.no";
+
 /// A language of the site. Bokmål is the default and lives at the root; the others sit under
 /// their code (`/nn`, `/en`, `/es`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -131,6 +134,11 @@ impl Locale {
         format!("{SITE_URL}{}", self.path(page))
     }
 
+    /// The absolute address of `page` on the public API host in this language, for canonical and hreflang links.
+    pub fn api_url(self, page: &str) -> String {
+        format!("{API_SITE_URL}{}", self.path(page))
+    }
+
     /// The language switcher for `page`: every language, each linking to the same page.
     pub fn switcher(page: &str) -> Vec<LanguageLink> {
         Self::ALL
@@ -153,6 +161,16 @@ impl Locale {
             .into_iter()
             .fold(head, |head, other| head.alternate(other.code(), other.url(page)))
             .alternate("x-default", Self::Nb.url(page))
+    }
+
+    /// The same head tags as [`Locale::head`], rooted at [`API_SITE_URL`] for the developer pages on `api.turlink.no`.
+    pub fn api_head(self, page: &str, description: &str) -> Head {
+        let head = Head::new().description(description).canonical_url(self.api_url(page));
+
+        Self::ALL
+            .into_iter()
+            .fold(head, |head, other| head.alternate(other.code(), other.api_url(page)))
+            .alternate("x-default", Self::Nb.api_url(page))
     }
 
     /// The text for `key`. An unknown key comes back as itself, so a typo shows on the page

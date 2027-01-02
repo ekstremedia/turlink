@@ -16,18 +16,24 @@ use laravel::prelude::*;
 use laravel::validation::InvalidInput;
 use serde_json::{Value, json};
 
+use crate::config::public_api::PublicApi;
 use crate::http::middleware::languages_of;
+use crate::http::problem::{PROBLEM_JSON, Problem};
 use crate::support::Locale;
 use crate::support::design::{CONTOUR_HEART, ICONS, UNAVAILABLE_CSS};
 use crate::support::locale::text_key;
 
-/// Rewrites a refusal of `/api` or `/account` into the contract's shape; any other response is returned as it
-/// is. `401` and `429` get a text key as `message`, a `422` the first of its keys; and every refusal, whatever
-/// its status, is `private, no-store`, as the successful answers of these mounts are. (A `401` for a credential
-/// of a deleted account is keyed again, by `middleware::tell_deleted_accounts`, which knows the database.)
+/// Rewrites a refusal of `/api` or `/account` into the contract's shape, and any error under `/v1/` on the
+/// public API host into RFC 9457 `application/problem+json`. Any other response is returned as it is.
 ///
-/// The route catalogue (`/api/routes/`) also keys its `413`: a client of it shows every refusal.
+/// Under `/api` and `/account`, `401` and `429` get a text key as `message`, a `422` the first of its keys;
+/// and every refusal, whatever its status, is `private, no-store`, as the successful answers of these mounts
+/// are. (A `401` for a credential of a deleted account is keyed again, by `middleware::tell_deleted_accounts`,
+/// which knows the database.) The route catalogue (`/api/routes/`) also keys its `413`.
 pub fn api_error_keys(response: Response, error: &laravel::Error, request: &Request) -> Response {
+    if request.path().starts_with("/v1/") && laravel::config().section::<PublicApi>().matches_host(&request.host()) {
+        return public_api_problem(response);
+    }
     if !(request.path().starts_with("/api/") || request.path().starts_with("/account/")) {
         return response;
     }
@@ -42,6 +48,35 @@ pub fn api_error_keys(response: Response, error: &laravel::Error, request: &Requ
     };
 
     private_no_store(response)
+}
+
+/// Converts framework-generated errors on `/v1/*` (such as `404`, `405`, `429`, `500`) into RFC 9457
+/// `application/problem+json`, keeping status and headers such as `Retry-After` and `Allow`.
+fn public_api_problem(response: Response) -> Response {
+    if response
+        .headers()
+        .get(CONTENT_TYPE)
+        .is_some_and(|ct| ct.as_bytes().starts_with(PROBLEM_JSON.as_bytes()))
+    {
+        return response;
+    }
+    let problem = match response.status() {
+        StatusCode::NOT_FOUND => Problem::not_found("The requested endpoint or route was not found."),
+        StatusCode::METHOD_NOT_ALLOWED => Problem::method_not_allowed(),
+        StatusCode::TOO_MANY_REQUESTS => Problem::too_many_requests(),
+        StatusCode::SERVICE_UNAVAILABLE => Problem::unavailable(),
+        status => Problem::new(
+            "error",
+            status,
+            status.canonical_reason().unwrap_or("Error"),
+            "The request could not be completed.",
+        ),
+    };
+    let mut out = problem.into_response();
+    keep_headers(&response, &mut out);
+    out.headers_mut()
+        .insert(CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    out
 }
 
 /// An error page in the language of the address, for a request that failed before the pages' own middleware ran: a form

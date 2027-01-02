@@ -4,6 +4,7 @@ pub mod accessibility;
 pub mod activity;
 pub mod admin;
 pub mod api;
+pub mod api_docs;
 pub mod changelog;
 pub mod confirmations;
 pub mod email_verifications;

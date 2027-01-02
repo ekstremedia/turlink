@@ -77,7 +77,6 @@
     "walk.place.on": "Está en la ruta prevista.",
     "walk.place.off": "Está a {distance} de la ruta prevista.",
     "walk.map_failed": "No se pudo cargar el mapa. Prueba a recargar la página.",
-
     "photos.rejected": "Rechazada",
     "photos.pending": "En revisión",
     "photos.approved": "Aprobada",
@@ -86,7 +85,6 @@
     "photos.failed": "Fotos no disponibles.",
     "common.language": "Idioma",
     "common.skip": "Saltar al contenido",
-
     "meta.privacy.title": "Privacidad en tus rutas",
     "meta.privacy.description": "Descubre qué se guarda en tu dispositivo, quién puede ver tu recorrido y cómo solicitar una copia o el borrado de tus datos.",
     "meta.terms.title": "Condiciones de uso",
@@ -183,7 +181,6 @@
     "accessibility.report_title": "¿Hay algo que no puedas hacer?",
     "accessibility.report": "Dinos de qué página se trata, qué intentaste y qué usas, por ejemplo un lector de pantalla. No envíes contraseñas, enlaces privados ni recorridos.",
     "accessibility.issue": "Avísanos en GitHub",
-
     "meta.landing.title": "TurLink – mapa de senderismo de Noruega",
     "meta.landing.description": "Descubre rutas de senderismo cerca de ti en Noruega. Con TurLink puedes grabar tu recorrido gratis y compartirlo en directo con tus amigos.",
     "meta.share_image": "El logotipo de TurLink sobre un fiordo al atardecer, donde un excursionista mira las montañas.",
@@ -191,11 +188,9 @@
     "meta.gpx.title": "Abre y edita archivos GPX en un mapa",
     "meta.gpx.description": "Consulta el perfil de elevación de un archivo GPX y corrige errores del GPS en el navegador. También puedes trazar una ruta en el mapa y descargarla en GPX.",
     "meta.gpx.unsupported": "La herramienta GPX necesita JavaScript y WebAssembly. Activa JavaScript o prueba un navegador más reciente, como Chrome, Firefox, Safari o Edge.",
-
     "meta.register.description": "Crea una cuenta gratuita en TurLink con nombre, nombre de usuario, correo y contraseña.",
     "meta.login.description": "Inicia sesión en TurLink con tu correo electrónico y tu contraseña.",
     "meta.forgot.description": "Recibe por correo un enlace para elegir una nueva contraseña de TurLink.",
-
     "landing.heading": "Mapa de senderismo de Noruega",
     "landing.words": "Buena|Crea una|Busca una|Comparte tu|Edita tu|Bonita|Gran|Mira mi|Propón una",
     "landing.word_walks": "Haz una",
@@ -205,7 +200,6 @@
     "landing.intro": "Busca rutas en el mapa de senderismo, grábalas y compártelas.",
     "landing.github": "Ver el código fuente de TurLink en GitHub",
     "landing.cta": "Abrir el mapa",
-
     "nav.main": "Menú principal",
     "nav.home": "Inicio",
     "nav.home_label": "TurLink, inicio",
@@ -280,7 +274,6 @@
     "nav.about_intro": "En el mapa de senderismo de Noruega, elige «Buscar rutas» y busca por nombre. Toca una ruta para ver el recorrido y la distancia.",
     "nav.about_tool.title": "Prueba la herramienta GPX",
     "nav.about_tool.text": "Abre un archivo GPX y elige «Editar» para mover puntos en el mapa. También puedes dibujar una ruta nueva. Pulsa «Exportar» para descargar otro archivo.",
-
     "account.register.title": "Crear cuenta",
     "account.register.submit": "Crear cuenta",
     "account.register.has_account": "¿Ya tienes cuenta?",
@@ -658,7 +651,6 @@
     "trip.story.copied": "Posición copiada",
     "trip.story.failed": "No se pudieron cargar algunos detalles de la ruta.",
     "trip.story.heading": "En el camino",
-
     "trip.page.review": "Ver lo que verán",
     "trip.page.icon": "Icono",
     "trip.page.back": "Volver a compartir",
@@ -666,7 +658,6 @@
     "trip.page.short": "No queda ruta al ocultar los extremos. Elige una distancia menor.",
     "trip.page.included": "GPX permitido",
     "trip.page.excluded": "Sin descarga GPX",
-
     "trip.page.improve": "Editar ruta",
     "trip.page.write": "Escribir sobre la ruta",
     "trip.page.name": "Nombre de la ruta",
@@ -681,7 +672,6 @@
     "trip.page.draft_note": "Borrador en este dispositivo. Solo se comparte la versión guardada.",
     "trip.page.discard": "Descartar borrador",
     "trip.page.saved": "Cambios guardados",
-
     "trip.page.add": "Añadir lugar",
     "trip.page.more": "Más",
     "trip.page.place": "Editar lugar",
@@ -702,7 +692,6 @@
     "trip.page.undo": "Deshacer",
     "trip.page.limit": "La ruta tiene 50 lugares. Elimina uno para añadir otro.",
     "trip.page.retry": "Reintentar",
-
     "walk.edit.save": "Guardar",
     "walk.edit.pick": "Elige un punto en el perfil o en el mapa. Muévelo arrastrándolo o con las flechas. Traza un rectángulo en el mapa para seleccionar varios.",
     "walk.edit.keys": "Las flechas lo mueven 1 m (Mayús: 10 m). Supr lo elimina. Re Pág y Av Pág eligen el anterior o el siguiente.",
@@ -723,7 +712,6 @@
     "walk.edit.discard_detail": "Perderás los cambios de esta vista previa.",
     "walk.edit.discard": "Descartar",
     "walk.edit.more_errors": "Al quitar estos errores de GPS, aparecerán más.",
-
     "trip.page.correct": "Corregir el trazado",
     "trip.page.remove_part": "Quitar tramo",
     "trip.page.cut": "Recortar extremos",
@@ -738,17 +726,14 @@
     "trip.page.undo_line": "Deshacer la última corrección",
     "trip.page.stale": "La ruta cambió. Abre de nuevo el editor.",
     "trip.page.two": "Conserva al menos dos puntos.",
-
     "trip.page.rest": "Paraste aquí {minutes} min.",
     "trip.page.rest_place": "Descanso · {minutes} min",
     "trip.page.parking_near": "Hay aparcamiento cerca del inicio.",
     "trip.page.add_rest": "Añadir parada",
     "trip.page.add_parking": "Añadir aparcamiento",
     "trip.page.dismiss": "Descartar sugerencia",
-
     "trip.page.plan": "Planificar una ruta a partir de esta excursión",
     "trip.page.plan_copy": "Abre el recorrido corregido completo en el editor GPX. La copia omite las horas, los datos de sensores y los lugares.",
-
     "trip.page.title": "Ruta",
     "trip.page.loading": "Cargando la ruta …",
     "trip.page.failed": "No se pudo mostrar la ruta. Inténtalo de nuevo o vuelve a cargar la página.",
@@ -979,7 +964,6 @@
     "account.notice.signed_out_passkey": "Se ha cerrado la sesión en el dispositivo. Si lo has perdido, elimina también la llave de acceso que tiene.",
     "account.notice.signed_out_others": "Se ha cerrado la sesión en todos los demás dispositivos.",
     "account.notice.signed_out_others_passkey": "Se ha cerrado la sesión en todos los demás dispositivos. Si has perdido alguno, elimina también la llave de acceso que tiene.",
-
     "gpx.title": "Herramienta GPX",
     "gpx.menu.open": "Abrir proyecto",
     "gpx.menu.open_other": "Abrir archivo GPX",
@@ -1009,7 +993,6 @@
     "gpx.trip.waypoints_one": "{count} waypoint",
     "gpx.intro": "Explora el trazado, corrige errores del GPS y mira el perfil de elevación.",
     "gpx.help": "Ayuda",
-
     "gpx.open.map": "Buscar rutas en el mapa",
     "gpx.open.heading": "Abrir un archivo GPX",
     "gpx.open.choose": "Elegir un archivo GPX",
@@ -1020,15 +1003,12 @@
     "gpx.open.privacy": "El archivo se abre en tu dispositivo. Tú decides si guardas o compartes una ruta en TurLink.",
     "gpx.open.example": "Probar la ruta de ejemplo",
     "gpx.open.example_name": "Ruta de ejemplo",
-
     "gpx.status.loading": "Leyendo {name}…",
     "gpx.status.ready": "Se ha abierto {name}: {count} puntos.",
     "gpx.status.ready_waypoints": "Se ha abierto {name}: {count} waypoints.",
     "gpx.status.ready_one": "Se ha abierto {name}: {count} punto.",
     "gpx.status.ready_waypoints_one": "Se ha abierto {name}: {count} waypoint.",
-
     "gpx.warning.many_points": "Este archivo tiene muchos puntos ({count}). Se muestra, pero puede ir lento.",
-
     "gpx.error.too_large": "El archivo supera los {megabytes} MB y no se puede abrir aquí.",
     "gpx.error.empty": "El archivo está vacío.",
     "gpx.error.invalid_xml": "El archivo no es un XML válido. Puede estar dañado o cortado.",
@@ -1042,7 +1022,6 @@
     "gpx.error.core_unavailable": "El navegador no pudo iniciar el módulo de cálculo (WebAssembly) que lee el archivo, así que no se puede abrir. El archivo no se ha enviado a ningún sitio. Prueba a recargar la página o usa un navegador más reciente.",
     "gpx.error.core_crashed": "El módulo de cálculo se detuvo de golpe al leer el archivo. El archivo no se ha enviado a ningún sitio. Prueba a recargar la página.",
     "gpx.error.view_failed": "No se pudo cargar la vista. Abre el archivo de nuevo.",
-
     "gpx.totals.heading": "Datos de la ruta",
     "gpx.totals.heading_planned": "Datos de la ruta planificada",
     "gpx.totals.distance": "Distancia",
@@ -1055,11 +1034,9 @@
     "gpx.totals.speed_speed": "Velocidad media en movimiento",
     "gpx.totals.speed_pace": "Ritmo medio en movimiento",
     "gpx.totals.unknown_no_times": "Desconocida (el archivo tiene menos de dos marcas de tiempo)",
-
     "gpx.speed_style.label": "Mostrar la velocidad como",
     "gpx.speed_style.speed": "Velocidad",
     "gpx.speed_style.pace": "Ritmo",
-
     "gpx.graph.hint": "Mueve el puntero sobre un gráfico, o usa las flechas, para leer el valor y la distancia. El cursor te sigue en todos los gráficos y en el mapa.",
     "gpx.graph.no_heights": "El archivo no tiene altitudes, así que no hay perfil de elevación que mostrar.",
     "gpx.graph.collapse": "Minimizar gráfico",
@@ -1085,7 +1062,6 @@
     "gpx.graph.water_temperature.heading": "Temperatura del agua",
     "gpx.graph.water_temperature.name": "Temperatura del agua",
     "gpx.smooth_note": "Las gráficas y las cifras de altura están suavizadas. Tus puntos y tu archivo GPX no se modifican.",
-
     "gpx.places.routes": "Rutas planificadas",
     "gpx.places.along": "Puntos clave",
     "gpx.places.start": "Salida",
@@ -1096,7 +1072,6 @@
     "gpx.places.unnamed_route": "Ruta sin nombre",
     "gpx.places.unnamed_waypoint": "Waypoint sin nombre",
     "gpx.places.more": "… y {count} más. Todos se muestran en el mapa.",
-
     "gpx.map.heading": "Mapa",
     "gpx.map.loading": "Cargando el mapa …",
     "gpx.satellite.failed": "No se pudieron cargar las imágenes por satélite. Inténtalo de nuevo.",
@@ -1109,7 +1084,6 @@
     "gpx.map.no_3d": "El 3D no está disponible ahora mismo porque no se pudieron cargar los datos del terreno. El mapa se muestra plano, en 2D.",
     "gpx.map.no_position": "No se ha podido encontrar tu posición. El navegador debe tener permiso para usarla.",
     "gpx.map.outside_norway": "Fuera de Noruega el mapa solo muestra costas, ciudades y carreteras principales.",
-
     "gpx.edit.heading": "Editar la traza",
     "gpx.edit.history": "Edición y deshacer",
     "gpx.edit.toggle": "Editar",
@@ -1307,7 +1281,6 @@
     "gpx.picture.failed": "No se pudo crear el archivo. Inténtalo de nuevo.",
     "gpx.picture.no_map": "Elige un mapa estándar para exportar a PNG.",
     "gpx.picture.done": "Descargado: {file}.",
-
     "gpx.export.heading": "Exportar ruta",
     "gpx.export.open": "Exportar",
     "gpx.export.button": "Descargar archivo GPX",
@@ -1351,12 +1324,10 @@
     "gpx.keep.problem.newer": "La copia guardada la hizo una versión más reciente de la herramienta. No se borró. Vuelve a cargar la página para abrirla.",
     "gpx.keep.problem.core": "No se pudo iniciar la herramienta para abrir la copia. La copia no se borró; inténtalo de nuevo.",
     "gpx.keep.problem.read": "No se pudo abrir la copia guardada: {reason}",
-
     "gpx.update.ready": "Hay una versión nueva lista. Se usará la próxima vez que abras la herramienta.",
     "gpx.update.apply": "Usarla ahora",
     "gpx.update.other_tabs": "La herramienta está abierta en otra pestaña. Ciérrala para usar la versión nueva.",
     "gpx.update.no_answer": "La versión nueva no respondió. Inténtalo de nuevo en un momento.",
-
     "meta.routes.title": "Rutas de la comunidad",
     "meta.routes.description": "Descubre rutas de la comunidad de TurLink. Lee las descripciones, consulta las fotos y los perfiles de elevación y abre las rutas en el mapa.",
     "route_page.heading": "Rutas de la comunidad",
@@ -1408,7 +1379,6 @@
     "changelog.note.live_link_waits": "Al seguir una ruta con enlace, la página avisa si el teléfono pierde el contacto y continúa cuando vuelve.",
     "changelog.note.friends_form": "Tu perfil muestra cuántas solicitudes de amistad tienes pendientes. En la página de amigos, elige «Añadir amigo» para abrir el formulario.",
     "changelog.note.profile": "Elige el idioma y el tema en la parte superior de cada página. En tu perfil, encontrarás tus amigos, estadísticas y rutas juntos encima de los ajustes.",
-
     "meta.sources.title": "Fuentes de mapas, licencias y tecnología",
     "meta.sources.description": "Descubre de dónde vienen los mapas, las rutas y los avisos de TurLink, con enlaces a las fuentes, las licencias y la tecnología que usamos.",
     "changelog.note.sources": "Descubre de dónde vienen los mapas y las previsiones y cómo se ha creado TurLink.",
@@ -1647,7 +1617,6 @@
     "sources.cc0.text": "Con CC0, los autores renuncian a sus derechos de autor en la medida en que lo permite la ley. Puedes reutilizar el material sin pedir permiso.",
     "sources.nlod.title": "NLOD",
     "sources.nlod.text": "La licencia noruega de datos públicos abiertos permite reutilizar y compartir datos públicos. Cita al proveedor como te indique y evita presentar los datos de forma engañosa.",
-
     "meta.changelog.title": "Últimas actualizaciones",
     "meta.changelog.description": "Consulta las últimas novedades y correcciones de TurLink en la web y en las aplicaciones para Android y iPhone, por fecha.",
     "changelog.heading": "Novedades",
@@ -1727,7 +1696,6 @@
     "about.contribute_q": "¿Cómo puedo contribuir?",
     "about.contribute_a": "TurLink es un {project}. ¡Ayúdame a mejorarlo! Puedes informar de errores, sugerir mejoras o aportar código.",
     "about.contribute_project": "proyecto de código abierto",
-
     "preview.start": "Simular a Mark",
     "preview.initials": "MK",
     "preview.label": "Mark · Simulación",
@@ -1738,7 +1706,6 @@
     "preview.find": "Buscar a Mark",
     "preview.stop": "Parar",
     "preview.failed": "Simulación detenida. Comprueba el acceso.",
-
     "map.layers.heat_many": "12 o más",
     "map.layers.heat_one": "1 ruta",
     "map.title": "Busca rutas en Noruega y graba tu recorrido",
@@ -2151,7 +2118,6 @@
     "weather.sym.snowshowers": "Chubascos de nieve",
     "weather.sym.heavysnowshowers": "Chubascos intensos de nieve",
     "weather.sym.thunder": "{weather} con tormenta",
-
     "trim.label": "Recortar el inicio y el final",
     "trim.kept": "Se conserva",
     "trim.distance": "Distancia",
@@ -2181,7 +2147,6 @@
     "trim.refused": "No se pudo recortar la ruta. No ha cambiado nada.",
     "trim.unknown": "TurLink no respondió, así que puede que la ruta se haya recortado. Inténtalo de nuevo para verlo.",
     "trim.retry": "Reintentar",
-
     "units.metres": "{value} m",
     "units.kilometres": "{value} km",
     "units.duration_seconds": "{seconds} s",
@@ -2195,7 +2160,6 @@
     "units.cadence": "{value} por min",
     "units.celsius": "{value} °C",
     "units.standing_still": "parado",
-
     "error.404": "No se encontró la página.",
     "error.403": "No tienes acceso a esta página.",
     "error.419": "La página ha caducado. Vuelve a cargarla e inténtalo de nuevo.",
@@ -2203,7 +2167,6 @@
     "error.500": "Algo salió mal por nuestra parte. Inténtalo de nuevo en un momento.",
     "error.503": "TurLink no está disponible temporalmente. Inténtalo de nuevo en un momento.",
     "error.generic": "Algo salió mal.",
-
     "admin.title": "Administración",
     "admin.nav.label": "Menú de administración",
     "admin.nav.overview": "Resumen",
@@ -2708,7 +2671,6 @@
     "tech_stack.open.latest_release": "Última versión",
     "tech_stack.open.footnote": "Esta página: un archivo HTML y nuestras propias fuentes. Sin archivos de script, sin cookies, nada de otros servidores.",
     "tech_stack.open.new_tab": "Se abre en una pestaña nueva",
-
     "admin.nav.reviews": "Revisiones",
     "admin.settings.contributions": "Envío de rutas",
     "admin.settings.contributions_open": "Se pueden enviar rutas",
@@ -2878,9 +2840,7 @@
     "mail.reviews.removed": "Hemos retirado esta ruta del mapa. Encontrarás más información en tus envíos.",
     "mail.reviews.rejected": "Aún no podemos publicar esta versión. Puedes hacer cambios y volver a enviarla.",
     "mail.reviews.library": "Ver tus envíos",
-
     "account.delete.routes": "Eliminar también mis rutas publicadas",
-
     "routes.community.source": "Fuente",
     "routes.community.admin": "Abrir en administración",
     "routes.review.approve": "Aprobar y publicar",
@@ -2983,7 +2943,6 @@
     "routes.community.failed": "No se pudo guardar. Vuelve a intentarlo.",
     "routes.community.changed": "La ruta ha cambiado o se ha retirado. Vuelve a abrirla.",
     "routes.community.cancel": "Cancelar",
-
     "gpx.picture.library": "Mis rutas",
     "gpx.picture.publish_short": "Publicar",
     "gpx.picture.save_publish_short": "Guardar y publicar",
@@ -3227,14 +3186,68 @@
     "community.editor.walked": "He recorrido la ruta. Los datos son correctos a mi entender y he descrito los riesgos conocidos.",
     "community.editor.terms": "Tengo derecho a publicar este contenido bajo {licence}. TurLink y terceros pueden usarlo, compartirlo y adaptarlo. Pueden seguir usando copias en estas condiciones aunque retire la ruta.",
     "community.editor.send": "Enviar a revisión",
-
     "gpx.picture.save_submit": "Guardar y publicar en TurLink",
     "community.editor.no_height": "No hay datos de altitud.",
     "community.editor.long_leg": "Hay más de 500 m entre dos puntos. Comprueba que la línea sigue un camino seguro.",
     "community.editor.gaps": "Interrupciones: {count} · La más larga: {distance}",
     "community.editor.walk_places": "Elige hasta 50 lugares de la ruta. Los lugares y notas seleccionados serán públicos.",
     "community.editor.no_places": "No hay lugares en este tramo.",
-
     "community.editor.loop_gap": "En una ruta circular, el inicio y el final deben estar a 50 m o menos de distancia.",
-    "community.editor.copy_rights": "Tu nombre de usuario y tu foto de perfil, si la tienes, serán públicos. El nombre puede quedar en las copias aunque elimines tu cuenta."
+    "community.editor.copy_rights": "Tu nombre de usuario y tu foto de perfil, si la tienes, serán públicos. El nombre puede quedar en las copias aunque elimines tu cuenta.",
+    "nav.api": "API",
+    "meta.api_intro.title": "API REST pública de rutas",
+    "meta.api_intro.description": "Consulta rutas publicadas de Noruega en TurLink como JSON, GeoJSON y GPX sin cuenta, con documentación OpenAPI 3.2 y ejemplos.",
+    "meta.api_reference.title": "Referencia de la API (OpenAPI 3.2)",
+    "meta.api_reference.description": "Referencia interactiva OpenAPI 3.2.1 de la API REST pública de TurLink. Prueba peticiones en el navegador sin cuenta.",
+    "api_docs.nav.intro": "Introducción",
+    "api_docs.nav.reference": "Referencia API",
+    "api_docs.nav.openapi": "OpenAPI 3.2.1",
+    "api_docs.intro.heading": "API REST pública de rutas",
+    "api_docs.intro.lead": "Obtén rutas señalizadas de Turrutebasen y rutas aportadas por senderistas en JSON, GeoJSON y GPX, sin cuenta, con licencias por ruta y especificación OpenAPI 3.2.1.",
+    "api_docs.intro.open_reference": "Abrir referencia interactiva",
+    "api_docs.intro.download_openapi": "Abrir openapi.json",
+    "api_docs.demo.heading": "Ejemplo en directo",
+    "api_docs.demo.intro": "El mapa obtiene una ruta real directamente de /v1/routes y /v1/routes/{id}/geometry, mostrando la petición y la respuesta al lado.",
+    "api_docs.demo.another": "Mostrar otra ruta",
+    "api_docs.demo.loading": "Obteniendo ruta de la API…",
+    "api_docs.demo.empty": "Aún no hay rutas publicadas en esta base de datos.",
+    "api_docs.demo.failed": "No se pudo cargar la ruta de ejemplo en este momento.",
+    "api_docs.demo.loaded": "Ruta {name} cargada.",
+    "api_docs.demo.map_label": "Mapa de ejemplo con una ruta obtenida en directo de la API",
+    "api_docs.demo.noscript": "Activa JavaScript para cargar y dibujar una ruta en directo, o llama directamente al punto de acceso de la derecha.",
+    "api_docs.demo.example_name": "Ruta de ejemplo",
+    "api_docs.copy.button": "Copiar",
+    "api_docs.copy.done": "Copiado al portapapeles.",
+    "api_docs.copy.failed": "No se pudo copiar.",
+    "api_docs.start.heading": "Primeros pasos",
+    "api_docs.start.intro": "La API solo acepta peticiones GET, habilita CORS para otros sitios web y no requiere clave en v1.",
+    "api_docs.start.curl_heading": "Con curl",
+    "api_docs.start.js_heading": "Con JavaScript en el navegador",
+    "api_docs.endpoints.heading": "Puntos de acceso en v1",
+    "api_docs.endpoints.request": "Petición",
+    "api_docs.endpoints.answer": "Respuesta",
+    "api_docs.endpoints.list": "Lista filtrada con paginación por cursor (bbox, q, activity, grade, source, limit, cursor) y cabecera Link.",
+    "api_docs.endpoints.detail": "Una ruta con nombre, actividad, dificultad, distancia, descripción si existe, créditos y enlaces.",
+    "api_docs.endpoints.geometry": "Trazado como GeoJSON RFC 7946 (application/geo+json) con créditos en properties.credit.",
+    "api_docs.endpoints.gpx": "Trazado como archivo GPX 1.1 (application/gpx+xml) con créditos y licencia en los metadatos.",
+    "api_docs.endpoints.openapi": "Descripción OpenAPI 3.2.1 legible por máquina de toda la API.",
+    "api_docs.licences.heading": "Licencias, créditos y seguridad",
+    "api_docs.licences.intro": "Cada ruta en listas, detalles, GeoJSON y GPX incluye su propio objeto credit porque una misma respuesta puede mezclar licencias.",
+    "api_docs.licences.kartverket": "Turrutebasen (source=catalogue): CC BY 4.0. Acredita «© Kartverket», enlaza a la licencia e indica que TurLink procesó los datos.",
+    "api_docs.licences.walkers": "Rutas de senderistas (source=walkers): CC BY 4.0 o CC0-1.0 según el autor. Acredita al autor cuando figure bajo CC BY 4.0.",
+    "api_docs.licences.withdrawn": "Las rutas retiradas desaparecen rápido de la API (caché corta), pero las copias ya descargadas bajo licencia abierta pueden seguir circulando.",
+    "api_docs.licences.safety": "Los datos de rutas pueden estar incompletos o desactualizados y no bastan para navegar por sí solos. Las rutas suspendidas no se pueden descargar como geometría ni GPX.",
+    "api_docs.licences.more_sources": "Más información sobre fuentes y licencias",
+    "api_docs.limits.heading": "Límites, caché y estabilidad",
+    "api_docs.limits.rate": "Las peticiones se cuentan por dirección de cliente sin cuenta. Superar el límite devuelve 429 Too Many Requests con cabecera Retry-After.",
+    "api_docs.limits.caching": "Todas las respuestas admiten ETag e If-None-Match (304 Not Modified). Las fechas usan ISO 8601 UTC.",
+    "api_docs.limits.standards": "Los errores devuelven RFC 9457 application/problem+json en inglés, indicando cada campo incorrecto.",
+    "api_docs.limits.stability": "Dentro de v1 solo añadimos campos o recursos nuevos. Cualquier cambio incompatible pasará a v2.",
+    "api_docs.limits.privacy_link": "Leer sobre privacidad y registros",
+    "api_docs.reference.heading": "Referencia de la API",
+    "api_docs.reference.lead": "Referencia interactiva generada directamente desde OpenAPI 3.2.1. Las peticiones se envían a este servidor sin servicios externos.",
+    "api_docs.reference.noscript": "El visor interactivo requiere JavaScript. Puedes descargar el documento OpenAPI 3.2.1 directamente aquí:",
+    "sources.scalar.title": "Scalar",
+    "sources.scalar.text": "Scalar es un visor libre para documentación OpenAPI 3.2. TurLink lo sirve desde su propio servidor en la página de referencia de la API pública sin contactar con servicios externos.",
+    "changelog.note.public_api": "Cualquier persona puede ahora consultar rutas publicadas mediante una API pública con documentación y descargas GPX."
 }

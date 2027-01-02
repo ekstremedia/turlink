@@ -8,13 +8,14 @@ use laravel_yr::{YrConfig, YrServiceProvider};
 
 use crate::config::developer::{Developer, is_deployed};
 use crate::config::mail::Smtp;
+use crate::config::public_api::PublicApi;
 use crate::config::tech_stack::TechStack;
 use crate::http::errors::{api_error_keys, page_in_its_language};
 use crate::http::guards::Accounts;
 use crate::http::middleware::browser::keep_signed_in;
 use crate::http::middleware::{
-    HandleInertiaRequests, account_speaks_json, hold_marks_entry, keep_public_files, unremembered_reset_page,
-    wait_for_rebuild,
+    HandleInertiaRequests, account_speaks_json, hold_marks_entry, isolate_api_host, keep_public_files,
+    unremembered_reset_page, wait_for_rebuild,
 };
 use crate::models::SignIn;
 use crate::routes;
@@ -89,9 +90,13 @@ pub fn configure() -> ApplicationBuilder {
                     config.section::<Developer>().environment.as_str(),
                     "local" | "development"
                 );
-            // `pages` first: stateless, cacheable public pages (no session).
+            let api_host = config.section::<PublicApi>().host();
+            // `public_api` (domain-scoped to `api.turlink.no`) and `pages` first: stateless, cacheable.
             routing
-                .routes(move |route| routes::pages::routes(route, tech_stack_enabled))
+                .routes(move |route| {
+                    routes::public_api::routes(route, &api_host);
+                    routes::pages::routes(route, tech_stack_enabled);
+                })
                 .web(routes::web::routes)
                 .api(routes::api::routes)
                 .health("/up");
@@ -117,6 +122,8 @@ pub fn configure() -> ApplicationBuilder {
             middleware.trust_proxies(["127.0.0.1", "::1"]);
             // `/account` is JSON whatever the client's `Accept` says (`middleware::account_speaks_json`).
             middleware.prepend(account_speaks_json);
+            // Keep `api.turlink.no` strictly isolated from main-site routes and sessions (after proxy/CORS).
+            middleware.append(isolate_api_host);
             // Production keeps serving its cached views until the new server starts.
             if matches!(config.app.env.as_str(), "local" | "development") {
                 middleware.append(wait_for_rebuild);

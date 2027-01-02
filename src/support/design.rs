@@ -66,6 +66,15 @@ pub static SOURCES_CSS: LazyLock<String> = LazyLock::new(|| {
     )
 });
 
+/// The developer introduction and Scalar reference pages on `api.turlink.no`.
+pub static API_DOCS_CSS: LazyLock<String> = LazyLock::new(|| {
+    format!(
+        "{}{}",
+        ABOUT_CSS.as_str(),
+        compact(include_str!("../../resources/css/api-docs.css"))
+    )
+});
+
 /// The public route directory and individual routes use the same reading controls as About.
 pub static ROUTES_CSS: LazyLock<String> = LazyLock::new(|| {
     format!(

@@ -1,22 +1,28 @@
 use laravel::config;
 use laravel::config::cors::{Allowed, Cors};
+use laravel::http::header::HeaderName;
 use laravel::time::ToSpan;
 
-/// No path answers cross-origin requests. The framework's default lets any website call `api/*`; the
-/// only clients of `/api` are the mobile apps, which are not browsers and send no `Origin`, and a token
-/// in an `Authorization` header that a page on another site could use is an invitation we do not make.
-/// (`tests/api_passkeys.rs`, `the_api_answers_no_cross_origin_requests`.) A web client of the API would
-/// list its own origin here.
+/// Only the public read-only REST API (`/v1/*`, served exclusively on `api.turlink.no`) answers cross-origin
+/// browser requests: `GET` only, without credentials, exposing pagination, caching and rate-limit headers.
+///
+/// The mobile apps' `/api/*` and the web map's `/account/*` stay closed to other origins: a token in an
+/// `Authorization` header that another site could use is an invitation we never make
+/// (`tests/api_passkeys.rs`, `the_api_answers_no_cross_origin_requests`).
 #[config::section]
 fn cors() -> Cors {
     Cors {
-        paths: Vec::new(),
-        methods: Allowed::Any,
+        paths: vec!["v1/*".to_owned()],
+        methods: Allowed::only(["GET"]),
         origins: Allowed::Any,
         origin_patterns: Vec::new(),
-        headers: Allowed::Any,
-        exposed_headers: Vec::new(),
-        max_age: Some(0.seconds().into()),
+        headers: Allowed::only(["accept", "if-none-match"]),
+        exposed_headers: vec![
+            HeaderName::from_static("etag"),
+            HeaderName::from_static("link"),
+            HeaderName::from_static("retry-after"),
+        ],
+        max_age: Some(86_400.seconds().into()),
         credentials: false,
     }
 }

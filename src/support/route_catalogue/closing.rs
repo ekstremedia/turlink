@@ -55,7 +55,7 @@ impl Display for Closer {
 ///
 /// One statement over the suspensions: what takes geometry was worked out when it came about ([`work_out`]), and is
 /// worked out here only where that has not happened.
-pub(super) async fn closed_in_part(generation: i64) -> laravel::Result<BTreeMap<i32, BTreeSet<Closer>>> {
+pub(crate) async fn closed_in_part(generation: i64) -> laravel::Result<BTreeMap<i32, BTreeSet<Closer>>> {
     let rows = db::query!(
         "WITH held AS MATERIALIZED (
              SELECT false AS is_route, o.public_id AS closer, o.identity_id, r.id AS review_id,

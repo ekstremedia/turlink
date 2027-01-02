@@ -5,6 +5,12 @@ written as [Release notes](docs/changelog.md) says.
 
 ## Unreleased
 
+- Add a public, read-only REST API v1 on `api.turlink.no` (`/v1/routes`, `/v1/routes/{id}`,
+  `/v1/routes/{id}/geometry`, `/v1/routes/{id}/gpx`, `/v1/openapi.json`) with OpenAPI 3.2.1 documentation,
+  RFC 9457 `application/problem+json` errors, RFC 7946 `application/geo+json`, GPX 1.1 attribution metadata,
+  RFC 8288 `Link` cursor pagination, `ETag`/`304`, scoped `GET`-only CORS on `/v1/*`, an introduction page with
+  a live route mini-map, and a self-hosted Scalar API reference (#101).
+
 - Add a visible Trim tool to the map editor. It needs no selected point and opens the slider of saved trips, with the cut
   shown on the map. Use cuts both ends as one step of undo, and Cancel and Escape change nothing (#105).
 

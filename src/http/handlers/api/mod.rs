@@ -65,6 +65,7 @@ pub mod trip_shares;
 pub mod trip_trims;
 pub mod trip_views;
 pub mod trips;
+pub mod v1;
 pub mod warning_shapes;
 pub mod warning_texts;
 pub mod warnings;

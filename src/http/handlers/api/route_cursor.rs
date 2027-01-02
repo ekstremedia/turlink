@@ -50,7 +50,18 @@ impl Binding {
 
         Self {
             publication: publication.map_or(0, |p| p.sequence),
-            search: if search.paths {
+            search: if !search.grades.is_empty() {
+                hash(&(
+                    ORDER,
+                    corners,
+                    &search.text,
+                    activities,
+                    &search.grades,
+                    source,
+                    versions,
+                    search.paths,
+                ))
+            } else if search.paths {
                 hash(&(ORDER, corners, &search.text, activities, source, versions, "paths"))
             } else if source == "catalogue" {
                 hash(&(ORDER, corners, &search.text, activities))

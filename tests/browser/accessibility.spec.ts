@@ -384,8 +384,8 @@ for (const language of LANGUAGES) {
             await expect(github).toHaveAttribute('title', /GitHub/);
 
             const stops = await tabThrough(page, { from: 'top' });
-            // The way past the header, brand, account, flag, theme, map and eight footer links.
-            expect(stops.length, stops.map((stop) => `${stop.tag} ${stop.where} ${nameOf(stop)}`).join('\n')).toBe(14);
+            // The way past the header, brand, account, flag, theme, map and nine footer links.
+            expect(stops.length, stops.map((stop) => `${stop.tag} ${stop.where} ${nameOf(stop)}`).join('\n')).toBe(15);
             expect(faults(stops)).toEqual([]);
             expect(await lowContrast(page, 'body')).toEqual([]);
             expect(await axeViolations(page)).toEqual([]);
@@ -435,8 +435,8 @@ for (const language of LANGUAGES) {
 
             const stops = await tabThrough(page, { from: 'top' });
             // The way past the header, brand, account, language, theme, map, GPX tool, route suggestions, route source,
-            // the source code and nine footer links.
-            expect(stops.length, stops.map((stop) => `${stop.tag} ${stop.where} ${nameOf(stop)}`).join('\n')).toBe(19);
+            // the source code and ten footer links.
+            expect(stops.length, stops.map((stop) => `${stop.tag} ${stop.where} ${nameOf(stop)}`).join('\n')).toBe(20);
             expect(faults(stops)).toEqual([]);
             expect(await axeViolations(page)).toEqual([]);
             for (const width of [320, 390, 1440]) {

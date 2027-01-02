@@ -529,6 +529,14 @@ GSAP is a library for sequencing animations. At the top of this page it lifts th
 
 [GSAP](https://gsap.com/) · [Licence](https://gsap.com/standard-license/)
 
+<a id="scalar"></a>
+
+### [Scalar](https://turlink.no/en/kilder#scalar)
+
+Scalar is an open-source OpenAPI 3.2 documentation viewer. TurLink serves it from its own host on the public API reference page without contacting external services.
+
+[Scalar](https://scalar.com/) · [MIT](https://github.com/scalar/scalar/blob/main/LICENSE)
+
 <a id="apps"></a>
 
 ## [Mobile apps](https://turlink.no/en/kilder#apps)
@@ -640,10 +648,10 @@ For the complete dependency trees and exact versions see [Cargo.lock](../Cargo.l
 
 ### Website and build
 
-[@inertiajs/vite](https://www.npmjs.com/package/@inertiajs/vite) · [@inertiajs/vue3](https://www.npmjs.com/package/@inertiajs/vue3) · [@tailwindcss/vite](https://www.npmjs.com/package/@tailwindcss/vite) · [@vitejs/plugin-vue](https://www.npmjs.com/package/@vitejs/plugin-vue) · [altcha](https://www.npmjs.com/package/altcha) · [exifr](https://www.npmjs.com/package/exifr) · [gsap](https://www.npmjs.com/package/gsap) · [kart3d](https://www.npmjs.com/package/kart3d) · [maplibre-contour](https://www.npmjs.com/package/maplibre-contour) · [maplibre-gl](https://www.npmjs.com/package/maplibre-gl) · [pmtiles](https://www.npmjs.com/package/pmtiles) · [tailwindcss](https://www.npmjs.com/package/tailwindcss) · [terra-draw](https://www.npmjs.com/package/terra-draw) · [terra-draw-maplibre-gl-adapter](https://www.npmjs.com/package/terra-draw-maplibre-gl-adapter) · [typescript](https://www.npmjs.com/package/typescript) · [vite](https://www.npmjs.com/package/vite) · [vue](https://www.npmjs.com/package/vue)
+[@inertiajs/vite](https://www.npmjs.com/package/@inertiajs/vite) · [@inertiajs/vue3](https://www.npmjs.com/package/@inertiajs/vue3) · [@scalar/api-reference](https://www.npmjs.com/package/@scalar/api-reference) · [@tailwindcss/vite](https://www.npmjs.com/package/@tailwindcss/vite) · [@vitejs/plugin-vue](https://www.npmjs.com/package/@vitejs/plugin-vue) · [altcha](https://www.npmjs.com/package/altcha) · [exifr](https://www.npmjs.com/package/exifr) · [gsap](https://www.npmjs.com/package/gsap) · [kart3d](https://www.npmjs.com/package/kart3d) · [maplibre-contour](https://www.npmjs.com/package/maplibre-contour) · [maplibre-gl](https://www.npmjs.com/package/maplibre-gl) · [pmtiles](https://www.npmjs.com/package/pmtiles) · [tailwindcss](https://www.npmjs.com/package/tailwindcss) · [terra-draw](https://www.npmjs.com/package/terra-draw) · [terra-draw-maplibre-gl-adapter](https://www.npmjs.com/package/terra-draw-maplibre-gl-adapter) · [typescript](https://www.npmjs.com/package/typescript) · [vite](https://www.npmjs.com/package/vite) · [vue](https://www.npmjs.com/package/vue)
 
 ### Development and testing
 
 [bcrypt](https://crates.io/crates/bcrypt) · [p256](https://crates.io/crates/p256) · [rcgen](https://crates.io/crates/rcgen) · [serde_json](https://crates.io/crates/serde_json) · [tokio](https://crates.io/crates/tokio) · [tokio-rustls](https://crates.io/crates/tokio-rustls)
 
-[@actions/expressions](https://www.npmjs.com/package/@actions/expressions) · [@jsquash/webp](https://www.npmjs.com/package/@jsquash/webp) · [@modelcontextprotocol/sdk](https://www.npmjs.com/package/@modelcontextprotocol/sdk) · [@playwright/test](https://www.npmjs.com/package/@playwright/test) · [@types/node](https://www.npmjs.com/package/@types/node) · [@vitest/coverage-v8](https://www.npmjs.com/package/@vitest/coverage-v8) · [axe-core](https://www.npmjs.com/package/axe-core) · [concurrently](https://www.npmjs.com/package/concurrently) · [fake-indexeddb](https://www.npmjs.com/package/fake-indexeddb) · [jsdom](https://www.npmjs.com/package/jsdom) · [laravel-vite-plugin](https://www.npmjs.com/package/laravel-vite-plugin) · [nodemon](https://www.npmjs.com/package/nodemon) · [vite-plus](https://www.npmjs.com/package/vite-plus) · [vue-tsc](https://www.npmjs.com/package/vue-tsc) · [yaml](https://www.npmjs.com/package/yaml) · [zod](https://www.npmjs.com/package/zod)
+[@actions/expressions](https://www.npmjs.com/package/@actions/expressions) · [@jsquash/webp](https://www.npmjs.com/package/@jsquash/webp) · [@modelcontextprotocol/sdk](https://www.npmjs.com/package/@modelcontextprotocol/sdk) · [@playwright/test](https://www.npmjs.com/package/@playwright/test) · [@redocly/cli](https://www.npmjs.com/package/@redocly/cli) · [@types/node](https://www.npmjs.com/package/@types/node) · [@vitest/coverage-v8](https://www.npmjs.com/package/@vitest/coverage-v8) · [axe-core](https://www.npmjs.com/package/axe-core) · [concurrently](https://www.npmjs.com/package/concurrently) · [fake-indexeddb](https://www.npmjs.com/package/fake-indexeddb) · [jsdom](https://www.npmjs.com/package/jsdom) · [laravel-vite-plugin](https://www.npmjs.com/package/laravel-vite-plugin) · [nodemon](https://www.npmjs.com/package/nodemon) · [vite-plus](https://www.npmjs.com/package/vite-plus) · [vue-tsc](https://www.npmjs.com/package/vue-tsc) · [yaml](https://www.npmjs.com/package/yaml) · [zod](https://www.npmjs.com/package/zod)

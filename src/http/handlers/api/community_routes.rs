@@ -381,6 +381,8 @@ pub(super) async fn matches(search: &Search) -> laravel::Result<Vec<Match>> {
     let area = search.area;
     let (w, s, e, n) = (area.west, area.south, area.east, area.north);
     let activities = serde_json::to_string(&search.activities.iter().map(|a| a.code()).collect::<Vec<_>>())?;
+    let has_grades = !search.grades.is_empty();
+    let grades = serde_json::to_string(&search.grades)?;
     let text = search.text.as_deref().unwrap_or("");
     let first = text.split_whitespace().max_by_key(|word| word.len()).unwrap_or("");
     let mut matches = db::query!(
@@ -390,6 +392,7 @@ pub(super) async fn matches(search: &Search) -> laravel::Result<Vec<Match>> {
                      NOT ST_Intersects(v.geom, box) AS elsewhere, ST_Covers(box, ST_StartPoint(v.geom)) AS starts_inside
                 FROM public_contributed_routes v CROSS JOIN view
                WHERE activity IN (SELECT value FROM jsonb_array_elements_text({activities}::jsonb))
+                 AND (NOT {has_grades} OR v.metadata->>'grade' IN (SELECT value FROM jsonb_array_elements_text({grades}::jsonb)))
                  AND (({text}::text = '' AND ST_Intersects(v.geom, box))
                    OR ({text}::text <> '' AND v.folded LIKE '%' || {first}::text || '%'
                      AND NOT EXISTS (SELECT 1 FROM unnest(string_to_array({text}::text, ' ')) AS w(word)

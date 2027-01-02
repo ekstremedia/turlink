@@ -173,6 +173,7 @@ Everything goes to our own server, maps and fonts too, except satellite photogra
 | Heatmap | Always a region on that grid |
 | Routes on the map | National route tiles reveal the area in view, even with the finder closed. The separate overview of walkers' routes is the same everywhere and sends no account, view or referring URL |
 | Route finder | Only a public list search sends the view rounded out to three decimals, the search text and activities. Hidden zones do not change this. Opening a route sends its public id |
+| Public REST API (`api.turlink.no`) | `GET /v1/routes` carries `bbox`, `q` and filters in the URL query string. TurLink's application log omits query strings (`tests/live_logs.rs`), and the reverse proxy omits request URLs (`docs/self-hosting.md#the-proxy`). Only published routes with public credits are returned; `place` (OSM) and route photos are excluded. |
 | A saved or suggested route | Its line. Through a hidden zone it is not saved, and suggested only after a warning |
 | Route photos | On request, the route or photo ID. On upload, a resized JPEG, any camera position and capture time, the chosen pin and any description |
 | Rain radar, danger warnings | No place. Answers cover the country |

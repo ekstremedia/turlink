@@ -13,5 +13,6 @@ pub mod favourites;
 pub mod live;
 pub mod mark;
 pub mod pages;
+pub mod public_api;
 pub mod trips;
 pub mod web;
