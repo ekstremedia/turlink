@@ -125,19 +125,17 @@ function paintPins(map: MapLibre) {
         pins.push(new marker({ element }).setLngLat(point).addTo(map));
     }
     const selected = typeof focus === 'object' ? focus : null;
-    // A removed place is a temporary preview marker. Never change what will be published.
-    const places = selected
-        ? [
-              ...props.places.filter(
-                  (p) => p.lon !== selected.lon || p.lat !== selected.lat || p.kind !== selected.kind,
-              ),
-              selected,
-          ]
+    // A removed or unselected place is a temporary preview marker, and looks like one. Never change what will be published.
+    const others = selected
+        ? props.places.filter((p) => p.lon !== selected.lon || p.lat !== selected.lat || p.kind !== selected.kind)
         : props.places;
+    const places = selected ? [...others, selected] : others;
+    const left = others.length === props.places.length;
     for (const p of places) {
         const kind = placeKind(p.kind);
         const element = document.createElement('span');
-        element.className = p === selected ? 'plan-place plan-place-focus' : 'plan-place';
+        element.className = 'plan-place';
+        if (p === selected) element.classList.add('plan-place-focus', ...(left ? ['plan-place-out'] : []));
         element.style.background = placeColour(kind);
         const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
         svg.setAttribute('viewBox', '0 0 24 24');

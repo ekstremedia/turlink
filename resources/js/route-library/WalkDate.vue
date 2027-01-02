@@ -7,7 +7,12 @@ import AppDialog from '../components/ui/AppDialog.vue';
 import AppIcon from '../components/ui/AppIcon.vue';
 
 const value = defineModel<string>({ required: true });
-const { today, suggestedDay } = defineProps<{ today: string; suggestedDay?: string }>();
+const { today, suggestedDay } = defineProps<{
+    today: string;
+    suggestedDay?: string;
+    /** The day was read from the open file, and nobody has chosen another. */
+    fromFile?: boolean;
+}>();
 const { date, t } = useI18n();
 const open = ref(false);
 const grid = ref<HTMLElement>();
@@ -88,7 +93,10 @@ function navigate(event: KeyboardEvent) {
     <div class="walk-date">
         <div>
             <span id="walk-date-label">{{ t('community.editor.date') }}</span>
-            <small id="walk-date-info">{{ t('community.editor.date_public') }}</small>
+            <small id="walk-date-info"
+                ><template v-if="fromFile">{{ t('community.editor.date_file') }} · </template
+                >{{ t('community.editor.date_public') }}</small
+            >
         </div>
         <div>
             <button

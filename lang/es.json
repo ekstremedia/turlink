@@ -3086,8 +3086,6 @@
     "community.editor.anonymous": "Los demás verán «Anónimo» en Buscar rutas. TurLink podrá ver quién envió la ruta.",
     "community.editor.anonymous_label": "Anónimo",
     "community.editor.byline": "Con nombre de usuario",
-    "community.editor.prev_places": "Lugares anteriores",
-    "community.editor.next_places": "Lugares siguientes",
     "community.editor.details": "Detalles",
     "community.editor.audience": "Cuando TurLink apruebe la ruta, todo el mundo podrá verla en Buscar rutas y en una página que podrán encontrar los buscadores.",
     "community.editor.every_part": "Ruta completa · {count} tramos",
@@ -3116,6 +3114,11 @@
     "community.editor.places": "Lugares y notas",
     "community.editor.places_note": "Elige hasta 50 lugares. Los lugares y notas seleccionados serán públicos, incluso fuera del tramo.",
     "community.editor.places_omitted": "Los lugares se seleccionan en orden hasta alcanzar el límite. El resto queda fuera.",
+    "community.editor.places_chosen": "{count} de {total} lugares",
+    "community.editor.places_all": "Seleccionar todos",
+    "community.editor.places_none": "No seleccionar ninguno",
+    "community.editor.date_file": "Del archivo",
+    "community.editor.trim_home": "¿La ruta empieza o termina cerca de tu casa? Puedes ocultar los extremos.",
     "community.editor.activity": "Actividad",
     "community.editor.activity.walking": "A pie",
     "community.editor.activity.skiing": "Esquí",
@@ -3250,6 +3253,6 @@
     "api_docs.reference.noscript": "El visor interactivo requiere JavaScript. Puedes descargar el documento OpenAPI 3.2.1 directamente aquí:",
     "sources.scalar.title": "Scalar",
     "sources.scalar.text": "Scalar es un visor libre para documentación OpenAPI 3.2. TurLink lo sirve desde su propio servidor en la página de referencia de la API pública sin contactar con servicios externos.",
+    "changelog.note.whole_route": "En el editor, un toque muestra toda la ruta con todos sus lugares. «Solo mapa» está ahora en el buscador de herramientas.",
     "changelog.note.public_api": "Cualquier persona puede ahora consultar rutas publicadas mediante una API pública con documentación y descargas GPX."
 }
-    "changelog.note.whole_route": "En el editor, un toque muestra toda la ruta con todos sus lugares. «Solo mapa» está ahora en el buscador de herramientas.",

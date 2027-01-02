@@ -128,12 +128,33 @@ dialog:has(> .plan-desk .route-form) {
     flex-shrink: 0;
 }
 .plan-places {
-    display: grid;
-    gap: 2px;
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    max-height: min(46dvh, 380px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+}
+.plan-places li {
+    display: flex;
+    align-items: center;
+    border-top: 1px solid var(--line);
 }
 .plan-places .plan-check {
+    flex: 1;
+    min-width: 0;
     padding-block: 6px;
-    border-top: 1px solid var(--line);
+}
+.plan-places li > button {
+    display: grid;
+    place-items: center;
+    flex: 0 0 44px;
+    height: 44px;
+    border-radius: var(--radius);
+    color: var(--accent);
+}
+.plan-places li > button:hover {
+    background: var(--raised);
 }
 .plan-desk summary:not(.maplibregl-ctrl-attrib-button) {
     cursor: pointer;
@@ -370,7 +391,6 @@ dialog:has(> .plan-desk .route-form) .modal-head h2 {
     margin-block: 4px 10px;
 }
 .publish-places-head,
-.publish-pager,
 .publish-suitable {
     display: flex;
     align-items: center;
@@ -378,25 +398,17 @@ dialog:has(> .plan-desk .route-form) .modal-head h2 {
     gap: 8px;
     flex-wrap: wrap;
 }
-.publish-pager {
+.publish-places-head [role='status'] {
+    flex: 1;
     font-variant-numeric: tabular-nums;
     font-size: 0.88rem;
     color: var(--muted);
 }
-.publish-pager button {
-    display: grid;
-    place-items: center;
-    background: var(--raised);
-    border-radius: var(--radius);
-    color: var(--accent);
-    width: 44px;
-    height: 44px;
-}
 /* At either end an arrow rests, and keeps the focus. Only the sign fades, never the ring around it. */
-:is(.publish-pager, .walk-month) [aria-disabled='true'] {
+.walk-month [aria-disabled='true'] {
     cursor: default;
 }
-:is(.publish-pager, .walk-month) [aria-disabled='true'] svg {
+.walk-month [aria-disabled='true'] svg {
     opacity: 0.4;
 }
 .publish-description {

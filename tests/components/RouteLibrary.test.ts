@@ -325,7 +325,9 @@ describe('submitting a route for review', () => {
             terms: 'v1',
             onSubmit: send,
         });
-        await click(by(host, 'route-next'));
+        // A file says its own day, and that it does.
+        expect(by(host, 'submission-date').value).toBe('2024-03-01');
+        expect(host.querySelector('#walk-date-info')!.textContent).toContain(nb['community.editor.date_file']);
         await click(by(host, 'submission-date'));
         const cursor = () => host.querySelector<HTMLButtonElement>('.walk-calendar button[tabindex="0"]')!;
         expect(cursor().value).toBe('2024-03-01');
@@ -334,6 +336,7 @@ describe('submitting a route for review', () => {
         expect(cursor().value).toBe('2024-02-29');
         await click(cursor());
         expect(by(host, 'submission-date').value).toBe('2024-02-29');
+        expect(host.querySelector('#walk-date-info')!.textContent).not.toContain(nb['community.editor.date_file']);
         await click(by(host, 'submission-date-clear'));
         await click(by(host, 'route-next'));
         await click(host.querySelector<HTMLButtonElement>('.publish-actions .outline')!);
@@ -397,7 +400,7 @@ describe('submitting a route for review', () => {
         expect(await submit()).toEqual(stops.slice(0, 50));
     });
 
-    it('starts with no GPX notes and limits explicit selections to fifty across pages', async () => {
+    it('takes the whole file with its places in one list, and can leave out all or bring back what there is room for', async () => {
         const places = Array.from({ length: 51 }, (_, i) => ({
             kind: 'parking',
             lat: 60,
@@ -414,32 +417,87 @@ describe('submitting a route for review', () => {
             terms: 'v1',
             onSubmit: send,
         });
+        // There is nothing to choose about the line, so the dialog begins with what the route is called.
+        expect(by(host, 'publish-step-0')).toBeNull();
+        expect(by(host, 'submission-title').value).toBe('Coast');
         await click(by(host, 'route-next'));
-        await click(by(host, 'route-next'));
-        const pin = () => host.querySelector<HTMLInputElement>('.plan-places input')!;
-        expect(host.textContent).not.toContain(nb['community.editor.places_omitted']);
-        expect(pin().checked).toBe(false);
-        await click(pin());
-        await click(pin());
-        await click(by(host, 'places-next'));
-        expect(host.textContent).not.toContain('Stop 0');
-        await click(by(host, 'places-prev'));
-        await click(host.querySelector<HTMLButtonElement>('.publish-actions .outline')!);
-        await click(by(host, 'route-next'));
-        expect(pin().checked).toBe(false);
-        for (let page = 0; page < 17; page++) {
-            for (const option of host.querySelectorAll<HTMLInputElement>('.plan-places input')) {
-                expect(option.checked).toBe(false);
-                if (!option.disabled) await click(option);
-            }
-            if (page < 16) await click(by(host, 'places-next'));
-        }
-        expect(host.querySelector<HTMLInputElement>('.plan-places label:last-child input')!.disabled).toBe(true);
+        const pins = () => [...host.querySelectorAll<HTMLInputElement>('.plan-places input')];
+        const chosen = () => pins().filter((pin) => pin.checked).length;
+        const said = () => by(host, 'places-chosen').textContent;
+        expect(pins()).toHaveLength(51);
+        expect([chosen(), said()]).toEqual([50, '50 av 51 steder']);
+        expect(host.textContent).toContain(nb['community.editor.places_omitted']);
+        expect(pins()[50]!.disabled).toBe(true);
+        await click(pins()[0]!);
+        expect(pins()[50]!.disabled).toBe(false);
+        await click(by(host, 'places-all'));
+        expect([chosen(), said()]).toEqual([50, '50 av 51 steder']);
+        await click(by(host, 'places-all'));
+        expect([chosen(), said()]).toEqual([0, '0 av 51 steder']);
+        expect(by(host, 'places-all').textContent!.trim()).toBe(nb['community.editor.places_all']);
+        await click(by(host, 'places-all'));
         await click(by(host, 'route-next'));
         await click(by(host, 'route-walked'));
         await click(by(host, 'route-accepted'));
         await click(by(host, 'route-next'));
-        expect(send.mock.calls[0]![0].places).toEqual(places.slice(0, 50));
+        expect(send.mock.calls[0]![0]).toMatchObject({ places: places.slice(0, 50), segments: route.segments });
+    });
+
+    it('shows a place on the map without choosing it', async () => {
+        const host = mountPage(Submission, {
+            source: { route: { ...route, places: [bench, { ...bench, name: 'Lookout' }] } },
+            core: engine,
+            tilesUrl: '/tiles',
+            busy: false,
+            terms: 'v1',
+        });
+        await click(by(host, 'publish-step-2'));
+        await click(by(host, 'places-all'));
+        const show = host.querySelectorAll<HTMLButtonElement>('[data-testid=show-place]')[1]!;
+        expect(show.getAttribute('aria-label')).toBe('Lookout ' + nb['community.editor.amend_zoom']);
+        await click(show);
+        await vi.waitFor(() =>
+            expect(showPlace).toHaveBeenLastCalledWith(expect.objectContaining({ name: 'Lookout' })),
+        );
+        expect(host.querySelectorAll('.plan-places input:checked')).toHaveLength(0);
+    });
+
+    it('hides the ends of a recorded walk that came by way of the editor, and chooses nothing for its owner', async () => {
+        const line = Array.from({ length: 21 }, (_, i): [number, number, number] => [10 + i * 0.001, 60, i]);
+        const host = mountPage(Submission, {
+            source: {
+                route: { ...route, segments: [line], places: [bench] },
+                startedAtMs: Date.parse('2024-03-01T08:00:00Z'),
+                hide: 200,
+            },
+            core: engine,
+            tilesUrl: '/tiles',
+            busy: false,
+            terms: 'v1',
+        });
+        expect(Number(by(host, 'publish-start').value)).toBeGreaterThan(2);
+        expect(Number(by(host, 'publish-end').value)).toBeLessThan(18);
+        await click(by(host, 'route-next'));
+        expect(by(host, 'submission-date').value).toBe('');
+        await click(by(host, 'route-next'));
+        expect(host.querySelector<HTMLInputElement>('.plan-places input')!.checked).toBe(false);
+    });
+
+    it('offers to hide the ends before a prepared route is sent', async () => {
+        const host = mountPage(Submission, {
+            source: { route },
+            core: engine,
+            tilesUrl: '/tiles',
+            busy: false,
+            terms: 'v1',
+        });
+        await click(by(host, 'publish-step-3'));
+        expect(host.textContent).toContain(nb['community.editor.audience']);
+        expect(host.textContent).toContain(nb['community.editor.trim_home']);
+        await click(by(host, 'trim-home'));
+        expect([by(host, 'publish-start').value, by(host, 'publish-end').value]).toEqual(['0', '2']);
+        await click(host.querySelector<HTMLButtonElement>('.publish-actions .outline')!);
+        expect(by(host, 'submission-title')).toBeTruthy();
     });
 
     it('retains only the published places, identity and licence when revising a public snapshot', async () => {
@@ -499,14 +557,21 @@ describe('submitting a route for review', () => {
             busy: false,
             terms: 'terms-1',
         });
+        const loop = () => host.querySelector<HTMLOptionElement>('option[value=loop]')!;
+        const finish = () => loop().parentElement as HTMLSelectElement;
+        // The line decides until somebody chooses.
+        expect([loop().disabled, finish().value]).toEqual([false, 'loop']);
+        await click(by(host, 'optional-trim'));
+        await change(by(host, 'publish-end'), '1');
         await click(by(host, 'route-next'));
-        const loop = host.querySelector<HTMLOptionElement>('option[value=loop]')!;
-        expect(loop.disabled).toBe(false);
-        const finish = loop.parentElement as HTMLSelectElement;
-        finish.value = 'loop';
-        finish.dispatchEvent(new Event('change'));
+        expect(finish().value).toBe('one_way');
+        await click(by(host, 'optional-trim'));
+        await change(by(host, 'publish-end'), '2');
+        await click(by(host, 'route-next'));
+        finish().value = 'loop';
+        finish().dispatchEvent(new Event('change'));
         await nextTick();
-        await click(host.querySelector<HTMLButtonElement>('.publish-actions .outline')!);
+        await click(by(host, 'optional-trim'));
         await change(by(host, 'publish-end'), '1');
         await click(by(host, 'route-next'));
         expect(host.querySelector<HTMLOptionElement>('option[value=loop]')!.disabled).toBe(true);
@@ -517,7 +582,7 @@ describe('submitting a route for review', () => {
         expect(host.querySelector('#' + chosen.getAttribute('aria-describedby'))!.textContent!.trim()).toBe(
             nb['community.editor.loop_gap'],
         );
-        await click(host.querySelector<HTMLButtonElement>('.publish-actions .outline')!);
+        await click(by(host, 'optional-trim'));
         await change(by(host, 'publish-end'), '2');
         await click(by(host, 'route-next'));
         expect(host.querySelector<HTMLOptionElement>('option[value=loop]')!.disabled).toBe(false);
@@ -608,7 +673,7 @@ describe('submitting a route for review', () => {
         await click(by(host, 'confirm-joins'));
         expect(by(host, 'route-next').disabled).toBe(false);
         await click(by(host, 'publish-step-0'));
-        await change(by(host, 'publish-start'), '0');
+        await change(by(host, 'publish-start'), '1');
         await click(by(host, 'publish-step-3'));
         expect(by(host, 'confirm-joins').checked).toBe(false);
         expect(by(host, 'route-walked').checked).toBe(false);
@@ -736,7 +801,8 @@ describe('submitting a route for review', () => {
         await click(by(host, 'publish-step-2'));
         expect(choices().map((photo) => photo.checked)).toEqual([false, false]);
         await click(choices()[0]!);
-        await click(by(host, 'publish-step-0'));
+        await click(by(host, 'publish-step-1'));
+        await click(by(host, 'optional-trim'));
         await change(by(host, 'publish-start'), '1');
         await click(by(host, 'publish-step-2'));
         expect(choices().map((photo) => photo.value)).toEqual([end.id]);
@@ -822,7 +888,7 @@ describe('submitting a route for review', () => {
             false,
             true,
         ]);
-        for (const option of options) await click(option);
+        expect(options.map((option) => option.checked)).toEqual([false, true, false]);
         await click(by(host, 'publish-step-3'));
         await click(by(host, 'route-walked'));
         await click(by(host, 'route-accepted'));
@@ -840,7 +906,6 @@ describe('submitting a route for review', () => {
         api.mockResolvedValueOnce({ status: 200, body: { open: true, terms: 'v1', routes: [] } });
         const host = mountPage(RouteLibrary, { request: 'submit', viewer: await viewer(), tilesUrl: '/tiles' });
         await vi.waitFor(() => expect(by(host, 'route-next')).toBeTruthy());
-        await click(by(host, 'route-next'));
         const name = by(host, 'submission-title');
         expect(name.required).toBe(true);
         expect(name.labels![0]!.textContent).toContain(nb['community.editor.required']);
@@ -862,7 +927,7 @@ describe('submitting a route for review', () => {
         await vi.waitFor(() => expect(host.querySelector('.plan-field [role=alert]')).toBeTruthy());
 
         // A jump past the step comes back to the first field that is wrong, also one that is folded away.
-        await click(by(host, 'publish-step-0'));
+        await click(by(host, 'optional-trim'));
         await click(by(host, 'publish-step-3'));
         await vi.waitFor(() => expect(document.activeElement).toBe(by(host, 'submission-title')));
         const extra = host.querySelector<HTMLDetailsElement>('.publish-extra')!;
@@ -885,10 +950,11 @@ describe('submitting a route for review', () => {
         await click(by(host, 'route-next'));
         const steps = [...host.querySelectorAll('.publish-steps button')];
         const words = (step: Element) => [...step.children].map((part) => part.textContent!.trim()).filter(Boolean);
-        expect(words(steps[0]!)).toEqual([nb['community.editor.choose'], nb['community.editor.done']]);
-        expect(words(steps[1]!)).toEqual(['2', nb['community.editor.details']]);
+        expect(words(steps[0]!)).toEqual([nb['community.editor.details'], nb['community.editor.done']]);
+        expect(words(steps[1]!)).toEqual(['2', nb['community.editor.sharing']]);
         expect(steps.some((step) => step.hasAttribute('aria-label'))).toBe(false);
-        expect(steps.map((step) => step.getAttribute('aria-current'))).toEqual([null, 'step', null, null]);
+        expect(steps.map((step) => step.getAttribute('aria-current'))).toEqual([null, 'step', null]);
+        await click(by(host, 'publish-step-1'));
         const january = host.querySelector('.plan-months')!.closest('fieldset')!;
         expect(january.querySelector('legend')!.textContent).toBe(nb['community.editor.months']);
         expect(host.querySelector('.publish-suitable')!.getAttribute('aria-label')).toBe(
@@ -1016,6 +1082,7 @@ describe('submitting a route for review', () => {
             await vi.waitFor(() => expect(by(host, 'route-next')).toBeTruthy());
         };
         await open();
+        await click(by(host, 'optional-trim'));
         await change(by(host, 'publish-start'), '1');
         await click(by(host, 'publish-step-1'));
         await change(by(host, 'submission-description'), 'my notes');
@@ -1038,9 +1105,9 @@ describe('submitting a route for review', () => {
         expect(api.mock.lastCall).toEqual(rejected);
         await close('close');
         await open();
-        expect(by(host, 'publish-start').value).toBe('0');
-        await click(by(host, 'publish-step-1'));
         expect(by(host, 'submission-description').value).toBe('');
+        await click(by(host, 'optional-trim'));
+        expect(by(host, 'publish-start').value).toBe('0');
     });
 
     it('rechecks terms and the album, and never puts an old cut on an edited line', async () => {
@@ -1056,6 +1123,7 @@ describe('submitting a route for review', () => {
             await vi.waitFor(() => expect(by(host, 'route-next')).toBeTruthy());
         };
         await open('v1', [photo]);
+        await click(by(host, 'optional-trim'));
         await change(by(host, 'publish-start'), '1');
         await click(by(host, 'publish-step-1'));
         await change(by(host, 'submission-description'), 'Private draft');
@@ -1076,10 +1144,10 @@ describe('submitting a route for review', () => {
         await close('backdrop');
         state.value = { ...state.value, track: { ...state.value.track, title: 'After editing' } };
         await open('v2', []);
-        expect(by(host, 'publish-start').value).toBe('0');
-        await click(by(host, 'publish-step-1'));
         expect(by(host, 'submission-title').value).toBe('After editing');
         expect(by(host, 'submission-description').value).toBe('Private draft');
+        await click(by(host, 'optional-trim'));
+        expect(by(host, 'publish-start').value).toBe('0');
     });
 
     it('keeps what it shows while its dialog fades, and is empty the next time it opens', async () => {
@@ -1711,9 +1779,9 @@ describe('saving on a weak network', () => {
             const submissions = api.mock.calls.filter(([method]) => method === 'POST');
             expect(submissions).toHaveLength(1);
             expect(submissions[0]![2]).toMatchObject({ plan_id: project.id, plan_revision: other ? 2 : 3 });
-            // Confirming a newer private revision must never put the trimmed ends back in the public copy.
+            // What was drawn is what is published, to the last point.
             const sent = submissions[0]![2] as { route: RouteData };
-            expect(sent.route.segments[0]!.at(-1)![0]).toBe(10.02);
+            expect(sent.route.segments[0]!.at(-1)![0]).toBe(10.04);
         },
     );
 
@@ -2094,7 +2162,6 @@ describe('the focus from one view of the library to the next', () => {
         api.mockResolvedValueOnce({ status: 200, body: { open: true, terms: 'v1', routes: [] } });
         const host = mountPage(RouteLibrary, { request: 'submit', viewer: await viewer(), tilesUrl: '/tiles' });
         await vi.waitFor(() => expect(by(host, 'route-next')).toBeTruthy());
-        await click(by(host, 'route-next'));
         await click(by(host, 'submission-date'));
         const arrow = (key: 'prev' | 'next') =>
             host.querySelector<HTMLButtonElement>(`[aria-label="${nb[`community.editor.${key}_month`]}"]`)!;

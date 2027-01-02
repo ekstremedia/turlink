@@ -15,6 +15,10 @@ import Gpx from '../../resources/js/pages/Gpx.vue';
 import { mountPage, unmountPages } from './mount';
 
 vi.mock('@inertiajs/vue3', async () => (await import('./inertia-stub')).inertiaModule);
+// The dialog's own map needs a graphics card.
+vi.mock('../../resources/js/route-library/PreviewMap.vue', () => ({
+    default: { methods: { fit() {}, showPlace() {} }, render: () => null },
+}));
 vi.mock('../../resources/js/community', () => ({ loadCommunityTexts: async (i18n: unknown) => i18n }));
 const map = vi.hoisted(() => ({ cursors: [] as Array<{ fromGraph(metres: number): void }> }));
 vi.mock('../../resources/js/map', () => ({
@@ -274,6 +278,21 @@ describe('a route from the account with changes that are not saved', () => {
     });
 });
 
+describe('publishing while an edit is being made', () => {
+    it('waits for the edit and takes it along', async () => {
+        answers['/account/contributed-routes?for_submission=1'] = () =>
+            Response.json({ open: true, terms: 'v1', routes: [] });
+        answers[`/account/route-photos/for/plan/${id}`] = () => Response.json({ photos: [] });
+        const host = await changedRoute();
+        press(host, '[data-edit="undo"]');
+        press(host, '[data-tool="submit"]');
+        await shows(host, 'dialog[open] [data-testid="optional-trim"]');
+        press(host, 'dialog[open] [data-testid="optional-trim"]');
+        await shows(host, '[data-testid="publish-end"]');
+        expect(host.querySelector<HTMLInputElement>('[data-testid="publish-end"]')!.value).toBe('2');
+    });
+});
+
 describe('the list of recorded walks', () => {
     const list = 'dialog[open] [data-walk="row"]';
 
@@ -304,4 +323,68 @@ describe('the list of recorded walks', () => {
             await shows(host, list);
         },
     );
+});
+
+// A walk from the recorder can start at its owner's door. The editor opens all of it, and only the mark on the file says
+// that its ends are hidden when it is shared.
+describe('publishing a recorded walk by way of the editor', () => {
+    const points = Array.from(
+        { length: 41 },
+        (_, i) => `<trkpt lat="60" lon="${10 + i * 0.002}"><ele>${i}</ele></trkpt>`,
+    );
+    const gpx = `<gpx version="1.1" creator="TurLink"><trk><name>Skogstur</name><trkseg>${points.join('')}</trkseg></trk></gpx>`;
+    const by = (host: HTMLElement, name: string) =>
+        host.querySelector<HTMLInputElement>(`dialog[open] [data-testid="${name}"]`);
+    const track = { lon: [10, 10.08], lat: [60, 60], starts: [0] };
+
+    beforeEach(() => {
+        answers['/account/me'] = () =>
+            Response.json({ user: { id: 7, username: 'kari' }, settings: { share_hide_ends_m: 500 } });
+        answers[`/account/trips/${walk.uuid}?max_points=500`] = () => Response.json({ trip: walk, track });
+        answers[`/account/trips/${walk.uuid}/gpx?plan=1`] = () =>
+            new Response(gpx, { headers: { 'content-type': 'application/gpx+xml' } });
+        answers['/account/contributed-routes?for_submission=1'] = () =>
+            Response.json({ open: true, terms: 'v1', routes: [] });
+    });
+
+    /** How far into the line the publication starts and ends, in points. */
+    async function publishes(host: HTMLElement) {
+        press(host, '[data-tool="submit"]');
+        await vi.waitFor(() => expect(by(host, 'route-next')).toBeTruthy(), { timeout: 3000 });
+        return [Number(by(host, 'publish-start')?.value), Number(by(host, 'publish-end')?.value)];
+    }
+
+    it('hides what the account hides', async () => {
+        const host = mountPage(Gpx, { languages: [], tilesUrl: '/tiles' });
+        press(host, '[data-open="walks"]');
+        await shows(host, 'dialog[open] [data-walk="import"]:not([disabled])');
+        press(host, 'dialog[open] [data-walk="import"]');
+        await vi.waitFor(() => expect(status(host)).toContain('Skogstur'));
+        await shows(host, '[data-edit="toggle"][aria-pressed="true"]');
+        // 500 m is a little over four of these legs.
+        expect(await publishes(host)).toEqual([5, 35]);
+    });
+
+    it('lets a file from elsewhere be published whole', async () => {
+        const host = mountPage(Gpx, { languages: [], tilesUrl: '/tiles' });
+        const input = host.querySelector<HTMLInputElement>('#gpx-file')!;
+        Object.defineProperty(input, 'files', { value: [new File([gpx], 'Skogstur.gpx')] });
+        input.dispatchEvent(new Event('change'));
+        await shows(host, '[data-tool="submit"]');
+        expect(await publishes(host)).toEqual([NaN, NaN]);
+        expect(by(host, 'submission-title')!.value).toBe('Skogstur');
+    });
+
+    it('remembers a walk that was saved as a plan in the account', async () => {
+        const segments = [points.map((_, i) => [10 + i * 0.002, 60, i])];
+        answers[`/account/route-plans/${id}`] = () =>
+            Response.json({ id, revision: 2, route: { ...route, source: 'walk', segments } });
+        answers[`/account/route-photos/for/plan/${id}`] = () => Response.json({ photos: [] });
+        const host = mountPage(Gpx, { languages: [], tilesUrl: '/tiles' });
+        press(host, '[data-open="library"]');
+        await shows(host, '[data-testid="open-plan"]');
+        press(host, '[data-testid="open-plan"]');
+        await shows(host, '[data-edit="toggle"][aria-pressed="true"]');
+        expect(await publishes(host)).toEqual([5, 35]);
+    });
 });

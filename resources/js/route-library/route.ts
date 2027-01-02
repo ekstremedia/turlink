@@ -54,6 +54,8 @@ export interface Snapshot extends RouteData {
     duration_s: number | null;
     licence: string;
     changes: string;
+    /** In metres, there and back when it is walked so. Null without heights. */
+    ascent_m?: number | null;
 }
 /** An approved edition, pinned to both the map version and the route's own revision number. */
 export interface Publication {
@@ -64,12 +66,14 @@ export interface Publication {
 }
 /** Only a synced recording can send an owner revision and point indexes. */
 export interface Source {
-    /** Local suggestion for the public calendar day. The timestamp is never part of RouteData. */
+    /** The first time in the line, for the public calendar day. The timestamp is never part of RouteData. */
     startedAtMs?: number;
+    /** A walk recorded in TurLink: how many metres of each end its owner hides. A prepared route has no such number. */
+    hide?: number;
     route: RouteData;
     trip?: { trip_id: string; trip_revision: string };
     /** Recording-only inputs to the preview. Never serialize these with the suggestion. */
-    recording?: { along: number[]; placeIds: string[]; times: number[]; hide: number };
+    recording?: { along: number[]; placeIds: string[]; times: number[] };
     plan?: { plan_id: string; plan_revision: number };
     version?: { id: string; revision: number; route: Snapshot };
     amendment?: Publication;
@@ -94,7 +98,8 @@ export function fromFile(track: Track, name: string, plan?: Plan): Source {
         return points;
     });
     return {
-        startedAtMs: track.startedAtMs,
+        // Never the time in the file's metadata, which is often when the file was made.
+        startedAtMs: track.timeMs?.find(Number.isFinite),
         route: {
             title: oneLine(track.title || name.replace(/\.gpx$/i, '')),
             description: track.description ?? '',
@@ -131,8 +136,9 @@ export function fromWalk(walk: TripAnswer, uuid: string, revision: string, hide:
     );
     return {
         startedAtMs: walk.startedAtMs ?? track.t[0],
+        hide,
         trip: { trip_id: uuid, trip_revision: revision },
-        recording: { along: visible.map((p) => p.along_m), placeIds: visible.map((p) => p.uuid), times: track.t, hide },
+        recording: { along: visible.map((p) => p.along_m), placeIds: visible.map((p) => p.uuid), times: track.t },
         route: {
             title: walk.name ?? '',
             description: walk.description ?? '',

@@ -3086,8 +3086,6 @@
     "community.editor.anonymous": "Andre ser «Anonym» i Finn ruter. TurLink kan fortsatt se hvem som sendte inn turen.",
     "community.editor.anonymous_label": "Anonym",
     "community.editor.byline": "Med brukernavn",
-    "community.editor.prev_places": "Forrige steder",
-    "community.editor.next_places": "Neste steder",
     "community.editor.details": "Detaljer",
     "community.editor.audience": "Når TurLink godkjenner turen, kan alle se den i Finn ruter og på en egen side som søkemotorer kan finne.",
     "community.editor.every_part": "Hele turen · {count} deler",
@@ -3116,6 +3114,11 @@
     "community.editor.places": "Steder og notater",
     "community.editor.places_note": "Velg opptil 50 steder. Valgte steder og notater blir offentlige, også utenfor utsnittet.",
     "community.editor.places_omitted": "Stedene velges automatisk i rekkefølge til grensen er nådd. Resten utelates.",
+    "community.editor.places_chosen": "{count} av {total} steder",
+    "community.editor.places_all": "Velg alle",
+    "community.editor.places_none": "Velg ingen",
+    "community.editor.date_file": "Fra filen",
+    "community.editor.trim_home": "Starter eller slutter ruta nær hjemmet ditt? Da kan du skjule endene.",
     "community.editor.activity": "Aktivitet",
     "community.editor.activity.walking": "Til fots",
     "community.editor.activity.skiing": "På ski",
@@ -3250,6 +3253,6 @@
     "api_docs.reference.noscript": "Den interaktive visningen krever JavaScript. Du kan laste ned OpenAPI 3.2.1-filen direkte her:",
     "sources.scalar.title": "Scalar",
     "sources.scalar.text": "Scalar er et åpent visningsverktøy for OpenAPI 3.2-dokumentasjon. TurLink leverer koden fra egen tjener på referansesiden til det åpne API-et, uten å kontakte eksterne tjenester.",
+    "changelog.note.whole_route": "I redigeringen viser ett trykk hele ruta med alle stedene. «Bare kart» finner du nå i søket blant verktøyene.",
     "changelog.note.public_api": "Hvem som helst kan nå lese publiserte turruter gjennom et åpent API med egen dokumentasjon og GPX-nedlasting."
 }
-    "changelog.note.whole_route": "I redigeringen viser ett trykk hele ruta med alle stedene. «Bare kart» finner du nå i søket blant verktøyene.",

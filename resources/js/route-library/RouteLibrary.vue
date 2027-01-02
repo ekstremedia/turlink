@@ -7,6 +7,7 @@ import { useDialogDraft } from '../dialog-draft';
 import { BROWSER_MAP } from '../map-address';
 import { loadCommunityTexts } from '../community';
 import { giveFocus } from '../focus';
+import { isWalk } from '../gpx/walk-mark';
 import type { Viewer } from '../gpx/viewer';
 import { useLeaving } from '../motion';
 import AppDialog from '../components/ui/AppDialog.vue';
@@ -157,9 +158,9 @@ watch(
     },
     () => editNumber++,
 );
-function submissionTarget({ version, trip, plan, amendment, recording }: Source) {
+function submissionTarget({ version, trip, plan, amendment, hide }: Source) {
     if (version) return { key: 'revision/' + version.id, revision: version.revision };
-    if (trip) return { key: 'walk/' + trip.trip_id, revision: trip.trip_revision + '/' + recording?.hide };
+    if (trip) return { key: 'walk/' + trip.trip_id, revision: trip.trip_revision + '/' + hide };
     if (plan) return { key: 'plan/' + plan.plan_id, revision: editNumber + '/' + plan.plan_revision };
     if (amendment) return { key: 'amend/' + amendment.id, revision: editNumber + '/' + amendment.version_id };
     const file = props.viewer!.state.value;
@@ -375,7 +376,11 @@ watch(
 async function fileSource() {
     const now = props.viewer?.state.value;
     if (now?.status !== 'ready') throw new Error('No file');
-    return fromFile(now.track, now.name, props.plan);
+    const source = fromFile(now.track, now.name, props.plan);
+    // A recorded walk keeps its private ends also when it comes by way of the editor or a plan.
+    const walk = props.plan ? props.plan.route.source === 'walk' : isWalk(now.original);
+    if (walk && !props.plan?.amendment) source.hide = session.value?.hideEndsM ?? 200;
+    return source;
 }
 async function recordedSource() {
     const { status, body } = await owner!.api.review('GET', owner!.uuid, '/corrections?editor=1');
@@ -642,6 +647,8 @@ async function save(asNew: boolean) {
         const data = source.value;
         const route = { ...data.route, title: title.value.trim() };
         delete route.credit;
+        // The plan remembers it. Its file is made anew each time it is opened.
+        if (data.hide !== undefined) route.source = 'walk';
         // Every place is saved, so none can be left out here. Name the first ones to shorten.
         const long = route.places.filter(tooLong).slice(0, 3);
         if (long.length) {

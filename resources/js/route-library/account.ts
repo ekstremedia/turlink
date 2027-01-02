@@ -28,5 +28,6 @@ export async function libraryAccount(signal: AbortSignal, retire: () => void, ex
             },
         },
     });
-    return { current, api, id, username: session.username, expired: () => isExpiredGeneration(generation) };
+    const { username, hideEndsM } = session;
+    return { current, api, id, username, hideEndsM, expired: () => isExpiredGeneration(generation) };
 }

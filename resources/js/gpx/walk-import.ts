@@ -96,18 +96,23 @@ export async function walkSession(signal: AbortSignal) {
         'me',
         null,
         signal,
-        async (response): Promise<{ id: number; username?: string } | null> => {
+        async (response): Promise<{ id: number; username?: string; hideEndsM?: number } | null> => {
             const body = await response.json();
             const owner = body?.user?.id;
             if (!Number.isSafeInteger(owner) || owner < 1) throw new Error('no viewer');
-            const username = body.user.username;
-            return { id: owner, username: typeof username === 'string' ? username : undefined };
+            const { username } = body.user;
+            const hide = body.settings?.share_hide_ends_m;
+            return {
+                id: owner,
+                username: typeof username === 'string' ? username : undefined,
+                hideEndsM: Number.isFinite(hide) ? hide : undefined,
+            };
         },
         null,
     );
     const id = viewer?.id ?? null;
     if (!current(id)) throw new WalkSessionChanged();
-    return { id, username: viewer?.username, current: () => current(id) };
+    return { id, username: viewer?.username, hideEndsM: viewer?.hideEndsM, current: () => current(id) };
 }
 
 /** Read one page in recording order, even if every walk on this page is unfinished. */

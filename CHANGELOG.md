@@ -5,6 +5,22 @@ written as [Release notes](docs/changelog.md) says.
 
 ## Unreleased
 
+- Show the whole route from the editor's toolbar, with every place and other route of the file clear of the tools, and
+  the map's turn and tilt kept. It takes the place of the map library's button while editing. "Map only" moves to the
+  tool search, and a button over the map brings the panels back (#110).
+
+- Publish a route from the editor as it is: the whole line and every place are chosen, the date comes from the file, and
+  the form opens on the details. Only a walk recorded in TurLink still starts with its ends hidden. Places are one list
+  that can be scrolled, and each can be shown on the map. Pressing Publish during an edit now waits for it (#110).
+
+- Show one climb for a walker's route, in the sender's dialog and when it is published. Drawn routes and files were
+  measured as recordings without duration and could show far too little. A new version that goes the same way keeps the
+  distance and climb of the one before. `routes:recalculate-heights` corrects the stored versions, and only with
+  `--write` (#110).
+
+- Draw the map's own place icons in the emails about routes and in the picture of a shared route. Icons that would cover
+  each other move apart, with a thin line to their place (#110).
+
 - Add a public, read-only REST API v1 on `api.turlink.no` (`/v1/routes`, `/v1/routes/{id}`,
   `/v1/routes/{id}/geometry`, `/v1/routes/{id}/gpx`, `/v1/openapi.json`) with OpenAPI 3.2.1 documentation,
   RFC 9457 `application/problem+json` errors, RFC 7946 `application/geo+json`, GPX 1.1 attribution metadata,

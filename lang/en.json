@@ -3086,8 +3086,6 @@
     "community.editor.anonymous": "Others see “Anonymous” in Find routes. TurLink can still see who submitted the route.",
     "community.editor.anonymous_label": "Anonymous",
     "community.editor.byline": "With username",
-    "community.editor.prev_places": "Previous places",
-    "community.editor.next_places": "Next places",
     "community.editor.details": "Details",
     "community.editor.audience": "Once TurLink approves your route, everyone can see it in Find routes and on a page that search engines can find.",
     "community.editor.every_part": "Whole route · {count} sections",
@@ -3116,6 +3114,11 @@
     "community.editor.places": "Places and notes",
     "community.editor.places_note": "Choose up to 50 places. Selected places and notes become public, even beyond the trimmed line.",
     "community.editor.places_omitted": "Places are preselected in order up to the limit. The rest are left out.",
+    "community.editor.places_chosen": "{count} of {total} places",
+    "community.editor.places_all": "Select all",
+    "community.editor.places_none": "Select none",
+    "community.editor.date_file": "From the file",
+    "community.editor.trim_home": "Does the route start or end near your home? You can hide the ends.",
     "community.editor.activity": "Activity",
     "community.editor.activity.walking": "Walking",
     "community.editor.activity.skiing": "Skiing",
@@ -3250,6 +3253,6 @@
     "api_docs.reference.noscript": "The interactive viewer requires JavaScript. You can download the OpenAPI 3.2.1 document directly here:",
     "sources.scalar.title": "Scalar",
     "sources.scalar.text": "Scalar is an open-source OpenAPI 3.2 documentation viewer. TurLink serves it from its own host on the public API reference page without contacting external services.",
+    "changelog.note.whole_route": "In the editor, one press shows the whole route with all its places. “Map only” is now in the tool search.",
     "changelog.note.public_api": "Anyone can now read published routes through a public API with interactive documentation and GPX downloads."
 }
-    "changelog.note.whole_route": "In the editor, one press shows the whole route with all its places. “Map only” is now in the tool search.",

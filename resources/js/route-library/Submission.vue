@@ -1,5 +1,6 @@
 <script setup lang="ts">
-// The private snapshot stays local until the final confirmation. Revisions begin at the previous public cut.
+// The private snapshot stays local until the final confirmation. A route is already as its maker wants it, and all of it is
+// selected. Only a walk recorded in TurLink starts with its ends hidden. Revisions begin at the previous public cut.
 import { creditLine } from './credit';
 import { computed, nextTick, reactive, ref, useTemplateRef, watch } from 'vue';
 import { focusFirst, giveFocus, holdFocus } from '../focus';
@@ -45,28 +46,37 @@ const part = computed(() => line.parts.find((p) => p.index === segment.value));
 const offset = computed(() => part.value?.offset ?? 0);
 const points = computed(() => (part.value ? route.segments[part.value.index]! : line.points));
 const along = computed(() => (part.value ? measure(points.value, props.core.distance) : line.along));
+/** How much of a recorded walk's ends its owner hides. */
+const hide = previous ? undefined : props.source.hide;
 const margins = computed(() =>
-    previous || route.source === 'drawing' || route.source === 'copy'
+    hide === undefined
         ? ([0, points.value.length - 1] as const)
-        : initialCut(part.value ? along.value : line.recorded, recording?.hide),
+        : initialCut(part.value ? along.value : line.recorded, hide),
 );
 const first = ref(0);
 const last = ref(0);
 const maxPlaces = 50;
-const pageSize = 3;
-const placePage = ref(0);
+/** The server takes a line with a length, and no more points than this. */
+const publishable = (metres: number, count: number) => metres > 0 && count <= 100_000;
 const accepted = ref(false);
 const walked = ref(false);
 const stages = ['choose', 'details', 'sharing', 'confirm'] as const;
 const lastStep = stages.length - 1;
-// Revisions already have a public cut. Keep the slider available beside the map.
-const startPage = previous ? 1 : 0;
+// The cut comes first only when there is something to choose: private ends, parts to join or a line that cannot be
+// published as it is. Otherwise the scissors beside the map lead there.
+const choosing = hide !== undefined || line.gaps.length > 0 || !publishable(line.along.at(-1) ?? 0, line.points.length);
+const startPage = !previous && choosing ? 0 : 1;
 const page = ref(startPage);
 const steps = stages.map((stage, index) => ({ stage, index })).slice(startPage);
 const body = ref<HTMLElement>();
 const activity = ref(previous?.activity ?? 'walking');
 const grade = ref(previous?.grade ?? 'easy');
-const finish = ref(previous?.finish ?? 'one_way');
+/** Empty until somebody chooses. Until then it follows the line. */
+const chosenFinish = ref(previous?.finish ?? '');
+const finish = computed({
+    get: () => chosenFinish.value || (canLoop.value && length.value > 100 ? 'loop' : 'one_way'),
+    set: (value) => (chosenFinish.value = value),
+});
 const months = ref(previous?.months.slice() ?? []);
 const suitable = ref(previous?.suitable.slice() ?? []);
 const access = ref(previous?.access ?? '');
@@ -84,9 +94,10 @@ const calendar = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Oslo' });
 const today = calendar.format(new Date());
 const start = new Date(props.source.startedAtMs ?? NaN);
 const recorded = Number.isFinite(start.getTime()) ? calendar.format(start) : '';
-// The recording may focus the calendar, but only the owner chooses a public date.
 const suggestedDay = !previous && recorded >= '1900-01-01' && recorded <= today ? recorded : '';
-const walkedOn = ref(previous?.walked_on ?? previous?.month ?? '');
+// A recorded walk may focus the calendar, but only its owner chooses a public date. A file says its own.
+const fileDay = hide === undefined ? suggestedDay : '';
+const walkedOn = ref(previous?.walked_on ?? previous?.month ?? fileDay);
 const monthOnly = computed(() => walkedOn.value.length === 7);
 const minutes = ref<number | '' | undefined>(
     version?.route.duration_s ? Math.round(version.route.duration_s / 60) : undefined,
@@ -129,8 +140,8 @@ const choices = computed(() => {
         });
 });
 resetTrim();
-function initialSelection() {
-    if (!previous && route.source !== 'drawing') return [];
+/** As many as the route has room for, in the order of the file. */
+function everyPlace() {
     const valid = choices.value.filter(({ place }) => !tooLong(place));
     if (!amendment) return valid.slice(0, maxPlaces).map(({ i }) => i);
     // Reserve the published places first, even when an addition precedes them in the file.
@@ -140,7 +151,8 @@ function initialSelection() {
         ({ i }) => i,
     );
 }
-const selected = ref(initialSelection());
+const selected = ref(hide === undefined ? everyPlace() : []);
+const allSelected = computed(() => selected.value.length >= everyPlace().length);
 const selectedPhotos = ref<string[]>([]);
 /** What the walker wrote here about a photo, by its id. The album keeps its own words. */
 const photoTexts = ref<Record<string, string>>({});
@@ -151,7 +163,6 @@ const fields = reactive({
     segment,
     first,
     last,
-    placePage,
     selected,
     selectedPhotos,
     photoTexts,
@@ -159,7 +170,7 @@ const fields = reactive({
     confirmedJoins,
     activity,
     grade,
-    finish,
+    finish: chosenFinish,
     months,
     suitable,
     access,
@@ -183,11 +194,8 @@ watch([first, last, segment], () => {
     inspected.value = -1;
     selectedPhotos.value = [];
 });
-const placePages = computed(() => Math.ceil(choices.value.length / pageSize));
-const visiblePlaces = computed(() => choices.value.slice(placePage.value * pageSize, (placePage.value + 1) * pageSize));
 // Widening a cut should never silently select a previously excluded note again.
 watch(choices, (allowed) => {
-    placePage.value = 0;
     selected.value = selected.value.filter((i) => allowed.some((option) => option.i === i));
 });
 const places = computed(() => {
@@ -292,13 +300,16 @@ const preview = computed(() => {
     const times = recording
         ? [recording.times.slice(offset.value + first.value, offset.value + last.value + 1)]
         : undefined;
-    const ascent = props.core.ascent([heights], times);
     const smoothed = props.core.smoothHeights([heights], times)?.[0] ?? heights;
     const profile = smoothed.filter((v): v is number => v !== null);
     const returning = finish.value === 'return_same_way';
-    const descent = returning ? props.core.ascent([heights.reverse()]) : 0;
+    // A new version that goes the same way keeps its ascent, as on the server: it was measured with the times of a
+    // recording, and those are not in it.
+    const unchanged = previous && finish.value === previous.finish && !changedLine(previous.segments[0]!, cut.value);
+    const kept = unchanged ? previous.ascent_m : undefined;
+    const ascent = kept === undefined ? props.core.ascent([heights], times, returning) : kept;
     return {
-        ascent: ascent !== null && descent !== null ? Math.round(ascent + descent) : null,
+        ascent: ascent === null ? null : Math.round(ascent),
         paths:
             profile.length > 1
                 ? profilePaths(profileSamples(returning ? profile.concat([...profile].reverse()) : profile))
@@ -346,7 +357,7 @@ async function mend() {
     if (extra.value) extra.value.open = !!minutes && !Object.values(before).some(Boolean);
     focusFirst(['.route-form [aria-invalid="true"]']);
 }
-const routeProblem = computed(() => length.value <= 0 || last.value - first.value >= 100_000);
+const routeProblem = computed(() => !publishable(length.value, last.value - first.value + 1));
 const ready = computed(
     () =>
         !routeProblem.value &&
@@ -490,7 +501,7 @@ function submit() {
                 <div class="route-caption">
                     <strong>{{ distance(length * (finish === 'return_same_way' ? 2 : 1)) }}</strong>
                     <button
-                        v-if="previous && page === 1"
+                        v-if="startPage && page === 1"
                         type="button"
                         class="publish-reset"
                         data-testid="optional-trim"
@@ -651,6 +662,11 @@ function submit() {
                     </div>
                 </template>
                 <template v-else-if="page === 1">
+                    <SaidLine
+                        :text="!previous && !!startPage && longLeg && t('community.editor.long_leg')"
+                        role="status"
+                        class="plan-warning"
+                    />
                     <PlanField
                         v-slot="{ tied }"
                         required
@@ -659,7 +675,13 @@ function submit() {
                     >
                         <input v-bind="tied" v-model="title" maxlength="120" data-testid="submission-title" />
                     </PlanField>
-                    <WalkDate v-if="!amendment" v-model="walkedOn" :today="today" :suggested-day="suggestedDay" />
+                    <WalkDate
+                        v-if="!amendment"
+                        v-model="walkedOn"
+                        :today="today"
+                        :suggested-day="suggestedDay"
+                        :from-file="!!fileDay && walkedOn === fileDay"
+                    />
                     <label v-else
                         >{{ t('community.editor.amend_changes') }}
                         <textarea v-model="changes" data-testid="amendment-changes" maxlength="650" rows="2" />
@@ -818,27 +840,18 @@ function submit() {
                     <template v-if="amendment ? choices.length : route.places.length">
                         <div class="publish-places-head">
                             <h4>{{ t(amendment ? 'community.editor.amend_places' : 'community.editor.places') }}</h4>
-                            <div v-if="placePages > 1" class="publish-pager">
-                                <button
-                                    type="button"
-                                    data-testid="places-prev"
-                                    :aria-disabled="!placePage || undefined"
-                                    :aria-label="t('community.editor.prev_places')"
-                                    @click="placePage && placePage--"
-                                >
-                                    <AppIcon name="chevron-left" :size="18" />
-                                </button>
-                                <span aria-live="polite">{{ placePage + 1 }} / {{ placePages }}</span>
-                                <button
-                                    type="button"
-                                    data-testid="places-next"
-                                    :aria-disabled="placePage + 1 === placePages || undefined"
-                                    :aria-label="t('community.editor.next_places')"
-                                    @click="placePage + 1 < placePages && placePage++"
-                                >
-                                    <AppIcon name="chevron-right" :size="18" />
-                                </button>
-                            </div>
+                            <span role="status" data-testid="places-chosen">{{
+                                t('community.editor.places_chosen', { count: selected.length, total: choices.length })
+                            }}</span>
+                            <button
+                                v-if="choices.length > 1 && everyPlace().length"
+                                type="button"
+                                class="publish-reset"
+                                data-testid="places-all"
+                                @click="selected = allSelected ? [] : everyPlace()"
+                            >
+                                {{ t(allSelected ? 'community.editor.places_none' : 'community.editor.places_all') }}
+                            </button>
                         </div>
                         <p v-if="amendment" class="muted-line">
                             {{ t('community.editor.amend_places_note') }}
@@ -848,32 +861,43 @@ function submit() {
                         </p>
                         <p v-else class="muted-line">
                             {{ t(recording ? 'community.editor.walk_places' : 'community.editor.places_note') }}
-                            <template v-if="!previous && route.source === 'drawing' && choices.length > maxPlaces">{{
+                            <template v-if="!previous && hide === undefined && choices.length > maxPlaces">{{
                                 t('community.editor.places_omitted')
                             }}</template>
                         </p>
                         <p v-if="!choices.length">{{ t('community.editor.no_places') }}</p>
-                        <div class="plan-places" v-if="choices.length">
-                            <label v-for="{ place: p, i } in visiblePlaces" :key="i" class="plan-check">
-                                <input
-                                    type="checkbox"
-                                    v-model="selected"
-                                    :value="i"
-                                    :disabled="
-                                        tooLong(p) ||
-                                        (places.length >= maxPlaces && !edits.get(i) && !selected.includes(i))
-                                    "
-                                />
-                                <PlaceIcon :kind="p.kind" badge />
-                                <span
-                                    ><span v-if="p.name" class="sr-only">{{ t(`trip.story.${p.kind}`) }}: </span
-                                    >{{ placeName(p)
-                                    }}<small v-if="tooLong(p)" class="plan-warning">{{
-                                        t('community.editor.long_place')
-                                    }}</small><small v-else-if="p.note">{{ p.note }}</small></span
+                        <ul class="plan-places" v-if="choices.length">
+                            <li v-for="{ place: p, i } in choices" :key="i">
+                                <label class="plan-check">
+                                    <input
+                                        type="checkbox"
+                                        v-model="selected"
+                                        :value="i"
+                                        :disabled="
+                                            tooLong(p) ||
+                                            (places.length >= maxPlaces && !edits.get(i) && !selected.includes(i))
+                                        "
+                                    />
+                                    <PlaceIcon :kind="p.kind" badge />
+                                    <span
+                                        ><span v-if="p.name" class="sr-only">{{ t(`trip.story.${p.kind}`) }}: </span
+                                        >{{ placeName(p)
+                                        }}<small v-if="tooLong(p)" class="plan-warning">{{
+                                            t('community.editor.long_place')
+                                        }}</small><small v-else-if="p.note">{{ p.note }}</small></span
+                                    >
+                                </label>
+                                <button
+                                    type="button"
+                                    data-testid="show-place"
+                                    :aria-label="placeName(p) + ' ' + t('community.editor.amend_zoom')"
+                                    :title="t('community.editor.amend_zoom')"
+                                    @click="showPlace(p)"
                                 >
-                            </label>
-                        </div>
+                                    <AppIcon name="map-pinned" :size="18" />
+                                </button>
+                            </li>
+                        </ul>
                     </template>
                     <fieldset v-if="availablePhotos.length" class="publication-photos">
                         <legend>{{ t('community.photos.include') }}</legend>
@@ -929,6 +953,12 @@ function submit() {
                                 ? t('community.editor.amend_audience', { revision: amendment.revision })
                                 : t('community.editor.audience')
                         }}
+                    </p>
+                    <p v-if="!previous && startPage" class="muted-line publish-home">
+                        {{ t('community.editor.trim_home') }}
+                        <button type="button" class="publish-reset" data-testid="trim-home" @click="go(0)">
+                            <AppIcon name="scissors" :size="17" />{{ t('community.editor.trim') }}
+                        </button>
                     </p>
                     <div class="publish-summary">
                         <strong>{{ title }}</strong>
@@ -1020,7 +1050,7 @@ function submit() {
                 type="button"
                 class="btn outline"
                 :disabled="busy"
-                @click="go(previous && page === 0 ? 1 : page === startPage ? -1 : page - 1)"
+                @click="go(startPage && page === 0 ? 1 : page === startPage ? -1 : page - 1)"
             >
                 {{ t('community.editor.back') }}
             </button>

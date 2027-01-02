@@ -49,7 +49,8 @@ async function fits(page: Page) {
         .toEqual([0, 0]);
 }
 
-async function review(page: Page, { includeNote = false, anonymous = false } = {}) {
+/** `recorded`: a walk starts without its places. Every other route starts with all of them. */
+async function review(page: Page, { recorded = false, anonymous = false } = {}) {
     const panel = page.getByTestId('submit-route');
     await expect(panel.getByTestId('submission-title')).toBeVisible();
     await fits(page);
@@ -57,11 +58,9 @@ async function review(page: Page, { includeNote = false, anonymous = false } = {
     const author = panel.getByTestId('route-author');
     await expect(author).toBeChecked();
     if (anonymous) await author.uncheck();
-    if (includeNote) {
-        const place = panel.locator('.plan-places input');
-        await expect(place).not.toBeChecked();
-        await place.check();
-    }
+    const place = panel.locator('.plan-places input');
+    if (recorded) await expect(place).toHaveCount(0);
+    else await expect(place).toBeChecked();
     await fits(page);
     await panel.getByTestId('route-next').click();
     await expect(panel.locator('.publish-summary')).toContainText(
@@ -225,7 +224,7 @@ test('a drawing opens with its places checked and the full Sharing label on a na
     expect(lines).toBe(1);
 });
 
-test('reopen a private plan on a phone, keep the default byline and opt in to the note', async ({ page }) => {
+test('reopen a private plan on a phone and publish all of it with the default byline', async ({ page }) => {
     await openPage(page);
     await page.locator('#gpx-file').setInputFiles(file);
     await menu(page, 'cloud-save');
@@ -260,7 +259,7 @@ test('reopen a private plan on a phone, keep the default byline and opt in to th
     await expect(date).toHaveAttribute('value', yesterday!);
     const description = 'A forest path by the lake. '.repeat(12).trim();
     await page.getByTestId('submission-description').fill(description);
-    const published = await review(page, { includeNote: true });
+    const published = await review(page);
     expect(published.author).toBeTruthy();
     await page
         .getByTestId('route-library')
@@ -276,7 +275,7 @@ test('reopen a private plan on a phone, keep the default byline and opt in to th
     expect(published.segments).toHaveLength(1);
     expect(published.segments[0].length).toBeGreaterThan(7);
     expect(published.places[0]).toMatchObject({ kind: 'parking', note: 'By the bench' });
-    expect(published.segments[0].length).toBeLessThan(points.length);
+    expect(published.segments[0]).toHaveLength(points.length);
     const plans = (await (await page.request.get('/account/route-plans')).json()).plans;
     expect(plans).toHaveLength(1);
     expect(plans[0].title).toBe('My park');
@@ -356,21 +355,22 @@ test('pressing Send again after a lost answer leaves one suggestion', async ({ p
     expect(routes[0]).toMatchObject({ title: 'Forest path', status: 'pending', revision: 1 });
 });
 
-test('a timed file suggests the day in Norway and the calendar can be dismissed or cleared', async ({ page }) => {
+test('a timed file brings its day in Norway and the calendar can be dismissed or cleared', async ({ page }) => {
     await openPage(page);
     const timed = file.buffer.toString().replace('</ele>', '</ele><time>2025-06-20T22:30:00Z</time>');
     await page.locator('#gpx-file').setInputFiles({ ...file, buffer: Buffer.from(timed) });
     await page.locator('[data-tool=submit]:visible').click();
     await page.getByTestId('route-next').click();
     const date = page.getByTestId('submission-date');
-    await expect(date).toHaveAttribute('value', '');
+    await expect(date).toHaveAttribute('value', '2025-06-21');
+    await expect(date).toHaveAccessibleDescription(new RegExp(t('community.editor.date_file')));
     await date.click();
     const calendar = page.locator('dialog[open]:has(> .walk-calendar)');
     await expect(calendar).toBeInViewport({ ratio: 1 });
     await expect(calendar.locator('button[tabindex="0"]')).toHaveAttribute('value', '2025-06-21');
     await page.keyboard.press('Escape');
     await expect(date).toBeFocused();
-    await expect(date).toHaveAttribute('value', '');
+    await expect(date).toHaveAttribute('value', '2025-06-21');
     await date.click();
     const today = await page.evaluate(() =>
         new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Oslo' }).format(new Date()),
@@ -471,7 +471,7 @@ test('suggest a trimmed continuous part of an owner walk without editing its rec
     await page.locator('.publish-extra summary').click();
     await expect(page.getByTestId('submission-title')).toHaveValue('Forest path');
     await expect(page.getByTestId('submission-date')).toHaveAttribute('value', '');
-    const published = await review(page, { anonymous: true });
+    const published = await review(page, { anonymous: true, recorded: true });
     expect(published.source).toBe('walk');
     expect(published.walked_on).toBeNull();
     expect(published.author).toBeNull();
@@ -522,7 +522,7 @@ test('publish a whole walk including decimal heights and two breaks from the fin
     await panel.getByTestId('route-next').click();
     await expect(panel.getByTestId('submission-date-clear')).toBeDisabled();
     await expect(panel.getByTestId('submission-date')).toHaveAttribute('value', '');
-    const published = await review(page);
+    const published = await review(page, { recorded: true });
     expect(published.walked_on).toBeNull();
     expect(published.segments).toHaveLength(1);
     expect(published.segments[0]).toHaveLength(points.length);

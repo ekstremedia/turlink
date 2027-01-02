@@ -39,6 +39,7 @@ import { giveFocus } from '../focus';
 import { useFileDrop } from '../gpx/drop';
 import type { Editing } from '../gpx/editing';
 import { createOffline } from '../gpx/offline';
+import { markWalk } from '../gpx/walk-mark';
 import { MAX_FILE_BYTES } from '../gpx/problems';
 import { createParser } from '../gpx/parser';
 import { createSavedCopy } from '../gpx/saved';
@@ -183,9 +184,12 @@ viewer.listen((event) => {
 /** Load account code only on explicit intent. Superseded file opens cannot start an upload. */
 async function library(action: Action) {
     const before = state.value;
+    const file = ready.value?.file;
+    // An edit gives the same file a new state. Only another file calls the request off.
+    const superseded = () => disposed || (file === undefined ? state.value !== before : ready.value?.file !== file);
     if (editing.value?.busy.value) await editing.value.settled();
     const module = await import('../route-library/RouteLibrary.vue').catch(() => null);
-    if (disposed || state.value !== before) return;
+    if (superseded()) return;
     if (!module) {
         keep.problem.value = t('gpx.picture.failed');
         return;
@@ -257,7 +261,7 @@ async function browseWalks() {
 function importWalk(file: File, current: () => boolean) {
     walksOpen.value = false;
     void replaceTrip(() => {
-        if (current()) void editFile(file);
+        if (current()) void editFile(markWalk(file));
     });
 }
 
@@ -397,7 +401,7 @@ async function editCopy() {
     const source = await import('../gpx/plan-copy').catch(() => null);
     const plan = source?.takePlan();
     if (disposed || !plan || state.value !== before) return;
-    await editFile(plan);
+    await editFile(markWalk(plan));
 }
 
 async function editFile(file: File) {

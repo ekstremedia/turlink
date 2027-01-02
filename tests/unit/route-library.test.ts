@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vite-plus/test';
 import { clearForPublication } from '../../resources/js/route-photos/client';
 import { creditFile, creditLine } from '../../resources/js/route-library/credit';
 import { createRecordCore } from '../../resources/js/record/core';
+import { isWalk, markWalk } from '../../resources/js/gpx/walk-mark';
 import {
     checkZones,
     fromFile,
@@ -143,7 +144,28 @@ describe('private plans and published snapshots', () => {
         expect(saved.recording?.along).toEqual([50, 500]);
         expect(JSON.stringify(saved.route)).not.toMatch(/only_for_me|show_near_ends|uuid|along_m|times|edge_m/);
     });
-    it('starts with both ends clipped where possible and never leaves a zero-length preview', () => {
+    it('takes the day from the line itself and never from when the file was made', async () => {
+        const file = (time: string) =>
+            `<gpx version="1.1" creator="test"><metadata><time>2026-01-02T03:00:00Z</time></metadata><trk><trkseg>` +
+            `<trkpt lat="60" lon="10"/><trkpt lat="60" lon="10.01">${time}</trkpt></trkseg></trk></gpx>`;
+        const day = async (time: string) => fromFile(await trackFromGpx(file(time)), 'a.gpx').startedAtMs;
+        expect(await day('')).toBeUndefined();
+        expect(await day('<time>2025-06-20T22:30:00Z</time>')).toBe(Date.parse('2025-06-20T22:30:00Z'));
+    });
+    it('marks a recorded walk in its own bytes, which the reader of the file does not notice', async () => {
+        const plain = new File([new Uint8Array(planBytes(route))], 'walk.gpx', { type: 'application/gpx+xml' });
+        const marked = markWalk(plain);
+        const bytes = await marked.arrayBuffer();
+        expect([
+            isWalk(bytes),
+            isWalk(await plain.arrayBuffer()),
+            isWalk(undefined),
+            isWalk(new ArrayBuffer(3)),
+        ]).toEqual([true, false, false, false]);
+        expect([marked.name, marked.type]).toEqual([plain.name, plain.type]);
+        expect(fromFile(await trackFromGpx(new Uint8Array(bytes)), 'walk.gpx').route).toEqual(route);
+    });
+    it('clips both ends of a recorded walk where possible and never leaves a zero-length preview', () => {
         const along = measure(
             Array.from({ length: 11 }, (_, i) => [10 + i * 0.001, 60, null]),
             engine.distance,
