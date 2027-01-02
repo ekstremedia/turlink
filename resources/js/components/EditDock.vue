@@ -11,6 +11,7 @@ import AppDialog from './ui/AppDialog.vue';
 import AppIcon from './ui/AppIcon.vue';
 import PlaceButton from './trip-editor/PlaceButton.vue';
 import TrimButton from './trip-editor/TrimButton.vue';
+import WholeButton from './trip-editor/WholeButton.vue';
 import RouteMenu from './RouteMenu.vue';
 import '../tips';
 import '../../css/edit-dock.css';
@@ -68,12 +69,17 @@ const pinAbove = ref(narrow?.matches ?? false);
 // Trim keeps its name at every width, and so leaves the dock a little earlier.
 const tight = window.matchMedia?.('(max-width: 579px)');
 const trimAbove = ref(tight?.matches ?? false);
+// The dock of a file has no room for the whole route's button on the narrowest phones. A walk's shorter one always has.
+const full = window.matchMedia?.('(max-width: 417px)');
+const wholeAbove = ref(!recorded && (full?.matches ?? false));
 function resize() {
     pinAbove.value = !!narrow?.matches;
     trimAbove.value = !!tight?.matches;
+    wholeAbove.value = !recorded && !!full?.matches;
 }
-for (const query of [narrow, tight]) query?.addEventListener?.('change', resize);
-onBeforeUnmount(() => [narrow, tight].forEach((query) => query?.removeEventListener?.('change', resize)));
+const widths = [narrow, tight, full];
+for (const query of widths) query?.addEventListener?.('change', resize);
+onBeforeUnmount(() => widths.forEach((query) => query?.removeEventListener?.('change', resize)));
 // The panel says what the editor did. With the map alone, or in full screen, it is away and the map says it.
 const filling = ref(false);
 const fills = () => (filling.value = !!document.fullscreenElement);
@@ -206,6 +212,12 @@ const commands = computed(() => {
             disabled: !props.track.edit.drawn || !props.track.pointCount || busy.value > 0,
         },
         {
+            key: 'whole',
+            icon: 'whole-route',
+            run: () => e.map.value?.showWhole(),
+            disabled: !props.track.pointCount && !props.track.waypoints.length && !props.track.routes.length,
+        },
+        {
             key: mapOnly.value ? 'panels' : 'focus',
             icon: 'expand-map',
             run: () => (mapOnly.value = !mapOnly.value),
@@ -240,6 +252,11 @@ function choose(command: (typeof commands.value)[number] | undefined) {
     if (!command || command.disabled) return;
     open.value = false;
     void command.run();
+}
+/** The button goes with the panels' return, so the keyboard moves on to the map's tools. */
+function showPanels(event: MouseEvent) {
+    mapOnly.value = false;
+    void holdFocus(event.target, nextTick(), ['[data-edit=tool-select]']);
 }
 function searchKey(e: KeyboardEvent) {
     if (e.key !== 'Enter' || e.isComposing) return;
@@ -325,16 +342,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', shortcuts, true));
         >
             <AppIcon name="magnet" class="comes from-right" />
         </button>
-        <button
-            type="button"
-            :aria-label="mapOnly ? t('gpx.edit.panels') : t('gpx.edit.focus')"
-            :data-caption="mapOnly ? t('gpx.edit.panels') : t('gpx.edit.focus')"
-            :class="{ 'panels-away': mapOnly }"
-            data-edit="focus"
-            @click="mapOnly = !mapOnly"
-        >
-            <AppIcon name="expand-map" :size="20" />
-        </button>
+        <WholeButton v-if="!wholeAbove" :editing="editing" :track="track" />
         <button
             type="button"
             data-edit="more"
@@ -359,6 +367,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', shortcuts, true));
     </button>
     <div v-else class="map-history">
         <PlaceButton v-if="pinAbove" :editing="editing" />
+        <WholeButton v-if="wholeAbove" class="square" :editing="editing" :track="track" />
         <TrimButton v-if="!recorded && trimAbove" :editing="editing" />
         <button
             type="button"
@@ -396,6 +405,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', shortcuts, true));
         </button>
         <span v-if="group.length" class="map-count">{{ number(group.length + 1) }}</span>
     </div>
+    <button v-if="mapOnly" type="button" class="panels-back comes" data-edit="panels" @click="showPanels">
+        {{ t('gpx.edit.panels') }}
+    </button>
     <div class="tool-edge">
         <div
             class="point-dock comes from-left"

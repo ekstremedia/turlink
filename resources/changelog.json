@@ -1,5 +1,6 @@
 {
     "web": [
+        "changelog.note.whole_route",
         "changelog.note.public_api",
         "changelog.note.editor_trim",
         "changelog.note.map_routes",

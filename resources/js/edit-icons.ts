@@ -20,6 +20,9 @@ const editIcons = {
     magnet: '<path d="m5 4 4 4-4 4a5 5 0 0 0 7 7l4-4 4 4m-2-2 3-3-4-4-6 6a2 2 0 0 1-3-3l6-6-4-4-3 3"/>',
     curve: '<path d="M4 18Q4 5 20 5M4 18V5h16"/><circle cx="4" cy="18" r="2"/><circle cx="20" cy="5" r="2"/>',
     group: '<rect x="3" y="3" width="13" height="13" rx="2" stroke-dasharray="3 3"/><rect x="9" y="9" width="12" height="12" rx="2"/>',
+    // The drawing of kart3d's own button for the same, which the editor hides.
+    'whole-route':
+        '<path d="M7 15.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z"/><path d="M17 3.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5z"/><path d="M9.5 18H16a3 3 0 0 0 0-6H8a3 3 0 0 1 0-6h6.5"/>',
     'expand-map': '<path d="M3 9V4h5M16 4h5v5M3 15v5h5m8 0h5v-5"/>',
     'chevron-left': '<path d="m15 18-6-6 6-6"/>',
     'circle-plus': '<circle cx="12" cy="12" r="10"/><path d="M8 12h8"/><path d="M12 8v8"/>',

@@ -71,6 +71,14 @@ async function openBlank(page: Page) {
     await expect(tool(page, 'tool-pan')).toHaveAttribute('aria-pressed', 'true');
 }
 
+/** The map alone, which the search has (`EditDock.vue`). */
+async function mapOnly(page: Page) {
+    await page.keyboard.press('Control+k');
+    await page.getByRole('searchbox').fill('Bare kart');
+    await page.getByRole('searchbox').press('Enter');
+    await expect(tool(page, 'panels')).toBeVisible();
+}
+
 /** Choose the pen explicitly after finding the start. */
 async function startDrawing(page: Page) {
     await openBlank(page);
@@ -1585,7 +1593,7 @@ test.describe('direct editing on a route', () => {
         await startDrawing(page);
         const place = walkedPlaces(1)[0]!;
         await viewOver(page, place, 16);
-        await tool(page, 'focus').click();
+        await mapOnly(page);
         await tool(page, 'tool-freehand').click();
         await expect(tool(page, 'tool-freehand')).not.toHaveAttribute('aria-busy', 'true');
         const at = await pixelOf(page, place);
@@ -1760,9 +1768,10 @@ test.describe('direct editing on a route', () => {
         await input.fill('Velg punkt');
         await input.press('Enter');
         await expect(tool(page, 'tool-select')).toHaveAttribute('aria-pressed', 'true');
-        await tool(page, 'focus').click();
+        await mapOnly(page);
         await expect(tool(page, 'toolbar')).not.toBeVisible();
-        await tool(page, 'focus').click();
+        await tool(page, 'panels').click();
         await expect(tool(page, 'toolbar')).toBeVisible();
+        await expect(tool(page, 'panels')).toHaveCount(0);
     });
 });

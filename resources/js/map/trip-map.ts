@@ -35,6 +35,7 @@ export { DRAW_LIMIT };
 import { installHere, type AskPosition, type HereMap, type HereMarker } from './here';
 import { panStep, tiltStep, turnStep } from './steps';
 import { hereWords, nameMap, type GestureHints } from './strings';
+import { showWhole } from './whole';
 import type { SuggestLayer, SuggestMap } from './suggest-layer';
 import {
     PLACEHOLDER_ID,
@@ -137,6 +138,8 @@ export interface TripMap {
     tilt(step: 1 | -1): void;
     /** Tells how the map stands, now and as it moves, until the function it returns is called. */
     watchView(tell: (view: PadView) => void): () => void;
+    /** Brings all that the file holds into the free part of the map: its line, its other routes and its places (`whole.ts`). */
+    showWhole(): void;
     /** On-demand owner tools draw transient marks on this same viewer. */
     readonly viewer: RouteViewer;
     /** Swap only the background beneath the route. A null style removes the imagery source entirely. */
@@ -605,6 +608,13 @@ export function mountTrip(engine: TripMapEngine, options: TripMapOptions): TripM
             );
             host.scrollIntoView?.({ block: 'nearest', behavior: 'instant' });
             return true;
+        },
+        showWhole() {
+            const map = viewer.getMap();
+            if (!map || gone) return;
+            // As for one place: a flyover would take the camera back with its next frame.
+            if (viewer.getFlyover()?.playing) viewer.pause();
+            showWhole(map, host, shown);
         },
         pan(x, y) {
             const map = viewer.getMap();

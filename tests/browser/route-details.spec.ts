@@ -265,7 +265,10 @@ test('the place picker stays on the map when the panels are hidden', async ({ pa
     await openPage(page);
     await openTrip(page, 'loop');
     await showEditing(page);
-    await page.locator('[data-edit="focus"]').click();
+    await page.keyboard.press('Control+k');
+    await page.getByRole('searchbox').fill('Bare kart');
+    await page.getByRole('searchbox').press('Enter');
+    await expect(page.locator('[data-edit="panels"]')).toBeVisible();
     await page.getByTestId('add-place').click();
     await page.getByTestId('kind-water').click();
     await expect(page.getByTestId('place-done')).toBeInViewport();

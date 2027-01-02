@@ -211,7 +211,11 @@ test('the shared icons are one file, read by both kinds of page; the editing too
     // The editing tools' icons are registered by `edit-icons.ts` (imported by the tools, so by the lazily loaded trip
     // view), and so are not in the shared file that every page, the landing page included, carries.
     const lazy = [...read('resources/js/edit-icons.ts').matchAll(/^ {4}'?([a-z0-9-]+)'?:/gm)].map((m) => m[1]);
-    assert.equal(lazy.length, 25, 'the point tools, drawing controls, eraser and route menu load with the editor');
+    assert.equal(
+        lazy.length,
+        26,
+        'the point tools, drawing controls, eraser, route menu and whole route load with the editor',
+    );
     assert.ok(lazy.includes('eraser'));
     assert.deepEqual(
         lazy.filter((name) => name in icons),

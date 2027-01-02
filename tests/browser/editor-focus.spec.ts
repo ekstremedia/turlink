@@ -120,7 +120,9 @@ test.describe('editing', () => {
     }) => {
         await choosePoint(page);
         await enter(page, '[data-edit="delete"]');
-        await enter(page, '[data-edit="focus"]');
+        await page.keyboard.press('Control+k');
+        await page.getByRole('searchbox').fill('Bare kart');
+        await page.keyboard.press('Enter');
         await expect(graph(page)).toBeHidden();
         const said = edit(page, 'map-announcement');
         await enter(page, '[data-edit="map-undo"]');
@@ -132,6 +134,10 @@ test.describe('editing', () => {
         await expect(edit(page, 'map-undo')).toBeFocused();
         await expect(said).toHaveText(/Gjort om/);
         await judge(page, 'the map alone');
+        // The way back goes with its button, and the keyboard moves on to the map's tools.
+        await enter(page, '[data-edit="panels"]');
+        await expect(graph(page)).toBeVisible();
+        await expect(edit(page, 'tool-select')).toBeFocused();
     });
 
     test('the next and the previous point are said', async ({ page }) => {

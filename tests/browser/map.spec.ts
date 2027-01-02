@@ -886,7 +886,8 @@ test('the map controls stay in one centred column opposite the editing tools', a
     const left = (await tools.boundingBox())!;
     const right = (await rail.boundingBox())!;
     const map = (await page.locator('[data-map="host"]').boundingBox())!;
-    expect(right).toEqual(overview);
+    // The editor has "the whole route" among its own tools: the column is a button shorter, where it was and still one.
+    expect(right).toMatchObject({ x: overview.x, width: overview.width, height: overview.height - 44 });
     expect(right.width).toBe(left.width);
     expect(map.x + map.width - right.x - right.width).toBeCloseTo(left.x - map.x);
     expect(right.y + right.height / 2).toBeCloseTo(left.y + left.height / 2);

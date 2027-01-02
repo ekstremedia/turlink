@@ -214,12 +214,20 @@
     background: var(--raised);
     color: var(--ink);
 }
-.drawing-dock button:is([aria-pressed='true'], .panels-away):not(:disabled) {
+.drawing-dock button[aria-pressed='true']:not(:disabled) {
     color: var(--primary-text);
 }
-/* The button for the panels changes its name, and so is not said to be pressed as well. */
-.drawing-dock button:is([aria-pressed='true'], .panels-away):not(:disabled, [data-edit^='tool-']) {
+.drawing-dock button[aria-pressed='true']:not(:disabled, [data-edit^='tool-']) {
     background: var(--primary);
+}
+/* With nothing drawn the whole route has nothing to show. It keeps its place, and the keyboard. */
+:is(.drawing-dock, .map-history) [data-edit='whole'][aria-disabled='true'] {
+    opacity: 0.4;
+    cursor: default;
+}
+.drawing-dock button[data-edit='whole'][aria-disabled='true']:hover {
+    background: none;
+    color: var(--muted);
 }
 .drawing-dock button:has(.dock-label) {
     padding: 0 14px;
@@ -246,6 +254,36 @@
     color: var(--accent);
     box-shadow: inset 0 0 0 1px currentColor;
 }
+.map-history [data-edit='whole'] {
+    display: inline-grid;
+    place-items: center;
+    flex: none;
+    width: 44px;
+    height: 44px;
+    border-radius: 11px;
+    background: var(--raised);
+    color: var(--accent);
+}
+.map-history [data-edit='whole']:hover:not([aria-disabled]) {
+    box-shadow: inset 0 0 0 1px currentColor;
+}
+/* Its name shows under the bar, where a phone's column of map buttons begins: the bar comes forward for it. */
+.map-history:has([data-edit='whole']:is(:hover, :focus-visible)) {
+    z-index: 6;
+}
+/* One button for the whole route: ours also takes the places and other routes, and keeps clear of the tools. The library's
+   stays in the page, as the position button stands after it (`map/here.ts`). While a route is cut the tools are away, and it
+   is the one there is. */
+.map-host:has(.drawing-dock):not([data-trimming]) .kart3d-rail .kart3d-fit {
+    display: none;
+}
+/* The column is a button shorter for it, and so stays one column in a map that much lower (`trip-map.css`). */
+.map-host:has(.drawing-dock):not([data-trimming]) .kart3d-rail {
+    --column: 364px;
+}
+.map-host:has(.drawing-dock):not([data-trimming]) .kart3d-rail:has(.gpx-layer-tools) {
+    --column: 408px;
+}
 .map-history {
     display: none;
     padding: 3px;
@@ -257,13 +295,13 @@
 :is(.map-only, .map-host:fullscreen, .kart3d-fullscreen-fallback) .map-history {
     display: flex;
 }
-/* Only the pin moves up on a phone. History stays in the inspector while it is visible. */
+/* Only the pin and its neighbours move up on a phone. History stays in the inspector while it is visible. */
 .work:not(.map-only) .map-host:not(:fullscreen, .kart3d-fullscreen-fallback) .map-history {
     top: 8px;
     padding: 0;
     border-radius: 12px;
     gap: 6px;
-    & > :not([data-edit='add-place'], [data-edit='trim']) {
+    & > :not([data-edit='add-place'], [data-edit='trim'], [data-edit='whole']) {
         display: none;
     }
 }
@@ -293,7 +331,29 @@
         flex-wrap: wrap;
     }
 }
-.map-host:is(:fullscreen, .kart3d-fullscreen-fallback) [data-edit='focus'] {
+/* The way back from the map alone, across from its bar: the column of the map's buttons starts below both
+   (`trip-map.css`). Full screen has no panels to bring back. */
+.panels-back {
+    position: absolute;
+    z-index: 4;
+    top: 12px;
+    right: 12px;
+    min-height: 44px;
+    padding-inline: 14px;
+    border: 1px solid var(--edge);
+    border-radius: 14px;
+    background: var(--base);
+    color: var(--accent);
+    font: 700 0.82rem var(--font);
+    box-shadow:
+        0 5px 18px #061b1740,
+        0 1px 4px #061b1733;
+}
+.panels-back:hover {
+    background: var(--raised);
+}
+.map-host:is(:fullscreen, .kart3d-fullscreen-fallback) .panels-back,
+.map-host:is([data-placing], [data-trimming]) .panels-back {
     display: none;
 }
 .map-history,
@@ -427,16 +487,6 @@
 @container kart3d (width < 480px) {
     .map-host:has(.kart3d-credits) .drawing-dock {
         bottom: 70px;
-    }
-}
-/* On the narrowest phones the panel toggle is still available in search. */
-@media (max-width: 417px) {
-    .drawing-dock:not(.recorded) [data-edit='focus']:not(.panels-away) {
-        display: none;
-    }
-    .drawing-dock:has(.panels-away) [data-edit='snap'],
-    .drawing-dock:has(.panels-away):has([data-edit='route-menu']) [data-edit='tool-freehand'] {
-        display: none;
     }
 }
 @media (max-width: 373px) {

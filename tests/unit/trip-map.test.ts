@@ -464,6 +464,25 @@ describe('stopping the playback', () => {
         map.destroy();
     });
 
+    it('shows the whole route with the playback paused, and with the places as they are now', () => {
+        const { map, fake } = mount();
+        const fitBounds = vi.fn();
+        Object.assign(fake.map, { fitBounds, getPitch: () => 0, getBearing: () => 0 });
+        vi.stubGlobal('matchMedia', () => ({ matches: false }));
+        fake.raw.getFlyover.mockReturnValue({ playing: true, position: null });
+        const far = { lon: 9.9, lat: 62.5, name: 'Bench', sym: 'bench', desc: null, ele: null };
+        map.setPlaces([far]);
+        map.showWhole();
+        expect(fake.raw.pause).toHaveBeenCalledOnce();
+        expect(fake.raw.stop).not.toHaveBeenCalled();
+        const [west, south, east, north] = fitBounds.mock.calls[0]![0];
+        expect([east, north]).toEqual([far.lon, far.lat]);
+        expect(west).toBeLessThan(east);
+        expect(south).toBeLessThan(north);
+        vi.unstubAllGlobals();
+        map.destroy();
+    });
+
     // The viewer's own stop fits the whole route again, so a trip with no playhead is left as it is.
     it('stops a trip that is playing, and leaves one that was never played where it is', () => {
         const { fake, map } = mount();

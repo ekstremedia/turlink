@@ -1125,6 +1125,7 @@
     "gpx.edit.cancel": "Cancelar",
     "gpx.edit.focus": "Solo mapa",
     "gpx.edit.panels": "Mostrar paneles",
+    "gpx.edit.whole": "Ver toda la ruta",
     "gpx.edit.tool.select": "Elegir punto",
     "gpx.edit.tool.add": "Añadir un punto",
     "gpx.edit.tool.translate": "Mover",
@@ -3251,3 +3252,4 @@
     "sources.scalar.text": "Scalar es un visor libre para documentación OpenAPI 3.2. TurLink lo sirve desde su propio servidor en la página de referencia de la API pública sin contactar con servicios externos.",
     "changelog.note.public_api": "Cualquier persona puede ahora consultar rutas publicadas mediante una API pública con documentación y descargas GPX."
 }
+    "changelog.note.whole_route": "En el editor, un toque muestra toda la ruta con todos sus lugares. «Solo mapa» está ahora en el buscador de herramientas.",

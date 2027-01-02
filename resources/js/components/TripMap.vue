@@ -119,7 +119,7 @@ function stopIfUnplayable() {
 watch(editingOn, stopIfUnplayable);
 
 /** What the editor has on the map (`EditDock.vue`). */
-const EDITOR = '.drawing-dock, .map-trimmer, .tool-edge, .map-history, .cancel-drag, dialog';
+const EDITOR = '.drawing-dock, .map-trimmer, .tool-edge, .map-history, .cancel-drag, .panels-back, dialog';
 
 function holdPlayKeys(event: KeyboardEvent) {
     // The browser's and the system's shortcuts, none of which the viewer takes.

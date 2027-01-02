@@ -77,6 +77,7 @@ pub fn walk_edit(locale: Locale) -> Texts {
         "gpx.edit.redo",
         "gpx.edit.focus",
         "gpx.edit.panels",
+        "gpx.edit.whole",
         "gpx.edit.more",
         "gpx.edit.search",
         "gpx.edit.hits",

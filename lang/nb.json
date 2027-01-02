@@ -1125,6 +1125,7 @@
     "gpx.edit.cancel": "Avbryt",
     "gpx.edit.focus": "Bare kart",
     "gpx.edit.panels": "Vis paneler",
+    "gpx.edit.whole": "Vis hele ruta",
     "gpx.edit.tool.select": "Velg punkt",
     "gpx.edit.tool.add": "Legg til punkt",
     "gpx.edit.tool.translate": "Flytt",
@@ -3251,3 +3252,4 @@
     "sources.scalar.text": "Scalar er et åpent visningsverktøy for OpenAPI 3.2-dokumentasjon. TurLink leverer koden fra egen tjener på referansesiden til det åpne API-et, uten å kontakte eksterne tjenester.",
     "changelog.note.public_api": "Hvem som helst kan nå lese publiserte turruter gjennom et åpent API med egen dokumentasjon og GPX-nedlasting."
 }
+    "changelog.note.whole_route": "I redigeringen viser ett trykk hele ruta med alle stedene. «Bare kart» finner du nå i søket blant verktøyene.",

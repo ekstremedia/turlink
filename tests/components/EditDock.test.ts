@@ -3,7 +3,7 @@ import { expect, it, vi } from 'vite-plus/test';
 import EditDock from '../../resources/js/components/EditDock.vue';
 import '../../resources/js/edit-icons';
 import nb from '../../lang/nb.json';
-import { fixtureText, openForEditing } from '../unit/support';
+import { fixtureText, openDrawn, openForEditing } from '../unit/support';
 import { mountVapor, nextTick } from './mount';
 
 it('keeps the recorded walk dock and command search limited to correcting actual fixes', async () => {
@@ -17,7 +17,7 @@ it('keeps the recorded walk dock and command search limited to correcting actual
         'tool-pan',
         'tool-select',
         'add-place',
-        'focus',
+        'whole',
         'more',
         'map-undo',
         'map-redo',
@@ -143,17 +143,100 @@ it('says what was done while the panels are away, and leaves it to them when the
     Reflect.deleteProperty(document, 'fullscreenElement');
 });
 
-it('names the button for the panels after what it does, and does not say that it is pressed too', async () => {
+it('keeps "map only" in the search, and shows the way back only while it is on', async () => {
     const { editing, track } = await openForEditing(fixtureText('loop'));
     editing.setOn(true);
     const host = mountVapor(EditDock, { track: track(), editing });
-    const button = host.querySelector<HTMLButtonElement>('[data-edit="focus"]')!;
-    for (const name of ['focus', 'panels', 'focus'] as const) {
-        expect(button.getAttribute('aria-label')).toBe(nb[`gpx.edit.${name}`]);
-        expect(button.hasAttribute('aria-pressed')).toBe(false);
-        button.click();
-        await nextTick();
-    }
+    const back = () => host.querySelector<HTMLButtonElement>('button[data-edit="panels"]');
+    expect(host.querySelector('[data-edit="focus"]')).toBeNull();
+    expect(back()).toBeNull();
+
+    const dialog = host.querySelector('dialog')!;
+    dialog.showModal = () => (dialog.open = true);
+    dialog.close = () => (dialog.open = false);
+    host.querySelector<HTMLButtonElement>('button[data-edit="search"]')!.click();
+    await nextTick();
+    const field = dialog.querySelector('input')!;
+    field.value = nb['gpx.edit.focus'];
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+    await nextTick();
+    dialog.querySelector<HTMLButtonElement>('.tool-results button')!.click();
+    await nextTick();
+    expect(editing.mapOnly.value).toBe(true);
+    expect(back()!.textContent!.trim()).toBe(nb['gpx.edit.panels']);
+    expect(back()!.hasAttribute('aria-pressed')).toBe(false);
+
+    back()!.focus();
+    back()!.click();
+    await nextTick();
+    await nextTick();
+    expect(editing.mapOnly.value).toBe(false);
+    expect(back()).toBeNull();
+    // The keyboard does not fall to the top of the page with the button that went.
+    expect(document.activeElement).toBe(host.querySelector('[data-edit="tool-select"]'));
+});
+
+/** The map as far as the dock asks it for anything. */
+const aMap = () => ({ showWhole: vi.fn() });
+
+it('shows the whole route from the dock, from the search, and with places alone', async () => {
+    const { editing, track } = await openForEditing(fixtureText('loop'));
+    const map = aMap();
+    editing.map.value = map as never;
+    editing.setOn(true);
+    const host = mountVapor(EditDock, { track: track(), editing });
+    const button = host.querySelector<HTMLButtonElement>('.drawing-dock [data-edit="whole"]')!;
+    expect(button.getAttribute('aria-label')).toBe(nb['gpx.edit.whole']);
+    expect(button.hasAttribute('aria-disabled')).toBe(false);
+    button.click();
+    expect(map.showWhole).toHaveBeenCalledOnce();
+    // Only one of them: the bar over the map has it on a narrow phone alone.
+    expect(host.querySelectorAll('[data-edit="whole"]')).toHaveLength(1);
+
+    const dialog = host.querySelector('dialog')!;
+    dialog.showModal = () => (dialog.open = true);
+    dialog.close = () => (dialog.open = false);
+    host.querySelector<HTMLButtonElement>('button[data-edit="search"]')!.click();
+    await nextTick();
+    const field = dialog.querySelector('input')!;
+    field.value = nb['gpx.edit.whole'];
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+    field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    expect(map.showWhole).toHaveBeenCalledTimes(2);
+});
+
+it('rests the whole route with nothing drawn, and keeps the focus there', async () => {
+    const { editing, track } = await openDrawn();
+    const map = aMap();
+    editing.map.value = map as never;
+    editing.setOn(true);
+    const host = mountVapor(EditDock, { track: track(), editing });
+    const button = host.querySelector<HTMLButtonElement>('[data-edit="whole"]')!;
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    expect(button.disabled).toBe(false);
+    button.focus();
+    expect(document.activeElement).toBe(button);
+    button.click();
+    expect(map.showWhole).not.toHaveBeenCalled();
+});
+
+it.each([
+    ['a file', false, '.map-history'],
+    ['a walk, whose dock is short', true, '.drawing-dock'],
+])('puts the whole route for %s where a narrow phone has room for it', async (_what, recorded, where) => {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+        matches: /max-width: (417|461|579|719|720)px/.test(query),
+        addEventListener() {},
+        removeEventListener() {},
+    }));
+    const { editing, track } = await openForEditing(fixtureText('loop'));
+    editing.recorded = recorded;
+    editing.setOn(true);
+    const host = mountVapor(EditDock, { track: track(), editing });
+    const buttons = host.querySelectorAll('[data-edit="whole"]');
+    expect(buttons).toHaveLength(1);
+    expect(buttons[0]!.closest('.drawing-dock, .map-history')!.matches(where)).toBe(true);
+    vi.unstubAllGlobals();
 });
 
 it('tells how many tools a search found, and when there are none', async () => {
