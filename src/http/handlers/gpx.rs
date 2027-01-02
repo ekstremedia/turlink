@@ -94,6 +94,27 @@ pub fn show(locale: Locale, tiles: Section<Tiles>) -> Page {
         "trip.page.place_moved",
         "trip.page.place_changed",
         "trip.page.removed",
+        // The slider of the Trim tool. The words for a cut that is saved for good stay with the saved trips.
+        "trim.label",
+        "trim.kept",
+        "trim.distance",
+        "trim.time",
+        "trim.ascent",
+        "trim.profile_speed",
+        "trim.profile_height",
+        "trim.from",
+        "trim.to",
+        "trim.from_handle",
+        "trim.to_handle",
+        "trim.at",
+        "trim.from_back",
+        "trim.from_on",
+        "trim.to_back",
+        "trim.to_on",
+        "trim.lost",
+        "trim.nothing",
+        "trim.failed",
+        "trim.cancel",
     ] {
         words.insert(key, locale.t(key));
     }

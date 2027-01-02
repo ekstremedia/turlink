@@ -61,6 +61,7 @@ const tools: Array<{ tool: EditTool; icon: IconName }> = [
 
 /** What the chosen tool does, in a line under the tools. */
 const tip = computed(() => {
+    if (props.editing.trimming.value) return t('gpx.edit.trim_tip');
     if (tool.value === 'pan') return t('gpx.draw.pan_hint');
     if (tool.value === 'select')
         return window.matchMedia?.('(pointer: coarse)').matches ? t('gpx.edit.touch_tip') : t('gpx.edit.intro');
@@ -441,6 +442,7 @@ const blocked = computed(() => (whole.value ? !props.track.pointCount : selected
             <details class="edit-shortcuts">
                 <summary>{{ t('gpx.edit.keyboard') }}</summary>
                 <p class="keys">{{ t('gpx.edit.intro') }}</p>
+                <p class="keys">{{ t('gpx.edit.trim_tip') }}</p>
                 <p class="keys">{{ t('gpx.edit.handle_keys') }}</p>
                 <p class="keys">{{ t('gpx.edit.keys') }}</p>
             </details>

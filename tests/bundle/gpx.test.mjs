@@ -375,7 +375,8 @@ test('trip view and editor load independently and readers skip the entire editin
         [panel, 20_096, 6_278],
         // The inspector reconciles dismissed edits with saved fields and warns about conflicts, says a missing name at its
         // field and reads the kind of each place. Node 22: 25,225 / 9,502 on the Mac and 9,580 on Linux, which packs it less.
-        [shared, 25_330, 9_628],
+        // The state of the Trim tool, and one step of undo for both ends: 26,004 / 9,751 on the Mac (#105).
+        [shared, 26_130, 9_880],
         // Identify GPX places after reordering and only restore sharing consent at the original position. It says what became of
         // a place, puts it down with Enter on the map and gives the focus back to its row: 15,068 / 5,585. The name field in it
         // says the same refusal again when it comes again, and shows all of it in a low window: 15,179 / 5,625.
@@ -384,8 +385,9 @@ test('trip view and editor load independently and readers skip the entire editin
         // and with buttons, says what was done and keeps the focus through it. Measured 25,137 / 9,316.
         [walk, 25_263, 9_363],
         // Drawing, selecting and moving on the map. The tools say what a press did and how many a search found, and the focus
-        // stays when a button goes: 35,086 / 12,194.
-        [tools, 35_262, 12_255],
+        // stays when a button goes: 35,086 / 12,194. The Trim button, for the dock and for a phone's top bar, and the names
+        // the search finds it by: 36,790 / 12,795. The tool itself comes at the press (#105).
+        [tools, 36_975, 12_920],
         // Terra Draw, for Freehand alone: 75,465 / 19,831.
         [ink, 75_569, 19_931],
     ]) {
@@ -568,16 +570,22 @@ test('/map loads no WebAssembly, MapLibre or kart3d up front, and asks for the r
     // `record/trim.ts` is a chunk of its own, which saving a walk asks for too, to see whether it ends in a drive (R45).
     const trimmer = manifest['resources/js/components/map/TrimPanel.vue'];
     const trimCore = page.dynamicImports.find((key) => text(manifest[key].file).includes('tl_trim_start'));
-    assert.ok(trimCore && trimmer.imports.includes(trimCore), 'the page and the trimmer do not share record/trim.ts');
-    for (const { file } of [trimmer, manifest[trimCore]]) assert.ok(!files.has(file), `/map loads ${file} up front`);
+    // The slider is one chunk for a saved trip and the editor's Trim tool.
+    const strip = trimmer.imports.find((key) => text(manifest[key].file).includes('trim-handle'));
+    const tool = 'resources/js/components/TrimTool.vue';
+    assert.ok(strip && manifest[tool].imports.includes(strip), 'a saved trip and the editor must use the same slider');
+    assert.ok(
+        trimCore && manifest[strip].imports.includes(trimCore),
+        'the page and the slider do not share record/trim.ts',
+    );
+    for (const { file } of [trimmer, manifest[strip], manifest[trimCore]])
+        assert.ok(!files.has(file), `/map loads ${file} up front`);
     const layers = trimmer.imports.find((key) => text(manifest[key].file).includes('trip-trim-kept'));
     assert.ok(
         layers && withImports('resources/js/components/trip-editor/WalkCorrection.vue').has(manifest[layers].file),
         'both trim previews must use the same map layers',
     );
-    for (const marker of ['trim-handle', 'map-trim-confirm']) {
-        assert.ok(text(trimmer.file).includes(marker), `the trimmer's chunk does not hold ${marker}`);
-    }
+    assert.ok(text(trimmer.file).includes('map-trim-confirm'), "the trimmer's chunk does not hold its question");
     for (const marker of ['trip-trim-kept', 'tl_trim_start', 'trim-handle', 'map-trim-confirm']) {
         for (const file of files) assert.ok(!text(file).includes(marker), `${file} (loaded with /map) holds ${marker}`);
     }

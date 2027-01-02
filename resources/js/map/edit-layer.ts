@@ -404,8 +404,9 @@ export function installEditLayer(map: EditMap, track: Track, editing: Editing): 
     let inkGeneration = 0;
     const container = map.getCanvasContainer();
 
+    // A place being put down and the Trim tool have the map to themselves.
     // The hand still lets MapLibre pan from anywhere, including a place icon.
-    const placing = () => editing.placing?.value;
+    const placing = () => editing.placing?.value || editing.trimming?.value;
     const ready = () => editing.on.value && !placing() && flat;
     const active = () => ready() && editing.tool.value !== 'pan';
     // Finishing a stroke selects its last sample in the inspector. Only a click marks a join.

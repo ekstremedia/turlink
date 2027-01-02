@@ -202,6 +202,16 @@ export interface Editing {
     trimStartHere(): Promise<boolean>;
     /** Everything after the selected point goes. */
     trimEndHere(): Promise<boolean>;
+    /** The Trim tool is open: the map shows its preview, and a press there edits nothing. */
+    trimming: ShallowRef<boolean>;
+    /** Whether there is a route the Trim tool can cut now: two points or more, and no edit on its way. */
+    canTrim: ComputedRef<boolean>;
+    /** Opens the Trim tool. No point needs to be selected. */
+    startTrim(): void;
+    /** Closes the Trim tool and cuts nothing. Another tool, and any change to the trip, do the same. */
+    endTrim(): void;
+    /** Keeps the points `from` to `to` (`null`: that end is not cut), as one step of undo, and closes the Trim tool. */
+    trimTo(from: number | null, to: number | null): Promise<boolean>;
     undo(): Promise<boolean>;
     redo(): Promise<boolean>;
     /** Empty a drawing at the current map position. One undo restores all its strokes. */
@@ -228,6 +238,20 @@ export interface Editing {
 function typesText(target: EventTarget | null): boolean {
     if (!(target instanceof HTMLElement)) return false;
     return target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName);
+}
+
+/**
+ * The removal of the points `first` up to `end`. One call cannot cross a break, so there is one for each part, the last of them
+ * first: the points before it keep their numbers. Every core that reads a kept draft knows these calls in a gesture.
+ */
+function removal({ starts, pointCount }: Track, first: number, end: number): GeometryEdit[] {
+    return starts
+        .map((start, i) => {
+            const at = Math.max(start, first);
+            return { op: 'deleteRange' as const, at, count: Math.min(starts[i + 1] ?? pointCount, end) - at };
+        })
+        .filter(({ count }) => count > 0)
+        .reverse();
 }
 
 /** The editor for `viewer`'s trip, tied to `cursor`; its sentences are written with `i18n`. */
@@ -279,6 +303,14 @@ export function createEditing(
     const track = (): Track | null => (viewer.state.value.status === 'ready' ? viewer.state.value.track : null);
 
     const joinFrom = shallowRef<number | null>(null);
+    const placing = shallowRef(false);
+    const trimming = shallowRef(false);
+    const canTrim = computed(() => {
+        const now = track();
+        return !recorded && on.value && busy.value === 0 && !!now?.edit.editable && now.pointCount > 1;
+    });
+    // The handles stand at the numbers of the points they opened with, and the map is lent out for placing.
+    const stopTrim = watch([track, placing], () => void (trimming.value = false), { flush: 'sync' });
 
     /** The point tool and Freehand share the same rules. A recorded walk must keep its time order. */
     function connectionFor(at: number | null, other?: number) {
@@ -344,7 +376,16 @@ export function createEditing(
     // away from the point the visitor was about to move.
     const stopGraph = cursor.onGraphMove((metres, chosen) => {
         const now = track();
-        if (!chosen || !on.value || tool.value === 'translate' || !now || metres === null || !now.edit.editable) return;
+        if (
+            !chosen ||
+            !on.value ||
+            trimming.value ||
+            tool.value === 'translate' ||
+            !now ||
+            metres === null ||
+            !now.edit.editable
+        )
+            return;
         joinFrom.value = null;
         group.value = [];
         curve.value = false;
@@ -557,7 +598,7 @@ export function createEditing(
     const api: Editing = {
         recorded,
         map: shallowRef(null),
-        placing: shallowRef(false),
+        placing,
         reach: shallowRef(NUDGE_M),
         addPlace: shallowRef(null),
         editPlace: shallowRef(null),
@@ -742,6 +783,7 @@ export function createEditing(
             const now = track();
             if (!now?.edit.editable || on.value === next) return;
             if (!next) {
+                trimming.value = false;
                 joinFrom.value = null;
                 focusedSuggestion.value = null;
                 routeMenu.value = null;
@@ -766,6 +808,7 @@ export function createEditing(
         setTool(next) {
             if (recorded && next !== 'pan' && next !== 'select' && !(next === 'translate' && track()?.waypoints.length))
                 return;
+            trimming.value = false;
             joinFrom.value = null;
             routeMenu.value = null;
             if (next === 'pan') select(null);
@@ -972,6 +1015,32 @@ export function createEditing(
                 });
             });
         },
+        trimming,
+        canTrim,
+        startTrim() {
+            if (!canTrim.value || trimming.value || placing.value) return;
+            select(null);
+            routeMenu.value = null;
+            trimming.value = true;
+        },
+        endTrim: () => void (trimming.value = false),
+        trimTo(from, to) {
+            if (!trimming.value || (from === null && to === null)) return Promise.resolve(false);
+            const done = from === null ? 'trim_end' : to === null ? 'trim_start' : 'trim';
+            return queue(async () => {
+                const now = track();
+                // An edit that was made meanwhile has moved the points, and closed the tool.
+                if (!now || !trimming.value) return false;
+                const edits = [
+                    ...(to === null ? [] : removal(now, to + 1, now.pointCount)),
+                    ...(from === null ? [] : removal(now, 0, from)),
+                ];
+                return run({ op: 'gesture', edits }, (before, after) => {
+                    clampSelection(after);
+                    return t(`gpx.edit.done.${done}`, { count: number(before.pointCount - after.pointCount) });
+                });
+            });
+        },
         undo: () =>
             queue(() =>
                 run({ op: 'undo' }, (_, after) => {
@@ -989,14 +1058,9 @@ export function createEditing(
         clearDrawing() {
             const now = track();
             if (!on.value || busy.value || !now?.edit.drawn || !now.pointCount) return Promise.resolve(false);
-            // A removal cannot cross a break. Work backwards so every earlier start keeps its index.
-            const edits = now.starts.map((at, i): GeometryEdit => ({
-                op: 'deleteRange',
-                at,
-                count: (now.starts[i + 1] ?? now.pointCount) - at,
-            }));
+            const edits = removal(now, 0, now.pointCount);
             return queue(() =>
-                run({ op: 'gesture', edits: edits.reverse() }, () => {
+                run({ op: 'gesture', edits }, () => {
                     breakNext.value = false;
                     api.setTool('pan');
                     return t('gpx.edit.done.clear');
@@ -1101,6 +1165,7 @@ export function createEditing(
         dispose() {
             stopGraph();
             stopFile();
+            stopTrim();
         },
     };
     return api;
